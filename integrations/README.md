@@ -24,7 +24,8 @@ clawhub skill publish integrations/openclaw/theonotes --slug theonotes --name "T
 Plugin: `plugins/theonotes` (shared with Claude Code; Grok reads `.grok-plugin/plugin.json`).
 Catalog entry: `grok/marketplace-entry.json`, to be appended to `plugins` in
 `.grok-plugin/marketplace.json` of <https://github.com/xai-org/plugin-marketplace>. Before
-submitting, set `source.sha` to the commit on `main` that holds the plugin.
+submitting, set `source.sha` to the commit on `main` that holds the plugin. Paste the
+entry by hand (a JSON round-trip reformats their whole catalog), then run their two scripts.
 
 - Pull request title: Add the Theo Notes plugin
 - Description: Theo Notes is an open-source (GPL-3.0-only) Markdown notes app for Mac, iPhone and
