@@ -1,0 +1,18 @@
+{
+  "name": "theonotes",
+  "version": "1.2.0",
+  "description": "Search, read and write your Theo Notes library from Grok Build. Runs the MCP server inside the Theo Notes Mac app (macOS only); install the app and open it once.",
+  "author": {
+    "name": "True Brew Birdie Ltd. and Theo Notes contributors",
+    "url": "https://theonotes.app"
+  },
+  "homepage": "https://theonotes.app",
+  "repository": "https://github.com/jankutschera/theonotes",
+  "license": "GPL-3.0-only",
+  "keywords": ["theonotes", "theo notes"],
+  "mcpServers": {
+    "theonotes": {
+      "command": "${GROK_PLUGIN_ROOT}/server/theonotes-mcp"
+    }
+  }
+}
