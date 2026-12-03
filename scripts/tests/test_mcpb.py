@@ -122,6 +122,12 @@ def main() -> None:
         check(f'BUNDLE_ID="{root}"' in plugin_launcher and 'APP_HINT=""' in plugin_launcher,
               "plugin launcher looks for the production app (config/identity.env)")
 
+    # Grok Build reads its own manifest first; it must not drift from the Claude one.
+    claude_manifest, grok_manifest = (json.loads((ROOT / "plugins" / "theonotes" / d / "plugin.json").read_text())
+                                      for d in (".claude-plugin", ".grok-plugin"))
+    check(all(claude_manifest[k] == grok_manifest[k] for k in ("name", "version", "license")),
+          "grok and claude plugin manifests agree on name, version and licence")
+
     claude = shutil.which("claude")
     if claude:
         for target in (ROOT / "plugins" / "theonotes", ROOT):
