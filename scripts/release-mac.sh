@@ -4,7 +4,7 @@
 
 # Theo Notes (Mac) release: archive, sign (Developer ID), verify, notarize, staple, DMG, notarize and staple the
 # DMG, final Gatekeeper assessment, then the Sparkle feed: sign the stapled DMG with sign_update and write a
-# signed appcast.xml beside it R69, procedure in docs/release/release-procedure.md. Nothing is uploaded.
+# signed appcast.xml beside it. Nothing is uploaded. R69, procedure in docs/release/release-procedure.md.
 #
 #   scripts/release-mac.sh              real run: needs a Developer ID Application certificate for the team in
 #                                       config/release.env, two Developer ID provisioning profiles and a stored
@@ -54,6 +54,8 @@ appcast="$here/release/appcast.py"
 verify_cmd="${VERIFY_BUNDLE_CMD:-$here/release/verify-bundle.sh}"
 if [ "$dry" -eq 1 ]; then work="$out/dry-run"; else work="$out/release"; fi
 archive="${archive_in:-$work/Theo-Notes.xcarchive}"
+# An earlier run's feed must not survive a run that fails: only a signed feed of this run may carry this name.
+[ "$dry" -eq 1 ] || rm -f "$work/appcast.xml"
 app="$work/Theo Notes.app"
 export THEONOTES_SWIFT_CHECKOUTS="$out/DerivedData/SourcePackages/checkouts"
 
@@ -246,12 +248,18 @@ else
   # After stapling: the signature covers the bytes people download.
   say "sign the update and write the feed"
   signature="$("$sparkle_bin/sign_update" --account "$sparkle_account" "$dmg")"
-  rm -f "$work/appcast.xml"
-  python3 -I "$appcast" write --app "$app" --dmg "$dmg" --signature "$signature" --out "$work/appcast.xml"
-  "$sparkle_bin/sign_update" --account "$sparkle_account" "$work/appcast.xml"
-  "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$work/appcast.xml"
+  ed_signature="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' <<<"$signature")"
+  "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$dmg" "$ed_signature"
+  # sign_update embeds the signature only in a file ending in .xml. It gets its real name once it verifies.
+  draft="$work/appcast-unsigned.xml"
+  trap 'rm -f "$draft"' EXIT
+  python3 -I "$appcast" write --app "$app" --dmg "$dmg" --signature "$signature" --out "$draft"
+  "$sparkle_bin/sign_update" --account "$sparkle_account" "$draft"
+  "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$draft"
+  mv "$draft" "$work/appcast.xml"
   say "release finished"
   echo "dmg:     $dmg"
   echo "appcast: $work/appcast.xml (upload the DMG first, then this file, unchanged, to download.theonotes.app)"
+  echo "latest.json: after that, set version $version, build $(plist_value "$app/Contents/Info.plist" CFBundleVersion), url https://theonotes.app/download and notes in the website repository and deploy it. Releases up to 1.2.0 learn of a new version only from that file."
   shasum -a 256 "$dmg"
 fi

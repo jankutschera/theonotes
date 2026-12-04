@@ -147,7 +147,10 @@ extension AppModel {
     /// Opens the sheet again on the frontmost main window, making one when none is open.
     func showWhatsNew() {
         guard !isLocked, let notes = whatsNew?.notes else { return }
-        showMainWindow()
-        withMainWindow { $0.whatsNew = notes }
+        // Not showMainWindow(): with no window it asks for one, and withMainWindow asks again.
+        withMainWindow {
+            $0.window?.makeKeyAndOrderFront(nil)
+            $0.whatsNew = notes
+        }
     }
 }

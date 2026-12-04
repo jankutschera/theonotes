@@ -81,6 +81,12 @@ else
   [ "$feed" = "https://download.theonotes.app/appcast.xml" ] && pass "Info.plist SUFeedURL $feed" \
     || fail "Info.plist SUFeedURL is '${feed:-missing}'"
   [ -n "$(plist_value "$info" SUPublicEDKey)" ] && pass "Info.plist SUPublicEDKey present" || fail "Info.plist SUPublicEDKey missing"
+  # Signed feed and image, and no fallback to a badly signed feed after 20 days (interval zero).
+  for pair in SURequireSignedFeed=true SUVerifyUpdateBeforeExtraction=true SUSignedFeedFailureExpirationInterval=0; do
+    value="$(plist_value "$info" "${pair%=*}")"
+    [ "$value" = "${pair#*=}" ] && pass "Info.plist ${pair%=*} $value" \
+      || fail "Info.plist ${pair%=*} is '${value:-missing}', expected ${pair#*=}"
+  done
   [ -d "$app/Contents/Frameworks/Sparkle.framework" ] && pass "present: Contents/Frameworks/Sparkle.framework" \
     || fail "missing: Contents/Frameworks/Sparkle.framework"
 fi

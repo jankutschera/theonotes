@@ -103,6 +103,8 @@ EOF
 cat > "$work/sparkle/sign_update" <<EOF
 #!/bin/bash
 echo "sign_update \$*" >> "$work/calls"
+# SIGN_FEED_RC: signing (not verifying) the feed fails, as when the keychain prompt is denied.
+[[ "\$*" == *--verify* || "\${@: -1}" != *.xml ]] || [ -z "\${SIGN_FEED_RC:-}" ] || exit "\$SIGN_FEED_RC"
 case "\${@: -1}" in *.dmg) printf 'sparkle:edSignature="%s==" length="%s"\n' "\$(printf 'A%.0s' \$(seq 86))" "\$(/usr/bin/stat -f %z "\${@: -1}")" ;; esac
 EOF
 chmod +x "$work/sparkle/generate_keys" "$work/sparkle/sign_update"
@@ -271,10 +273,12 @@ called "verify-bundle --dry-run" && fail "real mode must verify without --dry-ru
 /usr/libexec/PlistBuddy -c "Print :provisioningProfiles:com.truebrewbirdie.theonotes.share" "$work/export-options.plist" | grep -q "Theo Notes Share Developer ID" || fail "extension profile in the export options"
 /usr/libexec/PlistBuddy -c "Print :teamID" "$work/export-options.plist" | grep -q "$team" || fail "team id in the export options"
 sign_update_line="$(grep -n '^sign_update --account test-account .*\.dmg' "$work/calls" | head -1 | cut -d: -f1)"
-sign_feed_line="$(grep -n '^sign_update --account test-account .*appcast\.xml' "$work/calls" | head -1 | cut -d: -f1)"
+sign_feed_line="$(grep -n '^sign_update --account test-account .*appcast-unsigned\.xml' "$work/calls" | head -1 | cut -d: -f1)"
 [ -n "$sign_update_line" ] && [ -n "$sign_feed_line" ] && [ "$staple_dmg_line" -lt "$sign_update_line" ] && [ "$sign_update_line" -lt "$sign_feed_line" ] \
   || fail "order staple dmg, sign the update, sign the feed"
 grep -q '<sparkle:version>7</sparkle:version>' "$work/out-dir/release/appcast.xml" || fail "appcast.xml with the build number"
+called "sign_update --account test-account --verify .*\.dmg A" || fail "the DMG signature should be verified"
+grep -q "latest.json: .*version 1.2.3, build 7, url https://theonotes.app/download" "$work/out" || fail "the latest.json reminder"
 ok "real run (stubs): export options, order of sign/notarize/staple/DMG/notarize/staple/spctl, no --deep"
 
 ENV_FILE="$work/no-appex-profile.env" release
@@ -289,6 +293,16 @@ called "notarytool log" || fail "the notary log should be fetched on failure"
 called "stapler" && fail "nothing may be stapled after a rejection"
 called "hdiutil create" && fail "no DMG after a rejected app"
 ok "a rejected notarization fetches the log, stops, and staples nothing"
+
+SIGN_FEED_RC=1 release
+[ "$rc" -ne 0 ] || fail "a feed that cannot be signed must fail the run"
+[ ! -e "$work/out-dir/release/appcast.xml" ] && [ ! -e "$work/out-dir/release/appcast-unsigned.xml" ] || fail "no unsigned feed may stay behind"
+ok "a failed feed signing leaves no appcast, not even an earlier one"
+
+: > "$work/out-dir/release/appcast.xml"
+NOTARY_STATUS=Invalid release
+[ ! -e "$work/out-dir/release/appcast.xml" ] || fail "an earlier feed must not survive a failed run"
+ok "an earlier run's feed does not survive a failed run"
 
 SPCTL_RC=3 release
 [ "$rc" -ne 0 ] || fail "a Gatekeeper rejection must fail a real run"
@@ -359,8 +373,13 @@ grep -q "FAIL .*THEONOTES_UpdatesAvailable is 'missing'" "$work/out" || fail "a 
 /usr/libexec/PlistBuddy -c "Add :THEONOTES_UpdatesAvailable string YES" "$work/prod/Theo Notes.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://download.theonotes.app/appcast.xml" "$work/prod/Theo Notes.app/Contents/Info.plist"
 mkdir -p "$work/prod/Theo Notes.app/Contents/Frameworks/Sparkle.framework"
+/usr/libexec/PlistBuddy -c "Add :SURequireSignedFeed bool true" -c "Add :SUVerifyUpdateBeforeExtraction bool true" "$work/prod/Theo Notes.app/Contents/Info.plist"
+verify --dry-run --skip-acknowledgements "$work/prod/Theo Notes.app"
+grep -q "FAIL .*SUSignedFeedFailureExpirationInterval is 'missing'" "$work/out" || fail "the 20-day fallback must be refused"
+/usr/libexec/PlistBuddy -c "Add :SUSignedFeedFailureExpirationInterval integer 0" "$work/prod/Theo Notes.app/Contents/Info.plist"
 verify --dry-run --skip-acknowledgements "$work/prod/Theo Notes.app"
 grep -q "PASS .*THEONOTES_UpdatesAvailable is on" "$work/out" && grep -q "PASS .*SUFeedURL" "$work/out" && grep -q "PASS .*SUPublicEDKey present" "$work/out" || fail "a complete update setup should pass"
+grep -q "PASS .*SURequireSignedFeed" "$work/out" && grep -q "PASS .*SUSignedFeedFailureExpirationInterval 0" "$work/out" || fail "the signing keys should pass"
 ok "verify-bundle checks the in-app update setup"
 
 # ---- verify-bundle.sh: the entitlement check follows the iCloud entitlement (CloudKit plan, Task 15b fix round 1) -------

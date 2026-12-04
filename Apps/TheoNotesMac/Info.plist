@@ -59,6 +59,8 @@
 	<true/>
 	<key>SURequireSignedFeed</key>
 	<true/>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
 	<key>THEONOTES_UpdatesAvailable</key>
 	<string>$(THEONOTES_UPDATES)</string>
 	<key>THEONOTES_CloudKitContainer</key>

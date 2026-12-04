@@ -94,6 +94,19 @@ private let sample = ReleaseNotes(version: "1.3.0", markdown: "- One.\n- Two.\n-
         app.showWhatsNew()
         #expect(first.whatsNew == sample || second.whatsNew == sample)
     }
+
+    @Test func helpWithNoMainWindowAsksForExactlyOne() throws {
+        let root = URL(fileURLWithPath: "/tmp/theo-whatsnew-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = AppModel(environment: try AppEnvironment(paths: AppPaths(root: root)), defaults: scratchDefaults())
+        app.activate = {}
+        app.whatsNew = launch("1.3.0", newLibrary: true, scratchDefaults())
+        var requests = 0
+        app.openWindowRequest = { _ in requests += 1 }
+        app.showWhatsNew()
+        #expect(requests == 1)
+        #expect(app.makeMainWindow().whatsNew == sample)
+    }
 }
 
 @MainActor
@@ -121,6 +134,8 @@ private let sample = ReleaseNotes(version: "1.3.0", markdown: "- One.\n- Two.\n-
         #expect(value("SUAutomaticallyUpdate") == nil)
         #expect(value("SUVerifyUpdateBeforeExtraction") as? Bool == true)
         #expect(value("SURequireSignedFeed") as? Bool == true)
+        // Without the zero, Sparkle accepts a badly signed feed after 20 days of failures.
+        #expect(value("SUSignedFeedFailureExpirationInterval") as? Int == 0)
     }
 
     /// Offscreen renders for the design pass; the window is never ordered front.

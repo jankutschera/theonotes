@@ -110,6 +110,19 @@ grep -q "Theo-Notes-$next.dmg" "$work/server.log" && fail "a changed feed led to
 echo "ok  a feed changed after signing leads to no download (exit $rc)"
 cp "$work/appcast.good" "$work/feed/appcast.xml"
 
+# Sparkle's default would accept the same feed once signing has failed for 20 days; the app sets that to never.
+make_copy "$work/expired-feed" 1.2.9 9000
+sed -i '' 's|<li>|<li>Changed. |' "$work/feed/appcast.xml"
+: > "$work/server.log"
+cli_id="$(plutil -extract CFBundleIdentifier raw -o - "$work/dd/Build/Products/Release/sparkle.app/Contents/Info.plist")"
+defaults write "$cli_id" "SUInitialFailedFeedSigningValidationDate_$id" -date "2000-01-01T00:00:00Z"
+update "$work/expired-feed"
+defaults delete "$cli_id" "SUInitialFailedFeedSigningValidationDate_$id" >/dev/null 2>&1 || true
+[ "$(version_at "$work/expired-feed")" = 1.2.9 ] || fail "a long-failing feed was accepted"
+grep -q "Theo-Notes-$next.dmg" "$work/server.log" && fail "a long-failing feed led to a download"
+echo "ok  a changed feed is still refused after years of failures (exit $rc)"
+cp "$work/appcast.good" "$work/feed/appcast.xml"
+
 make_copy "$work/old" 1.2.9 9000
 update "$work/old"
 # The installer finishes in its own process.
