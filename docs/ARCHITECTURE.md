@@ -40,6 +40,12 @@ The editor is CodeMirror 6 with our own Markdown dialect (`src/editor/dialect*.t
 
 The Xcode project is generated from `project.yml` by XcodeGen. Two build identities exist: `Debug` is the development identity ("Theo Notes Dev", own bundle ids, own library folder), `Production` and `Release` are the shipped identity. Bundle ids, team and the iCloud container come from `config/*.env`.
 
+## Updates of the Mac app
+
+The published Mac app updates itself with Sparkle 2 (`Apps/TheoNotesMac/Sources/Updates`): it reads `appcast.xml` once a day and on Theo Notes ▸ Check for Updates…, and asks before it installs. Both the feed and the disk image carry an EdDSA signature. A feed that fails the check is never accepted (`SUSignedFeedFailureExpirationInterval` 0), so after a lost key people download the next version by hand; for the disk image alone Sparkle also accepts a Developer ID signature of the same team, which is its key rotation path. the public key is `SUPublicEDKey` in the app's Info.plist and the private key stays in the release Mac's keychain. Only the `Release` configuration turns updates on (`THEONOTES_UPDATES`). `scripts/release-mac.sh` signs the disk image and writes the feed; `scripts/tests/rehearse_update.sh` rehearses an update headlessly. A fork must set its own `SUFeedURL` and `SUPublicEDKey`, or turn updates off.
+
+`release-notes/<version>.md` (3 to 6 plain-text lines starting with `- `) is the one source of a version's notes: the update window, the What's New sheet after an update and the website show it.
+
 ## Sync
 
 The shipped sync is iCloud: each library syncs through the user's private CloudKit database, with note contents encrypted on the device before upload. The apps also contain an older client for a private sync server; that server is not part of this repository, and a build without `config/private-sync.xcconfig` never offers it.

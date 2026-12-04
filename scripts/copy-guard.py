@@ -14,7 +14,7 @@ names, spec files) may describe the feature and are not scanned.
 
 Scope:
   whole files   Apps/**/Info.plist, *.strings, *.xcstrings, *.entitlements; Fixtures/cli/help-prose.json,
-                Fixtures/mcp/descriptions.json, Fixtures/mcp/extension-tools.json; website/**; docs/store/**;
+                Fixtures/mcp/descriptions.json, Fixtures/mcp/extension-tools.json; website/**; docs/store/**; release-notes/*.md;
                 the bundled getting started notes (Packages/TheoNotesCore/Sources/TheoNotesCore/Resources/getting-started-*.md)
   project.yml   the values of INFOPLIST_KEY_* and PRODUCT_NAME settings
   Swift         string literals ("...", \"\"\"...\"\"\", #"..."#) in Apps/*/Sources/**, Apps/TheoNotesMacShare/**,
@@ -44,6 +44,7 @@ WHOLE_FILE_GLOBS = [
     "Fixtures/mcp/extension-tools.json",
     "website/**/*",
     "docs/store/**/*",
+    "release-notes/*.md",
     "Packages/TheoNotesCore/Sources/TheoNotesCore/Resources/getting-started-*.md",
 ]
 SWIFT_GLOBS = [

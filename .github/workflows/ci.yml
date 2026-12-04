@@ -31,6 +31,7 @@ jobs:
       - run: python3 -I scripts/licence-headers.py --check
       - run: python3 -I scripts/copy-guard.py
       - run: python3 -I scripts/gen-automation-sources.py --check
+      - run: python3 -I scripts/tests/test_appcast.py
 
   editor:
     name: Editor (typecheck, vitest)

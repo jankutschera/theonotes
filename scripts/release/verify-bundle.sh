@@ -69,6 +69,28 @@ else
   esac
 fi
 
+# In-app updates: on in the published app, off in Jan's own install, which must not replace itself with it.
+updates="$(plist_value "$info" THEONOTES_UpdatesAvailable)"
+if [ "$personal" -eq 1 ]; then
+  [ "$updates" != "YES" ] && pass "Info.plist THEONOTES_UpdatesAvailable is off ($updates)" \
+    || fail "Info.plist THEONOTES_UpdatesAvailable is on: Jan's own install must not update itself"
+else
+  [ "$updates" = "YES" ] && pass "Info.plist THEONOTES_UpdatesAvailable is on" \
+    || fail "Info.plist THEONOTES_UpdatesAvailable is '${updates:-missing}', the shipped build must be able to update"
+  feed="$(plist_value "$info" SUFeedURL)"
+  [ "$feed" = "https://download.theonotes.app/appcast.xml" ] && pass "Info.plist SUFeedURL $feed" \
+    || fail "Info.plist SUFeedURL is '${feed:-missing}'"
+  [ -n "$(plist_value "$info" SUPublicEDKey)" ] && pass "Info.plist SUPublicEDKey present" || fail "Info.plist SUPublicEDKey missing"
+  # Signed feed and image, and no fallback to a badly signed feed after 20 days (interval zero).
+  for pair in SURequireSignedFeed=true SUVerifyUpdateBeforeExtraction=true SUSignedFeedFailureExpirationInterval=0; do
+    value="$(plist_value "$info" "${pair%=*}")"
+    [ "$value" = "${pair#*=}" ] && pass "Info.plist ${pair%=*} $value" \
+      || fail "Info.plist ${pair%=*} is '${value:-missing}', expected ${pair#*=}"
+  done
+  [ -d "$app/Contents/Frameworks/Sparkle.framework" ] && pass "present: Contents/Frameworks/Sparkle.framework" \
+    || fail "missing: Contents/Frameworks/Sparkle.framework"
+fi
+
 # Every Mach-O file, signed or not.
 macho=()
 while IFS= read -r -d '' file; do
@@ -86,8 +108,10 @@ for file in "${macho[@]}"; do
   if echo "$details" | grep -q 'not signed'; then fail "$relative: not signed"; continue; fi
   echo "$details" | grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime' \
     && pass "$relative: hardened runtime" || fail "$relative: hardened runtime flag missing"
-  echo "$details" | grep -q "^TeamIdentifier=$team\$" \
-    && pass "$relative: team $team" || fail "$relative: TeamIdentifier is not $team"
+  if echo "$details" | grep -q "^TeamIdentifier=$team\$"; then pass "$relative: team $team"
+  # Sparkle's helpers come ad-hoc signed; only the Developer ID export signs them.
+  elif echo "$details" | grep -q '^TeamIdentifier=not set$'; then needs_developer_id "$relative: no TeamIdentifier"
+  else fail "$relative: TeamIdentifier is not $team"; fi
   echo "$details" | grep -q '^Authority=Developer ID Application: ' \
     && pass "$relative: Developer ID Application authority" || needs_developer_id "$relative: no Developer ID Application authority"
   echo "$details" | grep -q '^Timestamp=' \

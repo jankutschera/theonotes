@@ -37,6 +37,7 @@ struct TheoNotesApp: App {
             BackupCommands()
             PrintCommands(app: appDelegate.app)
             DiagnosticsCommands(controller: appDelegate.diagnostics)
+            WhatsNewCommands(app: appDelegate.app)
             GettingStartedCommands(app: appDelegate.app)
         }
 
@@ -76,7 +77,9 @@ struct TheoNotesApp: App {
 
         SwiftUI.Settings {
             if let app = appDelegate.app {
-                SettingsView(settings: app.settings, environment: app.environment, capture: appDelegate.captureSettingsModel)
+                SettingsView(
+                    settings: app.settings, environment: app.environment, capture: appDelegate.captureSettingsModel,
+                    updates: appDelegate.updates)
             }
         }
     }
@@ -101,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Crash and hang reports kept on this Mac; nil in unit-test runs.
     private(set) var diagnostics: DiagnosticsController?
 
-    /// Theo Notes ▸ Check for Updates…. Creating it makes no request; only a click does.
+    /// Theo Notes ▸ Check for Updates…. Starting it also schedules the daily check (Release builds only).
     let updates = UpdatesController.live()
 
     /// An unusable `--data-dir` / `BAERCHEN_DATA_DIR`: the app opens no library and quits.
@@ -131,6 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 notificationCenter: LiveNotificationCenter(), shareContainerURL: AppEnvironment.liveShareContainer)
             app = AppModel(environment: environment, pullsFromBearAtLaunch: true)
             if let app {
+                // Only the default library's launch: a `--data-dir` copy says nothing about this install.
+                if environment.syncPolicy == .enabled {
+                    let version = AboutInfo().version
+                    app.whatsNew = WhatsNew(
+                        version: version, notes: ReleaseNotes.bundled(version: version),
+                        isNewLibrary: environment.isNewLibrary, defaults: .standard)
+                }
                 xCallbackInbox.handler = XCallbackHandler(app: app)
                 app.connectReminderTaps()
                 EditorContextMenu.remind = { [weak app] editor, scope in app?.remind(editor: editor, scope: scope) }

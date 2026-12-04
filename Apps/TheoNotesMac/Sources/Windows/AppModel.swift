@@ -63,6 +63,8 @@ final class AppModel {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let pullsFromBearAtLaunch: Bool
+    /// The What's New sheet of this launch; nil in tests and `--data-dir` launches.
+    @ObservationIgnored var whatsNew: WhatsNew?
     /// Held weakly: a window's view owns its state; a released one drops out by itself.
     @ObservationIgnored private var mainWindowRefs: [WeakMainWindow] = []
     @ObservationIgnored private var madeMainWindow = false
@@ -254,6 +256,7 @@ final class AppModel {
             pendingMainActions = []
             actions.forEach { $0(state) }
         }
+        if let notes = whatsNew?.takeDue() { state.whatsNew = notes }
         if !madeMainWindow {
             madeMainWindow = true
             if pullsFromBearAtLaunch, settings.snapshot.pullFromBearAtLaunch {

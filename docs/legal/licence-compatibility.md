@@ -30,6 +30,7 @@ never with GPLv2. This is the reason the project is GPL-3.0-only and not "GPL-2.
 | Mermaid 12.2.0 and the other MIT entries (CodeMirror 6, Lezer, KaTeX, dagre-d3-es, cytoscape*, roughjs, stylis, marked, dayjs, lodash-es, es-toolkit, uuid, khroma, Vite helper, theme palettes Catppuccin/Dracula/Everforest/Gruvbox/Nord/Rose Pine/Solarized/Tokyo Night, BIP39 word list) | MIT | OK | GPL-compatible; keep notices (generated, `Acknowledgements.json`) |
 | d3 modules (19 ISC, 5 BSD-3-Clause) | ISC / BSD-3-Clause | OK | same |
 | GRDB.swift 7.11.1, ZIPFoundation 0.9.20 | MIT | OK | SwiftPM `Package.resolved`, |
+| Sparkle 2.10.1 (Mac app, in-app updates) | MIT (bundled bsdiff BSD-2-Clause, sais-lite MIT, ed25519 Zlib) | OK | `project.yml` exactVersion, `docs/legal/sparkle-LICENSE.txt` |
 | Unicode emoji data and CLDR | Unicode-3.0 | OK | FSF list: "compatible with all versions of the GNU GPL" |
 | robust-predicates (if bundled), 0BSD `tslib` (Worker) | Unlicense / 0BSD | OK | FSF list: Unlicense "compatible with the GNU GPL" |
 | Private sync server runtime deps, not in the public repository (@simplewebauthn/server, aws4fetch, @peculiar/*, asn1js, tsyringe) | MIT / BSD-3 | OK (also for AGPL-3.0 if J6) | `package-lock.json` |

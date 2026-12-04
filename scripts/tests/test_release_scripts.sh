@@ -25,7 +25,7 @@ stub() { # name <<script body
 }
 make_app() { # <dir> <bundle id> <sync flag>
   mkdir -p "$1/Contents/MacOS"
-  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>THEONOTES_SyncSetupAvailable</key><string>%s</string></dict></plist>\n' "$2" "$3" > "$1/Contents/Info.plist"
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleShortVersionString</key><string>1.2.3</string><key>THEONOTES_SyncSetupAvailable</key><string>%s</string><key>CFBundleVersion</key><string>7</string><key>LSMinimumSystemVersion</key><string>26.0</string><key>SUPublicEDKey</key><string>test-public-key</string></dict></plist>\n' "$2" "$3" > "$1/Contents/Info.plist"
 }
 stub xcodegen <<'EOF'
 exit 0
@@ -78,6 +78,7 @@ EOF
 stub security <<'EOF'
 case "$1" in
   find-identity) echo "$IDENTITY_LINE" ;;
+  find-generic-password) exit "${SPARKLE_KEY_RC:-0}" ;;
   cms) f="${@: -1}"; n=Unknown
        case "$(basename "$f")" in app.provisionprofile) n="Theo Notes Developer ID" ;; appex.provisionprofile) n="Theo Notes Share Developer ID" ;; esac
        printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Name</key><string>%s</string></dict></plist>\n' "$n" ;;
@@ -91,6 +92,23 @@ exit "\${VERIFY_RC:-0}"
 EOF
 chmod +x "$work/verify-stub"
 
+# Sparkle's tools and the release notes of the fake version 1.2.3.
+mkdir -p "$work/sparkle" "$work/notes"
+printf -- '- a\n- b\n- c\n' > "$work/notes/1.2.3.md"
+cat > "$work/sparkle/generate_keys" <<EOF
+#!/bin/bash
+echo "generate_keys \$*" >> "$work/calls"
+echo "\${PUBLIC_KEY:-test-public-key}"
+EOF
+cat > "$work/sparkle/sign_update" <<EOF
+#!/bin/bash
+echo "sign_update \$*" >> "$work/calls"
+# SIGN_FEED_RC: signing (not verifying) the feed fails, as when the keychain prompt is denied.
+[[ "\$*" == *--verify* || "\${@: -1}" != *.xml ]] || [ -z "\${SIGN_FEED_RC:-}" ] || exit "\$SIGN_FEED_RC"
+case "\${@: -1}" in *.dmg) printf 'sparkle:edSignature="%s==" length="%s"\n' "\$(printf 'A%.0s' \$(seq 86))" "\$(/usr/bin/stat -f %z "\${@: -1}")" ;; esac
+EOF
+chmod +x "$work/sparkle/generate_keys" "$work/sparkle/sign_update"
+
 team="$(sed -n 's/^THEONOTES_LEGACY_TEAM_ID=//p' "$root/config/release.env")"
 good_identity="  1) 0123456789ABCDEF0123456789ABCDEF01234567 \"Developer ID Application: True Brew Birdie Ltd. ($team)\""
 dev_identity="  1) 0123456789ABCDEF0123456789ABCDEF01234567 \"Apple Development: Jan ($team)\""
@@ -100,6 +118,7 @@ THEONOTES_TEAM_ID=$team
 THEONOTES_NOTARY_PROFILE=test-notary
 THEONOTES_PROFILE_APP=Theo Notes Developer ID
 THEONOTES_PROFILE_APPEX=Theo Notes Share Developer ID
+THEONOTES_SPARKLE_ACCOUNT=test-account
 EOF
 sed 's/^THEONOTES_PROFILE_APPEX=.*/THEONOTES_PROFILE_APPEX=/' "$work/release.env" > "$work/no-appex-profile.env"
 
@@ -113,6 +132,7 @@ run() {
     VERIFY_BUNDLE_CMD="$work/verify-stub" IDENTITY_LINE="${IDENTITY_LINE:-$good_identity}" \
     CHECK_ENTITLEMENTS_CMD="${CHECK_CMD:-true}" \
     MCPB_SIGN_CERT="${MCPB_CERT-$work/mcpb-cert.pem}" MCPB_SIGN_KEY="${MCPB_KEY-$work/mcpb-key.pem}" \
+    SPARKLE_BIN="$work/sparkle" THEONOTES_RELEASE_NOTES_DIR="${NOTES_DIR:-$work/notes}" \
     bash "$@" > "$work/out" 2>&1 || rc=$?
 }
 called() { grep -q -- "$1" "$work/calls"; }
@@ -186,6 +206,18 @@ ENV_FILE="$work/bad-team.env" release --dry-run
 [ "$rc" -eq 2 ] || fail "a malformed team id should exit 2 even for a dry run, got $rc"
 ok "a malformed team id is refused"
 
+SPARKLE_KEY_RC=44 release
+[ "$rc" -eq 2 ] && grep -q "no Sparkle signing key 'test-account'" "$work/out" || fail "a missing update key should be refused, got $rc"
+called "xcodebuild" && fail "nothing may be built without the update signing key"
+PUBLIC_KEY=other release
+[ "$rc" -eq 1 ] && grep -q "SUPublicEDKey" "$work/out" || fail "a key that does not match the app should stop the release, got $rc"
+called "exportArchive" && fail "no export with the wrong update key"
+mkdir -p "$work/no-notes"
+NOTES_DIR="$work/no-notes" release
+[ "$rc" -eq 1 ] && grep -q "release notes" "$work/out" || fail "a release without notes should stop, got $rc"
+called "notarytool submit" && fail "nothing is sent to Apple without release notes"
+ok "real mode needs the update signing key, matching the app, and release notes"
+
 # ---- release-mac.sh: refuses a dev-identity bundle --------------------------------------------------------------
 FAKE_BUNDLE_ID=com.truebrewbirdie.theonotes.dev release --dry-run
 [ "$rc" -eq 0 ] && fail "a dev-identity build must not pass a dry run"
@@ -204,6 +236,9 @@ grep -q "WOULD RUN: xcrun notarytool submit" "$work/out" || fail "dry run should
 grep -q "WOULD RUN: xcrun stapler staple" "$work/out" || fail "dry run should print the stapler command"
 grep -q "test-notary" "$work/out" || fail "the printed commands should use the configured notary profile"
 [ -f "$work/out-dir/dry-run/Theo-Notes-1.2.3-DRYRUN.dmg" ] || fail "dry run should leave a -DRYRUN dmg"
+grep -q "WOULD RUN: .*sign_update" "$work/out" && [ -f "$work/out-dir/dry-run/appcast-DRYRUN.xml" ] || fail "dry run should write a placeholder feed"
+called "sign_update" && fail "a dry run must not sign with the update key"
+called "find-generic-password" && fail "a dry run must not look for the update key"
 ok "dry run archives, verifies, packs an unsigned DMG and prints (never runs) the notarize and staple commands"
 
 VERIFY_RC=1 release --dry-run
@@ -237,6 +272,13 @@ called "verify-bundle --dry-run" && fail "real mode must verify without --dry-ru
 /usr/libexec/PlistBuddy -c "Print :signingCertificate" "$work/export-options.plist" | grep -q 0123456789ABCDEF0123456789ABCDEF01234567 || fail "export signing certificate should be the identity hash"
 /usr/libexec/PlistBuddy -c "Print :provisioningProfiles:com.truebrewbirdie.theonotes.share" "$work/export-options.plist" | grep -q "Theo Notes Share Developer ID" || fail "extension profile in the export options"
 /usr/libexec/PlistBuddy -c "Print :teamID" "$work/export-options.plist" | grep -q "$team" || fail "team id in the export options"
+sign_update_line="$(grep -n '^sign_update --account test-account .*\.dmg' "$work/calls" | head -1 | cut -d: -f1)"
+sign_feed_line="$(grep -n '^sign_update --account test-account .*appcast-unsigned\.xml' "$work/calls" | head -1 | cut -d: -f1)"
+[ -n "$sign_update_line" ] && [ -n "$sign_feed_line" ] && [ "$staple_dmg_line" -lt "$sign_update_line" ] && [ "$sign_update_line" -lt "$sign_feed_line" ] \
+  || fail "order staple dmg, sign the update, sign the feed"
+grep -q '<sparkle:version>7</sparkle:version>' "$work/out-dir/release/appcast.xml" || fail "appcast.xml with the build number"
+called "sign_update --account test-account --verify .*\.dmg A" || fail "the DMG signature should be verified"
+grep -q "latest.json: .*version 1.2.3, build 7, url https://theonotes.app/download" "$work/out" || fail "the latest.json reminder"
 ok "real run (stubs): export options, order of sign/notarize/staple/DMG/notarize/staple/spctl, no --deep"
 
 ENV_FILE="$work/no-appex-profile.env" release
@@ -251,6 +293,16 @@ called "notarytool log" || fail "the notary log should be fetched on failure"
 called "stapler" && fail "nothing may be stapled after a rejection"
 called "hdiutil create" && fail "no DMG after a rejected app"
 ok "a rejected notarization fetches the log, stops, and staples nothing"
+
+SIGN_FEED_RC=1 release
+[ "$rc" -ne 0 ] || fail "a feed that cannot be signed must fail the run"
+[ ! -e "$work/out-dir/release/appcast.xml" ] && [ ! -e "$work/out-dir/release/appcast-unsigned.xml" ] || fail "no unsigned feed may stay behind"
+ok "a failed feed signing leaves no appcast, not even an earlier one"
+
+: > "$work/out-dir/release/appcast.xml"
+NOTARY_STATUS=Invalid release
+[ ! -e "$work/out-dir/release/appcast.xml" ] || fail "an earlier feed must not survive a failed run"
+ok "an earlier run's feed does not survive a failed run"
 
 SPCTL_RC=3 release
 [ "$rc" -ne 0 ] || fail "a Gatekeeper rejection must fail a real run"
@@ -315,6 +367,20 @@ grep -q "FAIL .*THEONOTES_SyncSetupAvailable is 'YES', the shipped build must ha
 verify --personal-install "$work/dev/Theo Notes.app"
 [ "$rc" -eq 2 ] || fail "--personal-install must still refuse a dev-identity bundle, got $rc"
 ok "verify-bundle --personal-install flips only the sync switch"
+
+verify --dry-run --skip-acknowledgements "$work/prod/Theo Notes.app"
+grep -q "FAIL .*THEONOTES_UpdatesAvailable is 'missing'" "$work/out" || fail "a shipped build without in-app updates must fail"
+/usr/libexec/PlistBuddy -c "Add :THEONOTES_UpdatesAvailable string YES" "$work/prod/Theo Notes.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :SUFeedURL string https://download.theonotes.app/appcast.xml" "$work/prod/Theo Notes.app/Contents/Info.plist"
+mkdir -p "$work/prod/Theo Notes.app/Contents/Frameworks/Sparkle.framework"
+/usr/libexec/PlistBuddy -c "Add :SURequireSignedFeed bool true" -c "Add :SUVerifyUpdateBeforeExtraction bool true" "$work/prod/Theo Notes.app/Contents/Info.plist"
+verify --dry-run --skip-acknowledgements "$work/prod/Theo Notes.app"
+grep -q "FAIL .*SUSignedFeedFailureExpirationInterval is 'missing'" "$work/out" || fail "the 20-day fallback must be refused"
+/usr/libexec/PlistBuddy -c "Add :SUSignedFeedFailureExpirationInterval integer 0" "$work/prod/Theo Notes.app/Contents/Info.plist"
+verify --dry-run --skip-acknowledgements "$work/prod/Theo Notes.app"
+grep -q "PASS .*THEONOTES_UpdatesAvailable is on" "$work/out" && grep -q "PASS .*SUFeedURL" "$work/out" && grep -q "PASS .*SUPublicEDKey present" "$work/out" || fail "a complete update setup should pass"
+grep -q "PASS .*SURequireSignedFeed" "$work/out" && grep -q "PASS .*SUSignedFeedFailureExpirationInterval 0" "$work/out" || fail "the signing keys should pass"
+ok "verify-bundle checks the in-app update setup"
 
 # ---- verify-bundle.sh: the entitlement check follows the iCloud entitlement (CloudKit plan, Task 15b fix round 1) -------
 # The checker is a stub that logs its arguments; codesign prints the entitlements named by FAKE_ENTITLEMENTS.

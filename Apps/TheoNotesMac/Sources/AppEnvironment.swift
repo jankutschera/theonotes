@@ -19,6 +19,8 @@ final class AppEnvironment: ObservableObject {
     let database: AppDatabase
     let store: NoteStore
     let notifier: ChangeNotifier
+    /// This launch made the library folder: a fresh install (set by `launching`).
+    private(set) var isNewLibrary = false
     /// Decided before the environment exists and fixed for the process.
     let syncPolicy: SyncLaunchPolicy
     /// Whether this build shows the sync setup; false means sync is never started, whatever the launch.
@@ -191,6 +193,7 @@ final class AppEnvironment: ObservableObject {
                 syncPolicy: launch.syncPolicy, environment: environment, resolve: shareContainerURL))
         // Only a launch that created the library folder (a fresh install) makes the getting
         // started notes; an existing library, a moved one and a `--data-dir` copy never do.
+        opened.isNewLibrary = launch.createsLibraryFolder
         opened.seedGettingStartedNotes(isNewLibrary: launch.createsLibraryFolder)
         // An existing library gets the new texts for its untouched first-release starters, once.
         opened.upgradeGettingStartedNotes()

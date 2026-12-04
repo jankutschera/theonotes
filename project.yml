@@ -42,6 +42,9 @@ settings:
     # what the public Release build ships; Jan's own builds (Debug for tests and agents, Production for his
     # install) set YES below. Pinned by scripts/check-identities.sh.
     THEONOTES_SYNC_SETUP: "NO"
+    # Whether the app updates itself through Sparkle (Info.plist key THEONOTES_UpdatesAvailable). Only Release, the
+    # published app: a Debug or Production build must never replace itself with it.
+    THEONOTES_UPDATES: "NO"
     # CK-J2 (CloudKit plan Task 12): whether the build offers iCloud sync (Info.plist key THEONOTES_ICloudSyncAvailable). It
     # only takes effect together with THEONOTES_CLOUDKIT_CONTAINER in config/release.env. NO here as the default; YES in
     # every configuration below (Release since).
@@ -56,6 +59,7 @@ settings:
   configs:
     # (Jan, 2026-11-10): version 1 ships with iCloud sync, so Release offers it too. The private sync setup stays hidden.
     Release:
+      THEONOTES_UPDATES: "YES"
       THEONOTES_ICLOUD_SYNC: "YES"
       THEONOTES_IOS_BACKGROUND_MODES: fetch remote-notification
     Production:
@@ -86,6 +90,11 @@ settings:
 packages:
   TheoNotesCore:
     path: Packages/TheoNotesCore
+  # In-app updates of the Mac app. MIT (docs/legal/sparkle-LICENSE.txt); pinned exactly, and the version in
+  # scripts/acknowledgements-config.json follows it.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   TheoNotes:
     type: application
@@ -94,7 +103,11 @@ targets:
       - path: Apps/TheoNotesMac/Sources
       - path: Apps/TheoNotesMac/Assets.xcassets
       - path: Apps/TheoNotesMac/Resources
+      - path: release-notes
+        type: folder
+        buildPhase: resources
     dependencies:
+      - package: Sparkle
       - package: TheoNotesCore
         product: TheoNotesCore
       - package: TheoNotesCore

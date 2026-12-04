@@ -151,6 +151,8 @@ struct SettingsView: View {
     let environment: AppEnvironment
     /// Nil where no capture settings exist (unit tests that build the window alone): the Capture pane stays empty.
     var capture: CaptureSettingsModel?
+    /// Nil in unit tests; the Updates section shows only in a build that can update itself.
+    var updates: UpdatesController?
 
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.general
 
@@ -163,7 +165,7 @@ struct SettingsView: View {
             ) {
                 ForEach(SettingsTab.order(syncSetup: environment.syncSetupAvailable, icloud: environment.cloudSyncAvailable)) { item in
                     Tab(item.title, systemImage: item.systemImage, value: item) {
-                        SettingsPane(tab: item, settings: settings, environment: environment, capture: capture)
+                        SettingsPane(tab: item, settings: settings, environment: environment, capture: capture, updates: updates)
                     }
                 }
             }
@@ -178,12 +180,13 @@ struct SettingsPane: View {
     let settings: SettingsModel
     let environment: AppEnvironment
     var capture: CaptureSettingsModel?
+    var updates: UpdatesController?
     /// Where Automation installs the command-line link (`~/.local/bin`); tests pass a temporary folder.
     var home: URL = FileManager.default.homeDirectoryForCurrentUser
 
     var body: some View {
         switch tab {
-        case .general: GeneralSettings(settings: settings, environment: environment)
+        case .general: GeneralSettings(settings: settings, environment: environment, updates: updates)
         case .capture: if let capture { CaptureSettingsView(model: capture) }
         case .appearance: AppearanceSettingsPane(settings: settings, appearance: environment.appearance)
         case .typography: TypographySettingsPane(settings: settings)
@@ -203,6 +206,7 @@ struct SettingsPane: View {
 private struct GeneralSettings: View {
     let settings: SettingsModel
     let environment: AppEnvironment
+    let updates: UpdatesController?
 
     @State private var templates: [TemplateInfo] = []
 
@@ -235,6 +239,7 @@ private struct GeneralSettings: View {
                 Toggle("Show note counts", isOn: settings.binding(.showNoteCounts, \.showNoteCounts))
                 Toggle("Keep tags when exporting and copying", isOn: settings.binding(.keepTagsOnExport, \.keepTagsOnExport))
             }
+            if let updates, updates.isAvailable { UpdateSettingsSection(controller: updates) }
         }
         .formStyle(.grouped)
         // The list follows the library: a template made, retagged, trashed or renamed while Settings is open.

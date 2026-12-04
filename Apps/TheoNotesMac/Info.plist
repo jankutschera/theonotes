@@ -47,6 +47,22 @@
 	<string>Theo Notes reads your notes from Apple Notes to import them.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Theo Notes records your voice note and keeps the recording with the note.</string>
+	<key>SUFeedURL</key>
+	<string>https://download.theonotes.app/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>Vpx/l5xHa5qQve6T3C3+C/wbVIq73WiJfnJMe9Ly5zs=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
+	<key>THEONOTES_UpdatesAvailable</key>
+	<string>$(THEONOTES_UPDATES)</string>
 	<key>THEONOTES_CloudKitContainer</key>
 	<string>$(THEONOTES_CLOUDKIT_CONTAINER)</string>
 	<key>THEONOTES_ICloudSyncAvailable</key>

@@ -7,7 +7,7 @@ Theo Notes is a native notes app for macOS and iOS: Swift 6 (strict concurrency)
 - `scripts/bootstrap.sh` installs JavaScript dependencies and generates the Xcode project (XcodeGen; the `.xcodeproj` is never committed).
 - `scripts/build.sh` builds the editor bundle and the Mac app (Debug, dev identity).
 - `scripts/test-all.sh` runs Swift tests, editor unit and browser tests, and the guards.
-- A fork must change the bundle id root and the signing team in `config/identity.env` and `config/release.env`.
+- A fork must change the bundle id root and the signing team in `config/identity.env` and `config/release.env`, and the update feed and key (`SUFeedURL`, `SUPublicEDKey`) in `Apps/TheoNotesMac/Info.plist`.
 
 ## Rules that are checked
 
