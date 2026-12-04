@@ -135,6 +135,8 @@ final class MainWindowState: FormatTarget {
     var pendingConfirmation: DestructiveAction?
     /// The Sort Inbox sheet's model while the sheet is open (View ▸ Sort Inbox, the Inbox list's button).
     var sortInbox: SortInboxModel?
+    /// The What's New sheet while it is open (after an update, Help ▸ What's New).
+    var whatsNew: ReleaseNotes?
     /// What the editor's links do (LinkRouter.swift; this window's side in MainWindow+Links.swift).
     @ObservationIgnored let links: LinkRouter
     /// Opens a note in its own window (set by `AppModel`; double-click, Open In New Window).
@@ -561,6 +563,9 @@ struct MainWindow: View {
             if let sort = state.sortInbox {
                 SortInboxSheet(model: sort, open: state.openFromSortInbox, close: { state.sortInbox = nil })
             }
+        }
+        .sheet(item: Binding(get: { state.whatsNew }, set: { state.whatsNew = $0 })) { notes in
+            WhatsNewSheet(notes: notes, close: { state.whatsNew = nil })
         }
         .modifier(ImportPresentation(importer: state.importer))
         .modifier(ExportPresentation(exporter: state.exporter))

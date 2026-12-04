@@ -553,7 +553,9 @@ def checkout_revision(directory):
     return value if re.fullmatch(r"[0-9a-f]{40}", value) else None
 
 
-def collect_swiftpm(root, resolved_path, checkout_dirs, problems):
+def collect_swiftpm(root, resolved_path, checkout_dirs, problems, listed=None):
+    """`listed`: {identity: version} of packages the config lists under `assets` (the app's own package, not
+    one of TheoNotesCore's: Xcode adds its pin to Package.resolved while a project that uses it is built)."""
     resolved = json.loads(Path(resolved_path).read_text(encoding="utf-8"))
     entries = []
     for pin in sorted(resolved.get("pins", []), key=lambda p: p["identity"]):
@@ -562,6 +564,10 @@ def collect_swiftpm(root, resolved_path, checkout_dirs, problems):
         version = state.get("version") or state.get("branch") or state.get("revision", "")
         repo_name = re.sub(r"\.git$", "", location.rstrip("/").split("/")[-1])
         label = "%s@%s" % (repo_name, version)
+        if listed and pin["identity"] in listed:
+            if listed[pin["identity"]] != version:
+                problems.append("%s: scripts/acknowledgements-config.json lists version %s" % (label, listed[pin["identity"]]))
+            continue
         directory = find_checkout([repo_name, pin["identity"]], checkout_dirs)
         if directory is None:
             problems.append(
@@ -832,7 +838,9 @@ def build(root, editor_dir, map_dir, resolved_path, checkout_dirs, config):
     problems = []
     entries = []
     entries += collect_npm(root, editor_dir, map_dir, config, problems)
-    entries += collect_swiftpm(root, resolved_path, checkout_dirs, problems)
+    entries += collect_swiftpm(
+        root, resolved_path, checkout_dirs, problems,
+        listed={a["name"].lower(): a.get("version") for a in config.get("assets", [])})
     entries += collect_assets(root, config, problems)
     if problems:
         raise Problems(problems)

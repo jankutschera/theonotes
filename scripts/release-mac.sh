@@ -3,7 +3,8 @@
 # Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 # Theo Notes (Mac) release: archive, sign (Developer ID), verify, notarize, staple, DMG, notarize and staple the
-# DMG, final Gatekeeper assessment R69, procedure in docs/release/release-procedure.md.
+# DMG, final Gatekeeper assessment, then the Sparkle feed: sign the stapled DMG with sign_update and write a
+# signed appcast.xml beside it R69, procedure in docs/release/release-procedure.md. Nothing is uploaded.
 #
 #   scripts/release-mac.sh              real run: needs a Developer ID Application certificate for the team in
 #                                       config/release.env, two Developer ID provisioning profiles and a stored
@@ -15,10 +16,13 @@
 #   --archive PATH  use this existing .xcarchive instead of running xcodegen and xcodebuild archive
 #
 # Configuration (config/release.env): THEONOTES_TEAM_ID, THEONOTES_NOTARY_PROFILE (the name given to
-# `xcrun notarytool store-credentials`), THEONOTES_PROFILE_APP (the Developer ID provisioning profile of the app)
+# `xcrun notarytool store-credentials`), THEONOTES_SPARKLE_ACCOUNT (the keychain account of the update signing key,
+# made once with Sparkle's `generate_keys --account <name>`), THEONOTES_PROFILE_APP (the Developer ID provisioning profile of the app)
 # and THEONOTES_PROFILE_APPEX (the share extension's; optional, empty today because its signature claims no
-# restricted entitlement). The last three can be overridden by an environment variable of the same name.
-# Credentials never appear here: the notary profile lives in the keychain.
+# restricted entitlement). The last four can be overridden by an environment variable of the same name.
+# Credentials never appear here: the notary profile and the update signing key live in the keychain.
+# The release needs release-notes/<version>.md. SPARKLE_BIN overrides where sign_update and generate_keys are
+# (default: the Sparkle package artifact under <out>/DerivedData).
 #
 # The built app is never launched, opened or installed.
 set -euo pipefail
@@ -33,7 +37,7 @@ while [ $# -gt 0 ]; do
     --dry-run) dry=1 ;;
     --out) [ $# -ge 2 ] || { echo "--out needs a value" >&2; exit 2; }; out="$2"; shift ;;
     --archive) [ $# -ge 2 ] || { echo "--archive needs a value" >&2; exit 2; }; archive_in="$2"; shift ;;
-    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -44,6 +48,9 @@ team="$(setting THEONOTES_TEAM_ID)"
 notary_profile="$(setting THEONOTES_NOTARY_PROFILE)"
 profile_app="$(setting THEONOTES_PROFILE_APP)"
 profile_appex="$(setting THEONOTES_PROFILE_APPEX)"
+sparkle_account="$(setting THEONOTES_SPARKLE_ACCOUNT)"
+sparkle_bin="${SPARKLE_BIN:-$out/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin}"
+appcast="$here/release/appcast.py"
 verify_cmd="${VERIFY_BUNDLE_CMD:-$here/release/verify-bundle.sh}"
 if [ "$dry" -eq 1 ]; then work="$out/dry-run"; else work="$out/release"; fi
 archive="${archive_in:-$work/Theo-Notes.xcarchive}"
@@ -66,6 +73,9 @@ if [ "$dry" -eq 0 ]; then
   for name in "$profile_app" ${profile_appex:+"$profile_appex"}; do
     python3 -I "$here/release/profiles.py" find "$name" >/dev/null || refuse "provisioning profile '$name' is not installed (~/Library/Developer/Xcode/UserData/Provisioning Profiles)"
   done
+  [ -n "$sparkle_account" ] || refuse "no update signing key: set THEONOTES_SPARKLE_ACCOUNT in config/release.env"
+  # Attributes only (no -w): proves the item exists without reading the key.
+  security find-generic-password -s "https://sparkle-project.org" -a "$sparkle_account" >/dev/null 2>&1 || refuse "no Sparkle signing key '$sparkle_account' in the keychain (generate_keys --account $sparkle_account)"
   # The Claude extension inside the app is signed with this certificate (scripts/build-mcpb.py); without it the
   # build would fall back to a throwaway self-signed one, which is for local builds only.
   for var in MCPB_SIGN_CERT MCPB_SIGN_KEY; do
@@ -94,6 +104,17 @@ if [ -z "$archive_in" ]; then
 fi
 archived_app="$archive/Products/Applications/Theo Notes.app"
 [ -d "$archived_app" ] || die "the archive has no Products/Applications/Theo Notes.app (is the app target's output the only one with SKIP_INSTALL off?)"
+
+# Before the long steps: the release has notes and the signing tools are there.
+python3 -I "$appcast" check "$(plist_value "$archived_app/Contents/Info.plist" CFBundleShortVersionString)" \
+  || die "write the release notes first"
+if [ "$dry" -eq 0 ]; then
+  [ -x "$sparkle_bin/sign_update" ] && [ -x "$sparkle_bin/generate_keys" ] \
+    || die "no sign_update and generate_keys in $sparkle_bin (set SPARKLE_BIN)"
+  public_key="$("$sparkle_bin/generate_keys" --account "$sparkle_account" -p)"
+  [ "$public_key" = "$(plist_value "$archived_app/Contents/Info.plist" SUPublicEDKey)" ] \
+    || die "SUPublicEDKey of the app is not the public key of the keychain account '$sparkle_account': installed apps would refuse this update"
+fi
 
 # ---- 2. export ---------------------------------------------------------------------------------------------
 # Export re-signs the archive inside-out with the Developer ID certificate and the Developer ID profiles
@@ -208,6 +229,12 @@ if [ "$dry" -eq 1 ]; then
   echo "spctl --assess --type execute: exit $rc (expected non-zero in a dry run)"
   rc=0; spctl --assess --type open --context context:primary-signature -vv "$dmg" || rc=$?
   echo "spctl --assess --type open: exit $rc (expected non-zero in a dry run)"
+  say "update feed (a dry run signs nothing; the signature below is a placeholder)"
+  would "$sparkle_bin/sign_update" --account "${sparkle_account:-<THEONOTES_SPARKLE_ACCOUNT>}" "$work/Theo-Notes-$version.dmg"
+  would "$sparkle_bin/sign_update" --account "${sparkle_account:-<THEONOTES_SPARKLE_ACCOUNT>}" "$work/appcast.xml"
+  placeholder="$(printf 'A%.0s' $(seq 86))=="
+  python3 -I "$appcast" write --app "$app" --dmg "$dmg" --out "$work/appcast-DRYRUN.xml" \
+    --signature "sparkle:edSignature=\"$placeholder\" length=\"$(stat -f %z "$dmg")\""
   say "dry run finished. Nothing was sent to Apple, nothing was installed or launched."
   echo "app: $app"
   echo "dmg: $dmg (unsigned, not for distribution)"
@@ -216,7 +243,15 @@ else
   say "Gatekeeper assessment"
   spctl --assess --type execute -vv "$app"
   spctl --assess --type open --context context:primary-signature -vv "$dmg"
+  # After stapling: the signature covers the bytes people download.
+  say "sign the update and write the feed"
+  signature="$("$sparkle_bin/sign_update" --account "$sparkle_account" "$dmg")"
+  rm -f "$work/appcast.xml"
+  python3 -I "$appcast" write --app "$app" --dmg "$dmg" --signature "$signature" --out "$work/appcast.xml"
+  "$sparkle_bin/sign_update" --account "$sparkle_account" "$work/appcast.xml"
+  "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$work/appcast.xml"
   say "release finished"
-  echo "dmg:    $dmg"
+  echo "dmg:     $dmg"
+  echo "appcast: $work/appcast.xml (upload the DMG first, then this file, unchanged, to download.theonotes.app)"
   shasum -a 256 "$dmg"
 fi

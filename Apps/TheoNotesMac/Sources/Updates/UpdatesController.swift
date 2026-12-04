@@ -1,107 +1,88 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
-import AppKit
+import Combine
 import Observation
+import Sparkle
 import SwiftUI
 
-/// What the small alert says. Plain words, no version-number jargon.
-struct UpdateAlertContent: Equatable {
-    var title: String
-    var message: String
-    /// Set only when a newer version exists: the page the "Open Download Page" button opens.
-    var downloadPage: URL?
-
-    static let openDownloadPage = "Open Download Page"
-
-    init(for outcome: UpdateOutcome) {
-        switch outcome {
-        case .upToDate(let installed):
-            title = "You\u{2019}re up to date"
-            message = "Theo Notes \(installed) is the newest version."
-            downloadPage = nil
-        case .updateAvailable(let version, let installed, let page, let notes):
-            title = "Version \(version) is available"
-            let base = "You have version \(installed). Theo Notes does not download or install anything by itself. The download page has the new version."
-            message = notes.map { "\($0)\n\n\(base)" } ?? base
-            downloadPage = page
-        case .couldNotCheck(let failure):
-            title = "Couldn\u{2019}t check for updates"
-            downloadPage = nil
-            switch failure {
-            case .unreachable:
-                message = "Theo Notes could not reach theonotes.app. Check your internet connection and try again."
-            case .unreadableAnswer:
-                message = "theonotes.app answered, but not in a form Theo Notes understands. Try again later, or look for the newest version on theonotes.app."
-            case .installedVersionUnknown:
-                message = "This copy of Theo Notes does not know its own version number, so it cannot compare. Look for the newest version on theonotes.app."
-            }
-        }
-    }
-}
-
-/// Theo Notes ▸ Check for Updates…. One check per click; nothing runs in the background.
+/// In-app updates through Sparkle 2: Theo Notes ▸ Check for Updates… and one check a day. Sparkle owns the
+/// update window, the download, the signature checks, the replacement and the relaunch; the feed address, the
+/// public key and the defaults are the `SU…` keys of Info.plist.
 @MainActor
 @Observable
 final class UpdatesController {
-    /// Shows the alert and returns true when the person chose to open the download page.
-    typealias Prompt = (UpdateAlertContent) -> Bool
+    /// Only the Release configuration says YES (project.yml THEONOTES_UPDATES). A development build or an
+    /// install built from source must never replace itself with the published app.
+    static let availableInfoKey = "THEONOTES_UpdatesAvailable"
 
-    private(set) var isChecking = false
-
-    @ObservationIgnored private let checker: UpdateChecker
-    @ObservationIgnored private let installedVersion: String?
-    @ObservationIgnored private let prompt: Prompt
-    @ObservationIgnored private let openURL: (URL) -> Void
-
-    init(checker: UpdateChecker, installedVersion: String?, prompt: @escaping Prompt, openURL: @escaping (URL) -> Void) {
-        self.checker = checker
-        self.installedVersion = installedVersion
-        self.prompt = prompt
-        self.openURL = openURL
+    static func isAvailable(infoDictionary: [String: Any]?) -> Bool {
+        infoDictionary?[availableInfoKey] as? String == "YES"
     }
 
-    /// The controller of the real app: the real site, this bundle's version, an NSAlert, the default browser.
-    /// Creating it makes no request.
+    private(set) var canCheckForUpdates = false
+    private(set) var checksAutomatically = false
+
+    @ObservationIgnored private let sparkle: SPUStandardUpdaterController?
+    @ObservationIgnored private var observations: Set<AnyCancellable> = []
+
+    var isAvailable: Bool { sparkle != nil }
+
+    init(available: Bool) {
+        sparkle = available
+            ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil) : nil
+        guard let updater = sparkle?.updater else { return }
+        updater.publisher(for: \.canCheckForUpdates)
+            .sink { [weak self] value in MainActor.assumeIsolated { self?.canCheckForUpdates = value } }
+            .store(in: &observations)
+        // The update window can change this too, so the setting follows the updater.
+        updater.publisher(for: \.automaticallyChecksForUpdates)
+            .sink { [weak self] value in MainActor.assumeIsolated { self?.checksAutomatically = value } }
+            .store(in: &observations)
+    }
+
+    /// The updater of the real app; unit-test runs and builds without updates make none.
     static func live(bundle: Bundle = .main) -> UpdatesController {
-        UpdatesController(
-            checker: UpdateChecker(),
-            installedVersion: (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
-                .trimmingCharacters(in: .whitespaces),
-            prompt: { content in
-                let alert = NSAlert()
-                alert.messageText = content.title
-                alert.informativeText = content.message
-                if content.downloadPage != nil {
-                    alert.addButton(withTitle: UpdateAlertContent.openDownloadPage)
-                    alert.addButton(withTitle: "Not Now")
-                } else {
-                    alert.addButton(withTitle: "OK")
-                }
-                let chosen = alert.runModal() == .alertFirstButtonReturn
-                return chosen && content.downloadPage != nil
-            },
-            openURL: { NSWorkspace.shared.open($0) })
+        UpdatesController(available: !isRunningUnitTests && isAvailable(infoDictionary: bundle.infoDictionary))
     }
 
-    func checkForUpdates() async {
-        guard !isChecking else { return }
-        isChecking = true
-        let outcome = await checker.check(installedVersion: installedVersion)
-        isChecking = false
-        let content = UpdateAlertContent(for: outcome)
-        if prompt(content), let page = content.downloadPage { openURL(page) }
+    func checkForUpdates() {
+        sparkle?.checkForUpdates(nil)
+    }
+
+    func setChecksAutomatically(_ on: Bool) {
+        sparkle?.updater.automaticallyChecksForUpdates = on
     }
 }
 
 /// Theo Notes ▸ Check for Updates…, directly under About.
 struct UpdateCommands: Commands {
+    static let title = "Check for Updates\u{2026}"
+
     let controller: UpdatesController
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates\u{2026}") { Task { await controller.checkForUpdates() } }
-                .disabled(controller.isChecking)
+            Button(Self.title) { controller.checkForUpdates() }
+                .disabled(!controller.canCheckForUpdates)
+        }
+    }
+}
+
+/// Settings ▸ General ▸ Updates.
+struct UpdateSettingsSection: View {
+    let controller: UpdatesController
+
+    var body: some View {
+        Section {
+            Toggle(
+                "Check for updates automatically",
+                isOn: Binding(get: { controller.checksAutomatically }, set: { controller.setChecksAutomatically($0) }))
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text("Once a day. Theo Notes asks before it installs, unless you choose otherwise in the update window.")
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -13,6 +13,7 @@ python3 -I scripts/tests/test_gen_acknowledgements.py
 python3 -I scripts/tests/test_check_entitlements.py
 python3 -I scripts/tests/test_asc_dev_profile.py
 python3 -I scripts/tests/test_profiles.py
+python3 -I scripts/tests/test_appcast.py
 bash scripts/tests/test_release_scripts.sh
 python3 -I scripts/ip-guard.py
 python3 -I scripts/copy-guard.py

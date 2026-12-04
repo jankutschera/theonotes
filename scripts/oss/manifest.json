@@ -147,6 +147,7 @@
       {"path": "Apps/TheoNotesMac/Tests/{BlockMenuTests,FormatCommandsTests,MainWindowChromeTests}.swift", "reason": "menu item titles of generic table and view commands (Add Row, Delete Column, Show Editor Only); short UI command names, no sentences"}
     ],
     "entropy_allow": [
+      {"path": "Apps/TheoNotesMac/Info.plist", "match": "Vpx/l5xHa5qQve6T3C3\\+C/wbVIq73WiJfnJMe9Ly5zs=", "reason": "SUPublicEDKey, the public half of the update signing key; the private key stays in the release Mac's keychain"},
       {"path": "Fixtures/crypto/v1/canonical.json", "reason": "synthetic compatibility vectors written by Fixtures/crypto/v1/generate.swift (its README: every password, key, salt and nonce is invented). Checked: the derived key equals PBKDF2-SHA256 of the invented password and the incrementing-byte salt at 1000 iterations, and the vault key is the bytes 0,1,2,3 and so on"},
       {"path": "Fixtures/sync/{account-keys-v1,cloudsync-payload-v1,cloudkit-record-v1}.json", "reason": "golden sync vectors with fixed fixture account ids (account-fixture-001, ck-vector-account-001), the all-abandon test recovery phrase, an all-0x02 vault key and a canary payload of repeated 0x11 bytes; the specs are docs/superpowers/specs/2026-10-23-sync-wire-v1.md and 2026-10-28-sync-payload-v1.md"},
       {"path": "Fixtures/import/evernote/Media.enex", "reason": "base64 of a 1x1 pixel PNG (it starts with the PNG signature), the attachment of the import fixture"},
