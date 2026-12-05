@@ -46,7 +46,8 @@ import TheoNotesCore
         let publisher = MacWidgetPublisher(container: container, delay: .milliseconds(1), reload: { reloads += 1 },
             selections: { _ in MobileWidgetSelections(notes: [], tags: ["travel"]) })
         publisher.publish(store: store, database: database, paths: paths, appLockEnabled: false)
-        try await wait { WidgetSnapshot.read(container: container)?.inbox.map(\.id) == [note.id] }
+        // A tag does not take a note out of the inbox: both are listed there.
+        try await wait { Set(WidgetSnapshot.read(container: container)?.inbox.map(\.id) ?? []) == [note.id, tagged.id] }
         #expect(WidgetSnapshot.read(container: container)?.configuredTags.first?.notes.map(\.id) == [tagged.id])
         #expect(reloads == 1)
         // A note that leaves the readable set takes its text out of the file before the call returns.
