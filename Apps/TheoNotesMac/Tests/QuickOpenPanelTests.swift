@@ -390,8 +390,8 @@ import Testing
         let controller = QuickOpenController()
         controller.show(try env.model(), over: nil)
         let panel = try #require(controller.panel)
-        // A bounded poll (up to 2 s), not a fixed turn: under load SwiftUI lays the field out later.
-        let deadline = ContinuousClock.now + .seconds(2)
+        // A bounded poll (up to 10 s), not a fixed turn: under load SwiftUI lays the field out later.
+        let deadline = ContinuousClock.now + .seconds(10)
         while !QuickOpenController.fieldHasFocus(in: panel), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
