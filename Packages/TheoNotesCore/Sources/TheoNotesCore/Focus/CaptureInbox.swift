@@ -100,6 +100,16 @@ public struct CaptureInbox: Sendable {
 
     // MARK: - App side
 
+    /// The notes the waiting items want to append to.
+    public func appendTargets() -> Set<String> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return Set(names.filter { $0.hasSuffix(".capture") }.compactMap { name in
+            let request = try? Self.readRequest(
+                in: directory.appendingPathComponent(name), itemId: String(name.dropLast(".capture".count)))
+            return request?.mode == .append ? request?.targetNoteId : nil
+        })
+    }
+
     /// Applies every complete item and returns the ids of the notes they ended in (created or
     /// appended to), in item order. Rejected items go to `rejected/`; items that failed for a
     /// transient reason stay for the next drain.
