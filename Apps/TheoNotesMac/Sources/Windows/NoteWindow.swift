@@ -318,6 +318,7 @@ struct NoteWindow: View {
             .toolbar(removing: .title)
             .focusedSceneValue(\.noteWindow, state)
             .focusedSceneValue(\.editorMenuState, state.editorMenuState)
+            .modifier(SelectionCommandState(editor: state.editor))
             .focusedSceneValue(\.infoPanel, state.info)
             .toolbar {
                 ToolbarItem(placement: .navigation) { NoteWindowTitle(title: state.title, palette: palette) }

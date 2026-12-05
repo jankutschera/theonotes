@@ -33,7 +33,8 @@ import Testing
         #expect(types.compactMap { $0["CFBundleURLName"] as? String } == [identity.bundleIdentifier])
     }
 
-    @Test func theSignedEntitlementsMatchTheIdentity() {
+    @Test(.disabled(if: HostEntitlements.isUnsignedCIHost, HostEntitlements.unsignedSkipReason))
+    func theSignedEntitlementsMatchTheIdentity() {
         #expect(entitlement("com.apple.security.application-groups") as? [String] == [identity.appGroupIdentifier])
         // Team-signed builds carry the identity's keychain access group. The ad hoc dev build (project.yml)
         // carries none; what it must never carry is another identity's group.
@@ -50,6 +51,7 @@ import Testing
         #expect(team.count == 10 && !team.contains("$"))
         #expect(AppIdentity.teamPrefix == team)
         #expect(identity.appGroupIdentifier.hasPrefix(team + "."))
+        if HostEntitlements.isUnsignedCIHost { return }
         let groups = try #require(entitlement("com.apple.security.application-groups") as? [String])
         #expect(groups.allSatisfy { $0.hasPrefix(team + ".") })
         if let signed = entitlement("com.apple.application-identifier") as? String {

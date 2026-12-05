@@ -52,11 +52,12 @@ jobs:
       - run: pnpm --dir web/editor test
 
   apple:
+    # The name is a required status check of main; the Mac app tests are a step of this job.
     name: Swift tests and unsigned Mac build
     # The project is built with Xcode 27.2 (Swift 6.4). On the macos-26 image (Xcode 26.6 at most) the core module's
     # compile never finished; the xcode-27 image has 27.2.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -83,3 +84,21 @@ jobs:
       - run: >
           xcodebuild -project TheoNotes.xcodeproj -scheme TheoNotes -configuration Debug
           -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+      # Every TheoNotesMacTests suite, hosted in the app. A test that renders a screen for review writes
+      # its PNG into THEONOTES_SNAPSHOT_DIR (Apps/TheoNotesMac/Tests/UISnapshot.swift).
+      - name: Mac app tests (unsigned)
+        env:
+          TEST_RUNNER_THEONOTES_SNAPSHOT_DIR: ${{ runner.temp }}/mac-snapshots
+          # Entitlement and keychain-removal tests skip themselves on this unsigned host.
+          TEST_RUNNER_THEONOTES_UNSIGNED_HOST: "1"
+        run: >
+          xcodebuild -project TheoNotes.xcodeproj -scheme TheoNotes -configuration Debug
+          -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test
+        timeout-minutes: 30
+      - name: Upload Mac screen snapshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mac-snapshots
+          path: ${{ runner.temp }}/mac-snapshots
+          if-no-files-found: ignore

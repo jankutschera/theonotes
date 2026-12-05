@@ -81,6 +81,8 @@ final class LibraryModel: LinkUpdatePresenter {
     private(set) var items: [NoteListItem] = []
     @ObservationIgnored private var scopeItems: [NoteListItem] = []
     private(set) var tagTree: [TagNode] = []
+    /// The tags this window's sidebar shows opened, by `TagNode.id`.
+    var expandedTagIDs: Set<String> = []
     private(set) var counts = SidebarCounts()
     private(set) var sort = SettingKey<NoteSort>.noteSort.defaultValue
     /// The notice shown; later ones wait in `queuedBanners` until it is dismissed.
@@ -173,6 +175,13 @@ final class LibraryModel: LinkUpdatePresenter {
     }
 
     private var store: NoteStore { environment.store }
+
+    // MARK: - Tag folding
+
+    var canExpandTags: Bool { !TagSortOrder.parentIDs(in: tagTree).isSubset(of: expandedTagIDs) }
+    var canCollapseTags: Bool { !TagSortOrder.parentIDs(in: tagTree).isDisjoint(with: expandedTagIDs) }
+    func expandAllTags() { expandedTagIDs = TagSortOrder.parentIDs(in: tagTree) }
+    func collapseAllTags() { expandedTagIDs = [] }
 
     // MARK: - Refresh
 
