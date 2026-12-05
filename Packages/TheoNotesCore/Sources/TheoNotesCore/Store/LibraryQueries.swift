@@ -257,6 +257,21 @@ public enum LibraryQueries {
             """)
     }
 
+    /// Every file the library's readable notes link, newest first: Notes and Archive, never the Trash or a locked
+    /// note. The file itself is `AttachmentFiles.directory(for: noteId)` plus `filename`; the type and size are nil
+    /// until the file has been read (OCR queue).
+    public static func libraryAttachments(db: Database) throws -> [LibraryAttachment] {
+        try Row.fetchAll(db, sql: """
+            SELECT a.id, a.noteId, n.title, a.filename, a.uti, a.byteSize, a.createdAt
+            FROM attachment a JOIN note n ON n.id = a.noteId
+            WHERE a.deletedAt IS NULL AND n.deletedAt IS NULL AND n.location != 'trash' AND n.isLocked = 0
+            ORDER BY a.createdAt DESC, n.titleKey, a.filenameKey, a.id
+            """).map {
+            LibraryAttachment(id: $0["id"], noteId: $0["noteId"], noteTitle: $0["title"], filename: $0["filename"],
+                              uti: $0["uti"], byteSize: $0["byteSize"], createdAt: $0["createdAt"])
+        }
+    }
+
     public static func tagTree(workspace: Workspace? = nil, db: Database) throws -> [TagNode] {
         let inWorkspace = workspace?.predicate()
         let rows = try Row.fetchAll(db, sql: """
@@ -422,4 +437,15 @@ public enum LibraryQueries {
         case .titleDescending: "n.titleKey DESC, n.modifiedAt DESC"
         }
     }
+}
+
+/// One file in the attachment browser.
+public struct LibraryAttachment: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let noteId: String
+    public let noteTitle: String
+    public let filename: String
+    public let uti: String?
+    public let byteSize: Int?
+    public let createdAt: Date
 }
