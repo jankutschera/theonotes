@@ -13,7 +13,7 @@ struct MobileSharedExport: Identifiable {
     static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("TheoNotesShare", isDirectory: true) }
 
     init(wrapper: FileWrapper, name: String) throws {
-        Self.removeAll()  // what an earlier share left behind, e.g. after the app was ended
+        _ = Self.leftovers
         let directory = Self.root.appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.complete])
@@ -23,7 +23,9 @@ struct MobileSharedExport: Identifiable {
 
     func remove() { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
-    static func removeAll() { try? FileManager.default.removeItem(at: root) }
+    /// What an ended app left behind, cleared once, before this run's first share: later on another
+    /// window's sheet may still be reading its own copy.
+    private static let leftovers: Void = { try? FileManager.default.removeItem(at: root) }()
 }
 
 struct MobileShareSheet: UIViewControllerRepresentable {

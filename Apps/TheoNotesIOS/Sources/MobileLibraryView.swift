@@ -2040,7 +2040,7 @@ struct MobileLibraryView: View {
         } message: {
             Text("These notes and their attachments will be permanently deleted. This cannot be undone.")
         }
-        .sheet(item: $sharedExport, onDismiss: { MobileSharedExport.removeAll(); handleCapturePresentation() }) { item in MobileShareSheet(export: item) }
+        .sheet(item: $sharedExport, onDismiss: { handleCapturePresentation() }) { item in MobileShareSheet(export: item).onDisappear { item.remove() } }
         .mobileQuickLookPreview($editor.previewURL,
             onPresented: { externalCaptureSheets.presented($0) },
             onDismissed: { externalCaptureSheets.dismissed($0); handleCapturePresentation() })

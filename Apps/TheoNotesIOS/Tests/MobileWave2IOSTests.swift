@@ -93,12 +93,16 @@ import TheoNotesCore
         #expect(field.text == "a#b")
     }
 
-    @Test func sharedExportKeepsOneCopyAndRemovesIt() throws {
+    @Test func sharedExportRemovesOnlyItsOwnCopy() throws {
         let first = try MobileSharedExport(wrapper: FileWrapper(regularFileWithContents: Data("one".utf8)), name: "One.md")
         #expect(try String(contentsOf: first.url, encoding: .utf8) == "one")
         let second = try MobileSharedExport(wrapper: FileWrapper(regularFileWithContents: Data("two".utf8)), name: "Two.md")
-        #expect(!FileManager.default.fileExists(atPath: first.url.path))
+        // Another window's share leaves the first copy alone.
+        #expect(FileManager.default.fileExists(atPath: first.url.path))
         second.remove()
         #expect(!FileManager.default.fileExists(atPath: second.url.path))
+        #expect(FileManager.default.fileExists(atPath: first.url.path))
+        first.remove()
+        #expect(!FileManager.default.fileExists(atPath: first.url.path))
     }
 }
