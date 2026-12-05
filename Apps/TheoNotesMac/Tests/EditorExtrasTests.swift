@@ -112,11 +112,14 @@ import Testing
 
     @Test(arguments: [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)])
     func theBarsRender(scheme: String, appearance: NSAppearance.Name) async throws {
+        let theme = try #require(ThemeCatalog.all().first { $0.id == (scheme == "dark" ? "baerchen-dark" : "baerchen-red") })
+        let palette = ShellPalette.resolve(
+            ResolvedAppearance(theme: theme, reduceMotion: false, reduceTransparency: false, increaseContrast: false))
         let bars = VStack(spacing: 0) {
             HistoryBar(canGoBack: true, canGoForward: false, goBack: {}, goForward: {})
             Spacer()
             WordCountLine(label: "Selection: 1,204 words · 7,310 characters")
         }
-        try await UISnapshot.write(bars, size: CGSize(width: 420, height: 120), name: "editor-extra-bars-\(scheme)", appearance: appearance)
+        try await UISnapshot.write(bars.background(palette.background).environment(\.shellPalette, palette), size: CGSize(width: 420, height: 120), name: "editor-extra-bars-\(scheme)", appearance: appearance)
     }
 }
