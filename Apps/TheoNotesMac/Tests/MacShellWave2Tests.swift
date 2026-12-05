@@ -313,6 +313,32 @@ import TheoNotesCore
         }
     }
 
+    // MARK: Hooks from lane SYS
+
+    @Test func lockViewShowsThePasswordHint() async throws {
+        let fixture = try await LockedFixture()
+        defer { fixture.destroy() }
+        let model = { LockedNoteModel(vault: fixture.vault, noteId: fixture.noteId, title: LockedFixture.title) }
+        #expect(model().passwordHint == nil)
+        try await fixture.vault.changePassword(old: LockedFixture.password, new: "next", hint: "the blue house by the ferry, second floor")
+        fixture.vault.relock()
+        let shown = model()
+        #expect(shown.visibleStrings.contains(PasswordHintLine.text("the blue house by the ferry, second floor")))
+        for (name, appearance) in [("locked-note-hint-light", NSAppearance.Name.aqua), ("locked-note-hint-dark", .darkAqua)] {
+            try await UISnapshot.write(
+                LockedNoteView(model: shown).shellPalette(from: fixture.environment.appearance),
+                size: CGSize(width: 480, height: 360), name: name, appearance: appearance)
+        }
+    }
+
+    @Test func openingANotePublishesItToTheWidgets() async throws {
+        let env = try ShareInboxDrainTests.Env()
+        let note = try env.store.create(text: "# Ferry")
+        env.environment.recordOpened(noteId: note.id)
+        await env.waitUntil { WidgetSnapshot.read(container: env.container)?.inbox.contains { $0.id == note.id } == true }
+        #expect(WidgetSnapshot.read(container: env.container)?.inbox.contains { $0.id == note.id } == true)
+    }
+
     // MARK: Right-click
 
     @Test func rightClickHasNewNoteFromSelectionAfterCopyAs() {

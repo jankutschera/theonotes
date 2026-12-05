@@ -57,10 +57,13 @@ final class LockedNoteModel {
     /// enabled, and a key is cached for this library.
     var canUseTouchID: Bool { vault.canUnlockWithBiometrics }
 
+    var passwordHint: String? { vault.passwordHint }
+
     /// Everything the view renders or announces.
     var visibleStrings: [String] {
         var strings = [displayTitle, Self.message, Self.passwordTitle, Self.unlockTitle]
         if canUseTouchID { strings.append(Self.touchIDTitle) }
+        if let passwordHint { strings.append(PasswordHintLine.text(passwordHint)) }
         if let errorMessage { strings.append(errorMessage) }
         return strings
     }
@@ -137,6 +140,9 @@ struct LockedNoteView: View {
                 label: LockedNoteModel.passwordTitle, text: $model.password, focusOnAppear: true,
                 isEnabled: !model.isWorking, onSubmit: { Task { await model.unlock() } })
                 .frame(width: 240, height: 22)
+            if let hint = model.passwordHint {
+                PasswordHintLine(hint: hint).frame(maxWidth: 300)
+            }
             if let error = model.errorMessage {
                 Text(error)
                     .font(.callout)
