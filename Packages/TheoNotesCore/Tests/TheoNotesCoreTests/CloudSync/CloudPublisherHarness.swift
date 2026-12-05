@@ -163,7 +163,8 @@ struct PublisherWorld {
 
 /// How often the model test's schedules reached the interesting paths (so a green run cannot hide a model that never gets there).
 final class ModelCounters: @unchecked Sendable {
-    static let shared = ModelCounters()
+    /// Task-local, so the coverage test counts only its own schedules while the other model tests run in parallel.
+    @TaskLocal static var shared = ModelCounters()
     private let lock = NSLock()
     private var values: [String: Int] = [:]
     func add(_ report: CloudPublishReport) {
