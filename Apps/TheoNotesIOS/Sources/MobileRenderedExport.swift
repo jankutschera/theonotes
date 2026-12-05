@@ -14,7 +14,7 @@ struct MobileRenderedNote: Sendable {
 
 /// The case order is the order of every export menu (design r3).
 enum MobileExportFormat: String, CaseIterable {
-    case markdown, textBundle, html, pdf, rtf, plainText
+    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg
     var title: String {
         switch self {
         case .markdown: "Markdown"
@@ -23,20 +23,36 @@ enum MobileExportFormat: String, CaseIterable {
         case .html: "HTML"
         case .pdf: "PDF"
         case .rtf: "Rich Text"
+        case .docx: "Word (DOCX)"
+        case .jpeg: "JPG Image"
         }
     }
     var fileExtension: String {
-        switch self { case .markdown: "md"; case .textBundle: "textbundle"; case .plainText: "txt"; case .html: "html"; case .pdf: "pdf"; case .rtf: "rtf" }
+        switch self { case .markdown: "md"; case .textBundle: "textbundle"; case .plainText: "txt"; case .html: "html"; case .pdf: "pdf"; case .rtf: "rtf"; case .docx: "docx"; case .jpeg: "jpg" }
     }
     var contentType: UTType {
-        switch self { case .markdown, .plainText: .plainText; case .textBundle: .textBundle; case .html: .html; case .pdf: .pdf; case .rtf: .rtf }
+        switch self { case .markdown, .plainText: .plainText; case .textBundle: .textBundle; case .html: .html; case .pdf: .pdf; case .rtf: .rtf; case .docx: .wordDocument; case .jpeg: .jpeg }
     }
-    /// Rich text with pictures is an RTFD package (a folder), so its name and type follow the wrapper.
-    func fileExtension(for wrapper: FileWrapper) -> String { self == .rtf && wrapper.isDirectory ? "rtfd" : fileExtension }
-    func contentType(for wrapper: FileWrapper) -> UTType { self == .rtf && wrapper.isDirectory ? .rtfd : contentType }
+    /// Rich text with pictures is an RTFD package (a folder), and a JPG export of a very tall note is
+    /// a ZIP of its parts, so name and type follow the wrapper.
+    func fileExtension(for wrapper: FileWrapper) -> String {
+        if self == .rtf, wrapper.isDirectory { return "rtfd" }
+        return isArchive(wrapper) ? "zip" : fileExtension
+    }
+    func contentType(for wrapper: FileWrapper) -> UTType {
+        if self == .rtf, wrapper.isDirectory { return .rtfd }
+        return isArchive(wrapper) ? .zip : contentType
+    }
+    private func isArchive(_ wrapper: FileWrapper) -> Bool {
+        self == .jpeg && wrapper.isRegularFile && wrapper.regularFileContents?.starts(with: Data("PK".utf8)) == true
+    }
 }
 
-/// The theme of an exported or printed PDF; empty means it looks like the app does now.
+extension UTType {
+    static let wordDocument = UTType(importedAs: "org.openxmlformats.wordprocessingml.document")
+}
+
+/// The theme of an exported or printed PDF and of a JPG export; empty means it looks like the app does now.
 enum MobilePDFTheme {
     static let key = "export.pdfThemeId"
 }
@@ -99,6 +115,54 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
         let document = PDFDocument.rebuilt(loaded)
         PDFOutline.add(headings, to: document)
         return document.dataRepresentation() ?? printed
+    }
+
+    /// The loaded page as JPG, top to bottom; a very tall note comes as several parts (`NoteImage`).
+    func jpegParts() async throws -> [Data] {
+        let layout = try NoteImage.Layout(measured: try await webView.callAsyncJavaScript(
+            NoteImage.measureScript, arguments: [:], in: nil, contentWorld: .page))
+        var parts: [Data] = []
+        for tile in layout.tiles() {
+            try Task.checkCancellation()
+            let configuration = WKPDFConfiguration()
+            configuration.rect = tile
+            parts.append(try NoteImage.jpeg(fromPDF: try await webView.pdf(configuration: configuration)))
+        }
+        return parts
+    }
+
+    /// One part is the picture itself; several are a ZIP of numbered pictures.
+    static func jpegFile(_ parts: [Data], stem: String) throws -> FileWrapper {
+        if parts.count == 1 { return FileWrapper(regularFileWithContents: parts[0]) }
+        let folder = FileWrapper(directoryWithFileWrappers: [:])
+        add(parts, stem: stem, to: folder)
+        return try zipped(folder, name: stem)
+    }
+
+    /// In a batch the note's one placeholder file becomes its pictures.
+    static func addJPEG(_ parts: [Data], replacing file: FileWrapper, named filename: String, in directory: FileWrapper) {
+        directory.removeFileWrapper(file)
+        add(parts, stem: (filename as NSString).deletingPathExtension, to: directory)
+    }
+
+    private static func add(_ parts: [Data], stem: String, to directory: FileWrapper) {
+        let taken = Set((directory.fileWrappers ?? [:]).keys.map(AttachmentFiles.fileSystemKey))
+        for (name, data) in zip(NoteImage.fileNames(stem: stem, count: parts.count, taken: taken), parts) {
+            directory.addRegularFile(withContents: data, preferredFilename: name)
+        }
+    }
+
+    /// `folder` as the bytes of a ZIP, staged in a protected temporary folder that is removed again.
+    static func zipped(_ folder: FileWrapper, name: String) throws -> FileWrapper {
+        let stage = FileManager.default.temporaryDirectory.appendingPathComponent("TheoNotesExport-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.complete])
+        defer { try? FileManager.default.removeItem(at: stage) }
+        let directory = stage.appendingPathComponent(name, isDirectory: true)
+        try folder.write(to: directory, options: .atomic, originalContentsURL: nil)
+        let archive = stage.appendingPathComponent("export.zip")
+        try PortableZIP.create(from: directory, at: archive)
+        return FileWrapper(regularFileWithContents: try Data(contentsOf: archive))
     }
 
     /// The headings of an exported page, for the PDF outline. Note text is escaped in it, so every
@@ -271,13 +335,13 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
 
     /// Portable RTF has no dependable page background across readers, so export it with
     /// the light palette even when the app is dark. PDF and HTML keep the requested palette.
-    /// With `themed`, a theme chosen for PDF wins over the app's look; pass it only when the returned
+    /// With `themed`, a theme chosen for PDF and JPG wins over the app's look; pass it only when the returned
     /// `preferences` go into `document`, or text and formulas end up in different themes.
     static func appearance(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool,
                            themed: Bool = false, defaults: UserDefaults = .standard) -> (dark: Bool, foreground: String, preferences: MobilePreferences) {
         var preferences = preferences
         var exportDark = format != .rtf && dark
-        if themed, format == .pdf, let theme = defaults.string(forKey: MobilePDFTheme.key).flatMap(ThemeCatalog.theme(id:)) {
+        if themed, format == .pdf || format == .jpeg, let theme = defaults.string(forKey: MobilePDFTheme.key).flatMap(ThemeCatalog.theme(id:)) {
             exportDark = theme.appearance == .dark
             preferences.appearance = exportDark ? "dark" : "light"
             if exportDark { preferences.darkThemeID = theme.id } else { preferences.lightThemeID = theme.id }

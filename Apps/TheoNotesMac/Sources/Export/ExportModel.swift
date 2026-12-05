@@ -92,6 +92,8 @@ struct ExportReportSummary: Equatable {
             headline = "Export cancelled. Nothing was exported."
         } else if report.exported == 0 {
             headline = "Nothing was exported."
+        } else if report.merged > 0 {
+            headline = "\(report.merged) notes exported as one file to \(report.destination.lastPathComponent)."
         } else {
             headline = "\(report.exported) \(report.exported == 1 ? "note" : "notes") exported to \(report.destination.lastPathComponent)."
         }
@@ -187,7 +189,8 @@ final class ExportModel {
             format: stored.flatMap { ExportFormat(rawValue: $0.format) } ?? .markdown, keepTags: keepTags(),
             htmlLinksBetweenNotes: stored?.htmlLinksBetweenNotes ?? false,
             htmlEmbedImages: stored?.htmlEmbedImages ?? false, includeAttachments: stored?.includeAttachments ?? true,
-            markdownEmbedImages: stored?.markdownEmbedImages ?? false, pdfThemeId: stored?.pdfThemeId)
+            markdownEmbedImages: stored?.markdownEmbedImages ?? false, pdfThemeId: stored?.pdfThemeId,
+            mergeIntoOneFile: stored?.mergeIntoOneFile ?? false)
     }
 
     /// `keepTags` is deliberately not stored.
@@ -199,13 +202,15 @@ final class ExportModel {
         var includeAttachments: Bool?
         var markdownEmbedImages: Bool?
         var pdfThemeId: String?
+        var mergeIntoOneFile: Bool?
     }
 
     private func remember(_ settings: ExportSettings) {
         let stored = Stored(
             format: settings.format.rawValue, htmlLinksBetweenNotes: settings.htmlLinksBetweenNotes,
             htmlEmbedImages: settings.htmlEmbedImages, includeAttachments: settings.includeAttachments,
-            markdownEmbedImages: settings.markdownEmbedImages, pdfThemeId: settings.pdfThemeId)
+            markdownEmbedImages: settings.markdownEmbedImages, pdfThemeId: settings.pdfThemeId,
+            mergeIntoOneFile: settings.mergeIntoOneFile)
         if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 
@@ -215,13 +220,20 @@ final class ExportModel {
     func exportSelection(_ ids: [String]) {
         guard !ids.isEmpty else { return }
         let plan: (any ExportService) throws -> ExportPlan.Result = { try $0.plan(ids: ids) }
-        guard ids.count == 1 else { return begin(title: "Export \(ids.count) Notes", plan: plan) }
+        guard ids.count == 1 else { return begin(title: "Export \(ids.count) Notes", merging: true, plan: plan) }
         beginOne(title: "Export Note", plan: plan)
+    }
+
+    /// Note ▸ Export Note and the note menu (W1): the menu chose the format, so straight to the folder panel.
+    func exportNote(_ id: String, as format: ExportFormat) {
+        var settings = lastSettings
+        settings.format = format
+        begin(title: "Export Note", settings: settings, panel: folderPanel) { try $0.plan(ids: [id]) }
     }
 
     /// Export the tag `path` with its sub-tags as nested folders.
     func exportTagTree(_ path: String) {
-        begin(title: "Export #\(path)") { try $0.plan(tagTree: path) }
+        begin(title: "Export #\(path)", merging: true) { try $0.plan(tagTree: path) }
     }
 
     private var canBegin: Bool { !isClosed && !isRunning && !isChoosing && phase == .idle }
@@ -235,19 +247,21 @@ final class ExportModel {
                 guard let self else { return }
                 self.isChoosing = false
                 guard !self.isClosed else { return }
-                self.begin(title: title, plan: plan, settings: chosen, panel: self.folderPanel)
+                self.begin(title: title, settings: chosen, panel: self.folderPanel, plan: plan)
             },
             { [weak self] in self?.isChoosing = false })
     }
 
     private func begin(
-        title: String, plan: @escaping (any ExportService) throws -> ExportPlan.Result,
-        settings: ExportSettings? = nil, panel: PanelPresenter? = nil
+        title: String, merging: Bool = false, settings: ExportSettings? = nil, panel: PanelPresenter? = nil,
+        plan: @escaping (any ExportService) throws -> ExportPlan.Result
     ) {
         guard canBegin else { return }
         isChoosing = true
+        var offered = settings ?? lastSettings
+        offered.offersMerge = merging
         (panel ?? self.panel)(
-            title, settings ?? lastSettings,
+            title, offered,
             { [weak self] destination, chosen in
                 guard let self else { return }
                 self.isChoosing = false
@@ -260,7 +274,10 @@ final class ExportModel {
     private func start(
         plan: (any ExportService) throws -> ExportPlan.Result, destination: URL, chosen: ExportSettings
     ) {
+        var chosen = chosen
+        // A run that did not offer the merge box keeps the stored choice but does not use it.
         remember(chosen)
+        if !chosen.offersMerge { chosen.mergeIntoOneFile = false }
         var settings = chosen
         settings.keepTags = keepTags()
         let service = service
