@@ -210,7 +210,7 @@ struct NoteListView: View {
         .onAppear { model.undoManager = undoManager }
         .onChange(of: undoManager) { model.undoManager = $1 }
         .navigationTitle(model.scope.displayName)
-        // The list's title is itself a menu (sort, sections, Export…); the plain title is hidden for it.
+        // The list's title is itself a menu (sort, sections, export); the plain title is hidden for it.
         .toolbar(removing: .title)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -233,7 +233,7 @@ struct NoteListView: View {
         }
     }
 
-    /// The menu on the list's title: sort, the sections and Export… for the whole list.
+    /// The menu on the list's title: sort, the sections and export for the whole list.
     @ViewBuilder
     private var listMenu: some View {
         Menu(NoteSortMenu.submenu) { NoteSortMenuItems(settings: state.settings) }
@@ -244,7 +244,7 @@ struct NoteListView: View {
             }
         }
         Divider()
-        Button("Export…") { state.exporter.exportSelection(model.items.map(\.id)) }
+        Button(ExportTarget.selection(model.items.map(\.id)).menuTitle) { state.exporter.exportSelection(model.items.map(\.id)) }
             .disabled(state.isExportBlocked || model.items.isEmpty)
     }
 
@@ -350,7 +350,8 @@ struct NoteListView: View {
                 Divider()
                 CopyAsKeepTags(settings: state.settings)
             }
-            Button("Export…") { state.exporter.exportSelection(model.items.map(\.id).filter(ids.contains)) }
+            let exported = model.items.map(\.id).filter(ids.contains)
+            Button(ExportTarget.selection(exported).menuTitle) { state.exporter.exportSelection(exported) }
                 .disabled(state.isExportBlocked)
             if let tag = commands.removableTag {
                 Divider()
