@@ -604,6 +604,15 @@ test.describe("touch", () => {
     expect(await hooks(page).selection()).toEqual(before);
     await expect(rendered(page)).toHaveCount(1);
     expect(await hooks(page).text()).toBe(grid);
+
+    // A second tap after the host aligned the column still opens the menu.
+    const [menu] = (await hooks(page).sent("tableMenu")) as unknown as { menuId: string }[];
+    await deliver(page, { type: "applyCommand", name: "tableAlignColumn", args: { menuId: menu!.menuId, alignment: "right" } });
+    await expect.poll(() => hooks(page).text()).toContain(":");
+    await expect(rendered(page)).toHaveCount(1);
+    await cell(page, 2, 1).locator(".bc-cell-menu").tap();
+    await expect.poll(async () => (await hooks(page).sent("tableMenu")).length).toBe(2);
+    await expect(rendered(page)).toHaveCount(1);
   });
 });
 
