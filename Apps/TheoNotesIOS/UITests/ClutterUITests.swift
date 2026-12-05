@@ -70,10 +70,11 @@ import XCTest
         app.buttons["select-notes"].firstMatch.tap()
         let target = row(title, app)
         XCTAssertTrue(target.waitForExistence(timeout: 30)); target.tap()
-        let menu = app.buttons.matching(NSPredicate(format: "label == %@", "1 Selected")).firstMatch
+        let menu = app.buttons.matching(NSPredicate(format: "label == %@", "Actions")).firstMatch
         // On iPad the first tap can go to keyboard focus handover only; tap once more if nothing was selected.
-        if !menu.waitForExistence(timeout: 5) { target.tap() }
-        XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap()
+        let counted = app.navigationBars["1 Selected"]
+        if !counted.waitForExistence(timeout: 5) { target.tap() }
+        XCTAssertTrue(counted.waitForExistence(timeout: 30)); menu.tap()
         XCTAssertTrue(app.buttons["Select All"].firstMatch.waitForExistence(timeout: 30))
     }
 
@@ -142,8 +143,9 @@ import XCTest
         XCTAssertTrue(target.waitForExistence(timeout: 30))
         let frame = target.frame
         app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.maxX - 12, dy: frame.midY)).tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", "1 Selected")).firstMatch.waitForExistence(timeout: 30),
-                      "a tap at the row's trailing edge selects it")
+        XCTAssertTrue(app.navigationBars["1 Selected"].waitForExistence(timeout: 30), "a tap at the row's trailing edge selects it")
+        // Select mode offers only what acts on the selection (S7).
+        XCTAssertFalse(app.buttons["new-note"].exists || app.buttons["List Options"].exists || app.buttons["list-quick-open"].exists)
     }
 
     /// Search lives in the search field; List Options and the row menu hold no copy.
@@ -222,7 +224,7 @@ import XCTest
         showSidebar(app)
         app.buttons["Library Options"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["Recovered Sketches"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Sketch Drafts"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Import Notes"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Navigate"].exists)
         closeMenu(app, until: app.buttons["Import Notes"].firstMatch)
@@ -254,7 +256,7 @@ import XCTest
         XCTAssertTrue(export.waitForExistence(timeout: 30)); export.tap()
         XCTAssertTrue(app.descendants(matching: .any)["Note Links in HTML"].firstMatch.waitForExistence(timeout: 30))
         // Design r3: the same format order as Note Actions ▸ Export.
-        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text (RTF)", "Plain Text"]
+        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text"]
         let tops = order.map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "export order: \(zip(order, tops).map { "\($0) \($1)" })")
         shot("Export Listed Notes menu", app)

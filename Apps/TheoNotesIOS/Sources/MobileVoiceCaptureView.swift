@@ -32,10 +32,10 @@ struct MobileVoiceCaptureView: View {
                 switch model.state {
                 case .needsModel(let locale):
                     Text("Download Apple's on-device speech model for \(Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier)?")
-                    Button("Download Model") { model.answerModelDownload(true) }.buttonStyle(.borderedProminent)
+                    Button { model.answerModelDownload(true) } label: { MobileProminentLabel("Download Model") }.buttonStyle(.borderedProminent)
                     Button("Not Now") { model.answerModelDownload(false); dismiss() }
                 case .listening:
-                    Button("Stop Recording") { Task { await model.stop() } }.buttonStyle(.borderedProminent)
+                    Button { Task { await model.stop() } } label: { MobileProminentLabel("Stop Recording") }.buttonStyle(.borderedProminent)
                 case .preparing, .downloading, .finishing:
                     ProgressView()
                 case .permissionDenied:
@@ -43,7 +43,7 @@ struct MobileVoiceCaptureView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
                 case .finished, .interrupted, .failed, .idle:
-                    Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
+                    Button { dismiss() } label: { MobileProminentLabel("Done") }.buttonStyle(.borderedProminent)
                 }
         }
         .padding()

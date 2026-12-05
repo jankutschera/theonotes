@@ -61,13 +61,13 @@ import XCTest
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30)); row.tap()
         // On iPad the first tap can go to keyboard focus handover only; tap once more if nothing was selected.
-        let menu = app.buttons.matching(NSPredicate(format: "label == %@", "1 Selected")).firstMatch
-        if !menu.waitForExistence(timeout: 5) { row.tap() }
-        if !menu.waitForExistence(timeout: 10) {
+        let counted = app.navigationBars["1 Selected"]
+        if !counted.waitForExistence(timeout: 5) { row.tap() }
+        if !counted.waitForExistence(timeout: 10) {
             try? app.debugDescription.write(to: folder.appendingPathComponent("debug.txt"), atomically: true, encoding: .utf8)
             pause("debug-selection")
         }
-        app.buttons.matching(NSPredicate(format: "label == %@", "1 Selected")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == %@", "Actions")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Select All"].firstMatch.waitForExistence(timeout: 30))
     }
 

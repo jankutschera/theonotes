@@ -14,7 +14,7 @@ struct MobileQuickOpen: View {
     @State private var index: QuickOpen?
     @FocusState private var focused: Bool
     var body: some View {
-        MobileSheetChrome(title: "Quick Open", leading: { Spacer() }, trailing: { Button("Done") { dismiss() } }) {
+        MobileSheetChrome(title: "Quick Open", leading: { Spacer() }, trailing: { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }) {
             List(index?.results(query: query) ?? []) { result in
                 Button {
                     library.perform {
@@ -114,15 +114,15 @@ struct MobileTemplatePicker: View {
     @State private var needsTitle = false
     @State private var needsClipboard = false
     var body: some View {
-        MobileSheetChrome(title: "New from Template", leading: { Button("Cancel") { dismiss() } }, trailing: {
-            Button("Create") {
+        MobileSheetChrome(title: "New from Template", leading: { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }, trailing: {
+            Button {
                 guard let selection, matchingTemplates.contains(where: { $0.id == selection }) else { return }
                 library.perform {
                     if let navigation { try library.createFromTemplate(selection, title: title, clipboard: clipboard, in: navigation) }
                     else { try library.createFromTemplate(selection, title: title, clipboard: clipboard) }
                     dismiss()
                 }
-            }.buttonStyle(.glassProminent).disabled(selection == nil)
+            } label: { MobileProminentLabel("Create") }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(selection == nil)
         }) {
             Form {
                 if choices?.templates.isEmpty != false {
@@ -255,7 +255,7 @@ struct MobileInfoPanel: View {
     @State private var changingType = false
     @State private var typeError: String?
     var body: some View {
-        MobileSheetChrome(title: "Note Info", leading: { Spacer() }, trailing: { Button("Done") { dismiss() }.disabled(changingType) }) {
+        MobileSheetChrome(title: "Note Info", leading: { Spacer() }, trailing: { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(changingType) }) {
             List {
                 Section("Type") {
                     // A standard picker row (label primary, value secondary); "No Type" removes the type.

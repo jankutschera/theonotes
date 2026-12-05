@@ -77,7 +77,7 @@ import XCTest
             let row = app.buttons[entry].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 30) && row.isHittable, "\(entry) must be on screen in the open menu")
         }
-        XCTAssertFalse(app.buttons["Sort To-Dos"].exists, "Sort To-Dos sits in Paragraph")
+        XCTAssertFalse(app.buttons["Move Checked To-Dos to Bottom"].exists, "the sort command sits in Paragraph")
         let heading = app.buttons["Heading"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
         heading.tap()
@@ -114,6 +114,12 @@ import XCTest
         XCTAssertTrue(entry.waitForExistence(timeout: 30))
         XCTAssertTrue(entry.isHittable, "Date must be on screen without scrolling")
         entry.tap()
+        // B7: the Mac's date styles sit in the submenu.
+        for style in ["Long Date with Time", "Long Date", "Short Date", "Time", "ISO Date", "ISO Date with Time"] {
+            XCTAssertTrue(app.buttons[style].firstMatch.waitForExistence(timeout: 30), "\(style) must be in Date")
+        }
+        shot("Insert date styles", app)
+        app.buttons["Long Date"].firstMatch.tap()
         let year = String(Calendar.current.component(.year, from: Date()))
         let value = NSPredicate(format: "value CONTAINS %@", year)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: value, object: noteText(app))], timeout: 30), .completed,
@@ -155,7 +161,7 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 30), "the bar's Dismiss Keyboard closes the keyboard")
         app.descendants(matching: .any)["Note Actions"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Find in Note"].firstMatch.waitForExistence(timeout: 30))
-        for label in ["Photo Library", "Take Photo", "Scan Document", "New Sketch", "Insert File", "Dismiss Keyboard", "Recovered Sketches"] {
+        for label in ["Photo Library", "Take Photo", "Scan Document", "New Sketch", "Insert File", "Dismiss Keyboard", "Sketch Drafts"] {
             XCTAssertFalse(noteMenuEntry(label, app).exists, "\(label) must not be in Note Actions")
         }
         closeMenu(app, until: app.buttons["Find in Note"].firstMatch)
@@ -194,6 +200,30 @@ import XCTest
         XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 30), .completed, "typing still reaches the note")
     }
 
+    /// B7: highlight colours, Toggle To-Do and Move Line are in the format menu.
+    func testFormattingMenuOffersColorsAndLineCommands() {
+        let app = fixture("Toolbar lines ")
+        tapBar("toolbar-format", app)
+        app.buttons["More Styles"].firstMatch.tap()
+        let colors = app.buttons["Highlight Color"].firstMatch
+        XCTAssertTrue(colors.waitForExistence(timeout: 30)); colors.tap()
+        for color in ["Green", "Red", "Blue", "Yellow", "Purple"] {
+            XCTAssertTrue(app.buttons[color].firstMatch.waitForExistence(timeout: 30), "\(color) must be offered")
+        }
+        shot("Highlight colors", app)
+        app.buttons["Blue"].firstMatch.tap()
+        tapBar("toolbar-format", app)
+        app.buttons["Paragraph"].firstMatch.tap()
+        for entry in ["Move Line Up", "Move Line Down", "Toggle To-Do", "Move Checked To-Dos to Bottom"] {
+            XCTAssertTrue(app.buttons[entry].firstMatch.waitForExistence(timeout: 30), "\(entry) must be in Paragraph")
+        }
+        shot("Paragraph submenu", app)
+        app.buttons["Toggle To-Do"].firstMatch.tap()
+        let value = NSPredicate(format: "value CONTAINS %@", "- [ ]")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: value, object: noteText(app))], timeout: 30), .completed,
+                       "Actual editor value: \(String(reflecting: noteText(app).value))")
+    }
+
     /// Copy Table uses one label form; no tag switch inside Export.
     func testNoteActionsCopyTableAndExportEntries() {
         let app = fixture()
@@ -212,7 +242,7 @@ import XCTest
         }
         closeMenu(app, until: app.buttons["Copy Table as CSV"].firstMatch)
         app.descendants(matching: .any)["Note Actions"].firstMatch.tap()
-        let export = app.buttons["Export"].firstMatch
+        let export = app.buttons["Export Note"].firstMatch
         XCTAssertTrue(export.waitForExistence(timeout: 30))
         export.tap()
         XCTAssertTrue(app.buttons["Print"].firstMatch.waitForExistence(timeout: 30))

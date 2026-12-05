@@ -57,6 +57,17 @@ struct MobilePreferences: Codable, Equatable, Sendable {
         recentTemplateIDs = Array((try c.decodeIfPresent([String].self, forKey: .recentTemplateIDs) ?? []).prefix(5))
     }
 
+    private var typography: [AnyHashable] { [textFont, headingFont, codeFont, fontSize, lineHeight, lineWidth, paragraphSpacing, paragraphIndent, useDynamicType] }
+    var hasDefaultTypography: Bool { typography == MobilePreferences().typography }
+    /// Settings ▸ Typography ▸ Restore Defaults; every other preference stays.
+    mutating func restoreTypographyDefaults() {
+        let defaults = MobilePreferences()
+        textFont = defaults.textFont; headingFont = defaults.headingFont; codeFont = defaults.codeFont
+        fontSize = defaults.fontSize; lineHeight = defaults.lineHeight; lineWidth = defaults.lineWidth
+        paragraphSpacing = defaults.paragraphSpacing; paragraphIndent = defaults.paragraphIndent
+        useDynamicType = defaults.useDynamicType
+    }
+
     var colorScheme: ColorScheme? { appearance == "light" ? .light : appearance == "dark" ? .dark : nil }
     func theme(dark: Bool, increasedContrast: Bool = false) -> Theme {
         ThemeResolver.resolve(mode: AppearanceMode(rawValue: appearance) ?? .system, systemIsDark: dark,

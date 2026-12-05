@@ -43,13 +43,13 @@ struct MobileNoteRow: View {
                 if preferences.previewLines > 0 {
                     Text(highlighted(note.isLocked ? "Locked note" : note.subtitle))
                         .font(.subheadline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : preferences.previewLines)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(note.modifiedAt, format: .dateTime.month(.abbreviated).day())
                     .font(.caption)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -58,6 +58,7 @@ struct MobileNoteRow: View {
             }
         }
         .padding(.vertical, 5)
+        .contentShape(Rectangle())
         .task(id: note.firstImageFilename) {
             guard !note.isLocked, preferences.showThumbnails, let name = note.firstImageFilename,
                   !name.contains("/"), name != ".", name != ".." else { thumbnail = nil; return }
