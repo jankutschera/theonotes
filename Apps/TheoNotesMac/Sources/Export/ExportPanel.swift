@@ -6,8 +6,9 @@ import TheoNotesCore
 
 /// The folder panel of an export: an open panel for directories with an accessory view for the
 /// format and its options ("Convert note links to HTML links" and "Embed images" for HTML
-/// only, a theme for PDF only; A9: "Include attachments" for Markdown, TextBundle, HTML and Rich
-/// Text (pictures make an RTFD package), "Put images inside the file" for Markdown only).
+/// only, a theme for PDF and JPG; A9: "Include attachments" for Markdown, TextBundle, HTML, Rich
+/// Text (pictures make an RTFD package) and Word, "Put images inside the file" for Markdown only;
+/// B1: "Merge into one file" when there are several notes).
 ///
 /// One note asks the other way round (W1): the same options in a small chooser first, then a
 /// plain folder panel.
@@ -126,6 +127,7 @@ final class ExportPanelAccessory: NSObject {
         checkboxWithTitle: "Put images inside the file", target: nil, action: nil)
     private let themeLabel = NSTextField(labelWithString: "Theme:")
     private let themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let mergeCheckbox = NSButton(checkboxWithTitle: "Merge into one file", target: nil, action: nil)
     private let optionsStack = NSStackView()
 
     /// The popup's first item: the light-slot theme, which is also what a nil id means.
@@ -160,7 +162,7 @@ final class ExportPanelAccessory: NSObject {
         themePopup.target = self
         themePopup.action = #selector(changed(_:))
 
-        for box in [linksCheckbox, embedCheckbox, attachmentsCheckbox, markdownEmbedCheckbox] {
+        for box in [linksCheckbox, embedCheckbox, attachmentsCheckbox, markdownEmbedCheckbox, mergeCheckbox] {
             box.target = self
             box.action = #selector(changed(_:))
         }
@@ -168,6 +170,7 @@ final class ExportPanelAccessory: NSObject {
         embedCheckbox.state = settings.htmlEmbedImages ? .on : .off
         attachmentsCheckbox.state = settings.includeAttachments ? .on : .off
         markdownEmbedCheckbox.state = settings.markdownEmbedImages ? .on : .off
+        mergeCheckbox.state = settings.mergeIntoOneFile ? .on : .off
         attachmentsCheckbox.setAccessibilityLabel("Include attachments")
 
         let formatLabel = NSTextField(labelWithString: "Format:")
@@ -194,7 +197,8 @@ final class ExportPanelAccessory: NSObject {
         let embedRow = Self.indented(embedCheckbox)
         markdownEmbedRow.identifier = NSUserInterfaceItemIdentifier("markdownEmbedRow")
         embedRow.identifier = NSUserInterfaceItemIdentifier("embedRow")
-        optionsStack.setViews([formatRow, attachmentsCheckbox, markdownEmbedRow, linksCheckbox, embedRow, themeRow], in: .top)
+        let offered: [NSView] = settings.offersMerge ? [mergeCheckbox] : []
+        optionsStack.setViews([formatRow, attachmentsCheckbox, markdownEmbedRow, linksCheckbox, embedRow, themeRow] + offered, in: .top)
         optionsStack.edgeInsets = NSEdgeInsets(top: 10, left: sideInset, bottom: 10, right: sideInset)
         optionsStack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(optionsStack)
@@ -223,7 +227,7 @@ final class ExportPanelAccessory: NSObject {
     private func refresh() {
         let format = selectedFormat
         linksCheckbox.isHidden = format != .html
-        attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html, .rtf].contains(format)
+        attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html, .rtf, .docx].contains(format)
         markdownEmbedCheckbox.superview?.isHidden = format != .markdown
         embedCheckbox.superview?.isHidden = format != .html
         // Nothing to put inside the file while attachments are left out.
@@ -232,7 +236,10 @@ final class ExportPanelAccessory: NSObject {
             box.isEnabled = attachmentsCheckbox.state == .on
             box.toolTip = box.isEnabled ? nil : hint
         }
-        themeLabel.superview?.isHidden = format != .pdf
+        themeLabel.superview?.isHidden = format != .pdf && format != .jpeg
+        // One file has no other note's file to link to.
+        linksCheckbox.isEnabled = !(settings.offersMerge && mergeCheckbox.state == .on)
+        linksCheckbox.toolTip = linksCheckbox.isEnabled ? nil : "Turn off Merge into one file to use this."
     }
 
     private var selectedFormat: ExportFormat {
@@ -246,6 +253,7 @@ final class ExportPanelAccessory: NSObject {
         settings.includeAttachments = attachmentsCheckbox.state == .on
         settings.markdownEmbedImages = markdownEmbedCheckbox.state == .on
         settings.pdfThemeId = themePopup.selectedItem?.representedObject as? String
+        if settings.offersMerge { settings.mergeIntoOneFile = mergeCheckbox.state == .on }
         refresh()
     }
 }

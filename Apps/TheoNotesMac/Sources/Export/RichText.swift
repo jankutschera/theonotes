@@ -55,10 +55,4 @@ enum RichText {
             throw Failure.rtfFailed
         }
     }
-
-    /// Word (DOCX) from the same attributed string, through our own writer.
-    @MainActor
-    static func docxData(fromFragment html: String) throws -> Data {
-        DocxWriter.data(from: try attributed(fromFragment: html))
-    }
 }

@@ -25,7 +25,8 @@ struct MobileTypingBar: View {
                     Text(entry.text).font(.title3.monospaced()).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
             }
-            key("Dismiss Keyboard", "typing-dismiss-keyboard", dismissKeyboard) { MobileBarIcon(name: "keyboard.chevron.compact.down", active: false) }
+            // The formatting bar's identifier: it is the same key, whichever bar is up.
+            key("Dismiss Keyboard", "toolbar-dismiss-keyboard", dismissKeyboard) { MobileBarIcon(name: "keyboard.chevron.compact.down", active: false) }
         }
         .padding(.horizontal, 4)
         .frame(maxWidth: 560)

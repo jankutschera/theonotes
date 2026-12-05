@@ -35,7 +35,7 @@ import Testing
     @Test func editMenuHasCopyAsWithPlainTextKeepTagsAndShiftCommandC() throws {
         let edit = try menu("Edit")
         let copyAs = try #require(try item("Copy As", in: edit).submenu)
-        #expect(copyAs.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Markdown", "Plain Text", "HTML", "Rich Text", "Keep Tags"])
+        #expect(copyAs.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Markdown", "Plain Text", "HTML", "Rich Text", "Highlighted Parts Only", "Keep Tags"])
         #expect(try keys(item("Rich Text", in: copyAs)).lowercased() == "⇧⌘c")
         // ⇧⌘C is used once in the whole bar (A10: checked free before it was given away).
         var users: [String] = []

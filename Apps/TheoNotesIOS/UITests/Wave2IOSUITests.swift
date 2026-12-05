@@ -38,10 +38,8 @@ import XCTest
     }
 
     private func showList(_ app: XCUIApplication) {
-        for identifier in ["typing-dismiss-keyboard", "toolbar-dismiss-keyboard"] {
-            let key = app.buttons[identifier].firstMatch
-            if key.exists && key.isHittable { key.tap() }
-        }
+        let key = app.buttons["toolbar-dismiss-keyboard"].firstMatch
+        if key.exists && key.isHittable { key.tap() }
         let select = app.buttons["select-notes"].firstMatch
         if !(select.exists && select.isHittable) { app.navigationBars.buttons.firstMatch.tap() }
         XCTAssertTrue(select.waitForExistence(timeout: 30))

@@ -2270,7 +2270,7 @@ struct MobileLibraryView: View {
                     ForEach(MobileExportFormat.allCases, id: \.self) { format in
                         Button(format.title) { exportTag(tag.path, format: format) }
                     }
-                    MobileExportChoices(library: library)
+                    MobileExportChoices(library: library, showsMerge: true)
                 }.disabled(exportBusy)
             }
     }
@@ -2506,7 +2506,7 @@ struct MobileLibraryView: View {
                         ForEach(MobileExportFormat.allCases, id: \.self) { format in
                             Button(format.title) { exportBatch(ids: sceneObservation.items.map(\.id), format: format) }
                         }
-                        MobileExportChoices(library: library, showsNoteLinks: true)
+                        MobileExportChoices(library: library, showsNoteLinks: true, showsMerge: true)
                     }.disabled(sceneObservation.items.isEmpty || exportBusy)
                     if sceneNavigation.scope == .trash {
                         Button(sceneNavigation.workspace == nil ? "Empty Trash…" : "Empty Trash in Workspace…", systemImage: "trash", role: .destructive) {
@@ -2538,9 +2538,9 @@ struct MobileLibraryView: View {
                         Button("Select All", systemImage: "checkmark.square") { selectedNotes = Set(sceneObservation.items.map(\.id)) }
                         Menu("Export Selected", systemImage: "square.and.arrow.up") {
                             ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                                Button(format.title) { exportBatch(ids: Array(selectedNotes), format: format) }
+                                Button(format.title) { exportBatch(ids: sceneObservation.items.map(\.id).filter(selectedNotes.contains), format: format) }
                             }
-                            MobileExportChoices(library: library)
+                            MobileExportChoices(library: library, showsMerge: true)
                         }.disabled(selectedNotes.isEmpty || exportBusy)
                         Button("Copy Links to Notes", systemImage: "link") { UIPasteboard.general.string = selectedNotes.sorted().map { MobileShortcutCapture.noteLink(id: $0).absoluteString }.joined(separator: "\n") }
                         // Only the entries that do something for this selection and scope.
@@ -3376,6 +3376,17 @@ struct MobileLibraryView: View {
             defer { try? FileManager.default.removeItem(at: stage) }
             do {
                 try library.flush()
+                if ids.count > 1, UserDefaults.standard.bool(forKey: MobileExportChoices.mergeKey) {
+                    let access = try MobileExportAccess(library: library, merging: ids)
+                    let file = try await access.mergedFile(format: format, preferences: library.preferences, dark: colorScheme == .dark,
+                        name: tagRoot.map { ($0 as NSString).lastPathComponent })
+                    guard generation == exportGeneration, !library.appLocked, !Task.isCancelled else { return }
+                    try access.publish {
+                        exportDocument = try MobileExportDocument(wrapper: file.wrapper)
+                        exportName = file.name; exportType = file.type; exporting = true
+                    }
+                    return
+                }
                 let access = try MobileExportAccess(library: library, ids: ids)
                 let notes = access.notes
                 guard !notes.isEmpty else { return }
@@ -3487,6 +3498,13 @@ struct MobileLibraryView: View {
             case .pdf:
                 let document = MobileRenderedExport(); try await document.load(html)
                 data = try document.pdf(title: note.title)
+            case .docx:
+                data = try await MobileBatchRenderer.word(note: note, source: note.text, keepTags: library.preferences.keepTagsOnExport,
+                    images: library.preferences.exportIncludeAttachments ? images : [:])
+            case .jpeg:
+                let document = MobileRenderedExport(); try await document.load(html)
+                MobileRenderedExport.addJPEG(try await document.jpegParts(), replacing: sourceFile, named: filename, in: directory)
+                continue
             default: throw CocoaError(.fileWriteUnsupportedScheme)
             }
             directory.removeFileWrapper(sourceFile)

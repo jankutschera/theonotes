@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <title>Theo Notes Export</title>
+    <!-- Only the apps look at this page, offscreen: a scrollbar would narrow a tall note's JPG. -->
+    <style>::-webkit-scrollbar { display: none; }</style>
   </head>
   <body>
     <script type="module" src="./src/export/page.ts"></script>
