@@ -925,7 +925,8 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
             do {
                 let source = try environment.store.note(id: noteId)
                 if source == nil, let access = environment.vault.access {
-                    let result = try access.preserveBrowserRecovery(noteId: noteId, text: text, baseRevision: baseRevision, now: .now)
+                    let result = try access.preserveBrowserRecovery(
+                        noteId: noteId, text: text, baseRevision: text == target.text ? target.committedStoreRevision : baseRevision, now: .now)
                     if result.created { environment.reportConflictCopy(result.note.id) }
                 } else {
                     let result = try target.preserveBrowserRecoveryResult(text: text, baseRevision: baseRevision)
