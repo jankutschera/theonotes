@@ -58,8 +58,13 @@ public struct NotePrivacy: Sendable {
         }
     }
 
-    public func setPassword(_ password: String) throws -> LockedNoteAccess {
-        let (envelope, key) = try CryptoEnvelope.create(password: password)
+    /// The reminder saved with the Note Password, if any.
+    public var passwordHint: String? {
+        get throws { try envelope()?.shownHint }
+    }
+
+    public func setPassword(_ password: String, hint: String? = nil) throws -> LockedNoteAccess {
+        let (envelope, key) = try CryptoEnvelope.create(password: password, hint: hint)
         let encoded = try JSONEncoder().encode(envelope)
         try store.write { db in
             guard try !Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM crypto_envelope)")! else {
@@ -88,9 +93,9 @@ public struct NotePrivacy: Sendable {
     }
 
     /// Only the wrapped key changes. Existing note, attachment and journal ciphertext stays valid.
-    public func changePassword(from oldPassword: String, to newPassword: String) throws {
+    public func changePassword(from oldPassword: String, to newPassword: String, hint: String? = nil) throws {
         guard let previous = try envelope() else { throw NotePrivacyError.passwordNotSet }
-        let updated = try previous.rewrapped(oldPassword: oldPassword, newPassword: newPassword)
+        let updated = try previous.rewrapped(oldPassword: oldPassword, newPassword: newPassword, hint: hint)
         try store.write { db in
             guard let data = try Data.fetchOne(db, sql: "SELECT envelope FROM crypto_envelope WHERE id = 1"),
                   try JSONDecoder().decode(CryptoEnvelope.self, from: data) == previous else {

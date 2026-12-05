@@ -29,6 +29,8 @@ final class PasswordSheetModel: Identifiable {
     static let confirmNewLabel = "Confirm New Password"
     static let notePasswordLabel = "Note Password"
     static let mismatchMessage = "The two passwords do not match."
+    static let hintLabel = "Password Hint (optional)"
+    static let hintCaption = "Anyone who can open Theo Notes can read the hint. Do not write the password in it."
     static let createFailedMessage = "The password could not be created."
     static let changeFailedMessage = "The password could not be changed."
     static let alreadySetMessage = "A Note Password already exists. Close this window and try again."
@@ -43,6 +45,8 @@ final class PasswordSheetModel: Identifiable {
     var newPassword = ""
     /// Create: confirms `password`. Change: confirms `newPassword`.
     var confirmation = ""
+    /// Create and change: the optional reminder, not a secret.
+    var hint = ""
     private(set) var errorMessage: String?
     private(set) var isWorking = false
 
@@ -100,6 +104,18 @@ final class PasswordSheetModel: Identifiable {
         }
     }
 
+    /// Create and change ask for a hint.
+    var offersHint: Bool {
+        if case .unlock = kind { return false }
+        return true
+    }
+
+    /// The saved hint, on the unlock sheet only.
+    var savedHint: String? {
+        guard case .unlock = kind else { return nil }
+        return vault.passwordHint
+    }
+
     /// The fields in order, for the view: (label, which one).
     enum Field: Equatable { case password, newPassword, confirmation }
     var fields: [(label: String, field: Field)] {
@@ -121,6 +137,8 @@ final class PasswordSheetModel: Identifiable {
     var visibleStrings: [String] {
         var strings = [title, message] + fields.map(\.label) + [submitTitle, "Cancel"]
         if let warning { strings.append(warning) }
+        if offersHint { strings += [Self.hintLabel, Self.hintCaption] }
+        if let savedHint { strings.append(PasswordHintLine.text(savedHint)) }
         if canUseTouchID { strings.append(LockedNoteModel.touchIDTitle) }
         if let mismatch = mismatchMessage { strings.append(mismatch) }
         if let errorMessage { strings.append(errorMessage) }
@@ -174,8 +192,8 @@ final class PasswordSheetModel: Identifiable {
         defer { isWorking = false }
         do {
             switch kind {
-            case .create: try await vault.createPassword(password)
-            case .change: try await vault.changePassword(old: password, new: newPassword)
+            case .create: try await vault.createPassword(password, hint: hint)
+            case .change: try await vault.changePassword(old: password, new: newPassword, hint: hint)
             case .unlock: try await vault.unlock(password: password)
             }
         } catch {
@@ -218,6 +236,7 @@ final class PasswordSheetModel: Identifiable {
         password = ""
         newPassword = ""
         confirmation = ""
+        hint = ""
     }
 
     private func failureMessage(for error: Error) -> String {
@@ -255,6 +274,19 @@ struct PasswordSheetView: View {
             }
             if let mismatch = model.mismatchMessage {
                 Text(mismatch).font(.callout).foregroundStyle(.red)
+            }
+            if let saved = model.savedHint { PasswordHintLine(hint: saved) }
+            if model.offersHint {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField(PasswordSheetModel.hintLabel, text: $model.hint)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(model.isWorking)
+                        .onSubmit(submit)
+                    Text(PasswordSheetModel.hintCaption)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let warning = model.warning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -297,5 +329,21 @@ struct PasswordSheetView: View {
         case .newPassword: $model.newPassword
         case .confirmation: $model.confirmation
         }
+    }
+}
+
+/// "Hint: …" under a password field that unlocks notes.
+struct PasswordHintLine: View {
+    let hint: String
+    @Environment(\.shellPalette) private var palette
+
+    static func text(_ hint: String) -> String { "Hint: " + hint }
+
+    var body: some View {
+        Text(verbatim: Self.text(hint))
+            .font(.callout)
+            .foregroundStyle(palette.secondaryText)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
