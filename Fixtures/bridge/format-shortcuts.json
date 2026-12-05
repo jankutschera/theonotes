@@ -35,6 +35,8 @@
   { "shortcut": "⌥⌘F", "key": "Mod-Alt-f", "command": "findAndReplace" },
   { "shortcut": "⌘G", "key": "Mod-g", "command": "findNext" },
   { "shortcut": "⇧⌘G", "key": "Mod-Shift-g", "command": "findPrevious" },
+  { "shortcut": "⌘E", "key": "Mod-e", "command": "useSelectionForFind" },
+  { "shortcut": "⌘J", "key": "Mod-j", "command": "jumpToSelection" },
   { "shortcut": "⇧⌘V", "key": "Mod-Shift-v", "command": "insertFile" },
   { "shortcut": "⌥⌘T", "key": "Mod-Alt-t", "command": "createTable" },
   { "shortcut": "⌃⌘↓", "key": "Ctrl-Mod-ArrowDown", "command": "tableAddRow" },

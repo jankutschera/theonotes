@@ -632,7 +632,7 @@ import Testing
         #expect(panels == 1)
     }
 
-    // MARK: - Edit ▸ Paste From ▸ Code
+    // MARK: - Edit ▸ Paste From
 
     @Test func pasteAsCodeSendsThePasteboardTextToAnEditableNote() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("TheoNotesTest-\(UUID().uuidString)"))
@@ -653,7 +653,7 @@ import Testing
         #expect(readOnly.commands.isEmpty)
     }
 
-    @Test func pasteFromCodeFollowsThePasteboardGroupInTheEditMenu() throws {
+    @Test func pasteFromFollowsThePasteboardGroupInTheEditMenu() throws {
         let mainMenu = try #require(NSApp.mainMenu)
         let edit = try #require(mainMenu.items.first { $0.title == "Edit" }?.submenu)
         let titles = edit.items.map(\.title)
@@ -661,7 +661,7 @@ import Testing
         // Exactly after the system pasteboard group (Cut … Select All).
         #expect(titles[index - 1] == "Select All", "\(titles)")
         let pasteFrom = try #require(edit.items[index].submenu)
-        #expect(pasteFrom.items.map(\.title) == ["Code"])
-        #expect(pasteFrom.items[0].keyEquivalent.isEmpty)
+        #expect(pasteFrom.items.map(\.title) == ["Code", "Rich Text", "HTML"])
+        #expect(pasteFrom.items.allSatisfy { $0.keyEquivalent.isEmpty })
     }
 }
