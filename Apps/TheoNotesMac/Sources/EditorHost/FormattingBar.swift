@@ -316,14 +316,7 @@ private struct FormattingBarView: View {
                 case .item(let item):
                     menuItem(item)
                 case .submenu(let title, let items):
-                    Menu(title) {
-                        ForEach(items.filter { $0.command != .copyTable }) { menuItem($0) }
-                        if items.contains(where: { $0.command == .copyTable }) {
-                            Menu(FormatMenu.copyTableTitle) {
-                                ForEach(items.filter { $0.command == .copyTable }) { menuItem($0) }
-                            }
-                        }
-                    }
+                    Menu(title) { FormatSubmenuRows(items: items) { menuItem($0) } }
                 case .divider:
                     Divider()
                 case .copyLinkToHere:

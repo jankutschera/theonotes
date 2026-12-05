@@ -285,19 +285,22 @@ describe("own themes", () => {
     }
   });
 
-  test("the red and the tints made from it keep Theo Red's hue in every own theme", () => {
-    const red = byId("baerchen-red").editor["color-accent"]!;
+  test("the default themes are teal, the high-contrast ones and every red highlight dot stay red", () => {
+    const teal = byId("baerchen-red").editor["color-accent"]!;
+    const red = byId("high-contrast").editor["color-accent"]!;
+    expect(hueDistance(teal, red)).toBeGreaterThan(90);
     for (const id of Object.keys(own)) {
       const t = byId(id);
+      const accent = t.editor["color-accent"]!;
+      expect(hueDistance(accent, own[id as keyof typeof own].contrast === "standard" ? teal : red), `${id} accent`).toBeLessThanOrEqual(3);
       for (const [token, value] of [
-        ["color-accent", t.editor["color-accent"]],
-        ["color-tag", t.editor["color-tag"]],
         ["color-tag-bg", t.editor["color-tag-bg"]],
-        ["highlight-dot-red", t.editor["highlight-dot-red"]],
         ["shell.selection", t.shell["selection"]],
       ] as const) {
-        expect(hueDistance(value!, red), `${id} ${token}`).toBeLessThanOrEqual(3);
+        // OLED Black's tints are the brighter red its accent is lightened from.
+        expect(hueDistance(value!, accent), `${id} ${token}`).toBeLessThanOrEqual(5);
       }
+      expect(hueDistance(t.editor["highlight-dot-red"]!, red), `${id} highlight-dot-red`).toBeLessThanOrEqual(5);
     }
   });
 

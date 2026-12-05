@@ -89,7 +89,7 @@ test("document mode returns a standalone html with the theme variables", async (
   // The theme's variables override the default theme's; the rest of the schema keeps its default.
   expect(html).toMatch(/--bc-color-bg:\s*#102030/);
   expect(html).toMatch(/--bc-color-text:\s*#eeeeee/);
-  expect(html).toMatch(/--bc-color-accent:\s*#c22c28/);
+  expect(html).toMatch(/--bc-color-accent:\s*#1b6573/);
   expect(html).toMatch(/color-scheme:\s*dark/);
   // Typography variables, with the font family put before the default stack.
   expect(html).toMatch(/--bc-size:\s*17px/);

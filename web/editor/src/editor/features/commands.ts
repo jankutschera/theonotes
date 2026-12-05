@@ -39,7 +39,7 @@ import { findStep, openFind } from "./search";
 import { resolveMenuTarget } from "./menu-targets";
 import { calloutCommand, setCalloutTypeCommand } from "./callouts";
 import { insertMathCommand } from "./math";
-import { createTable, tableAddColumn, tableAddRow, tableDeleteColumn, tableDeleteRow, tableMoveColumn, tableMoveRow } from "./table-commands";
+import { createTable, tableAddColumn, tableAddRow, tableAlignColumn, tableDeleteColumn, tableDeleteRow, tableMoveColumn, tableMoveRow } from "./table-commands";
 import { copyTable } from "./table-copy";
 import { foldAllCommand, revealEffects, toggleFoldCommand, unfoldAllCommand } from "./folding";
 
@@ -518,15 +518,20 @@ const pasteCode: EditorCommand = ({ state, dispatch }, args) => {
   return true;
 };
 
-export type DateStyle = "longTime" | "long" | "short" | "hours";
+export type DateStyle = "longTime" | "long" | "short" | "iso" | "isoTime" | "hours";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Bear's date inserts (inventory §2.2.1): `11 Jul 2017, 10:43`, `11 Jul 2017`, `11/07/2017`, `10:43`. */
+/** The date inserts: `11 Jul 2017, 10:43`, `11 Jul 2017`, `11/07/2017`, `2017-07-11`, `2017-07-11 10:43`, `10:43` (local time). */
 export function formatDate(style: DateStyle, date: Date): string {
   const long = `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
   const hours = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   switch (style) {
+    case "iso":
+      return iso;
+    case "isoTime":
+      return `${iso} ${hours}`;
     case "longTime":
       return `${long}, ${hours}`;
     case "long":
@@ -538,7 +543,7 @@ export function formatDate(style: DateStyle, date: Date): string {
   }
 }
 
-const DATE_STYLES = new Set<string>(["longTime", "long", "short", "hours"]);
+const DATE_STYLES = new Set<string>(["longTime", "long", "short", "iso", "isoTime", "hours"]);
 
 /** ⇧⌘7 / ⇧⌘8 / ⇧⌘9 / ⌃⇧⌘0. */
 const insertDate: EditorCommand = ({ state, dispatch }, args) => {
@@ -626,6 +631,7 @@ export const editorCommands: Record<CommandName, EditorCommand> = {
   tableDeleteColumn,
   tableMoveRow,
   tableMoveColumn,
+  tableAlignColumn,
   copyTable,
   callout: calloutCommand,
   setCalloutType: setCalloutTypeCommand,

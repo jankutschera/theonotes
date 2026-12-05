@@ -395,8 +395,8 @@ import Testing
         #expect(shown.rect == rect)
         let menu = shown.menu
         #expect(titles(menu) == [
-            "Add Row", "Add Column", "Delete Row", "Delete Column",
-            "Move Row Up", "Move Row Down", "Move Column Left", "Move Column Right", "Copy Table As",
+            "Add Row", "Add Row Above", "Add Column", "Add Column Before", "Delete Row", "Delete Column",
+            "Move Row Up", "Move Row Down", "Move Column Left", "Move Column Right", "Align Column", "Copy Table As",
         ])
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled })
         let copy = try copyMenu(menu)
@@ -406,7 +406,9 @@ import Testing
         let menuId = CommandArgument.string("menu-t-1")
         let expected: [(String, EditorCommandName, [String: CommandArgument])] = [
             ("Add Row", .tableAddRow, ["menuId": menuId]),
+            ("Add Row Above", .tableAddRow, ["position": .string("before"), "menuId": menuId]),
             ("Add Column", .tableAddColumn, ["menuId": menuId]),
+            ("Add Column Before", .tableAddColumn, ["position": .string("before"), "menuId": menuId]),
             ("Delete Row", .tableDeleteRow, ["menuId": menuId]),
             ("Delete Column", .tableDeleteColumn, ["menuId": menuId]),
             ("Move Row Up", .tableMoveRow, ["direction": .string("up"), "menuId": menuId]),
@@ -423,6 +425,21 @@ import Testing
             #expect(
                 page.delivered.last == .applyCommand(name: .copyTable, args: ["format": .string(format), "menuId": menuId]), "\(title)")
         }
+    }
+
+    @Test func alignColumnChecksTheCurrentAlignmentAndSendsTheChoice() throws {
+        let (id, popped) = try show(Self.tableText)
+        _ = controller.handle(.tableMenu(
+            TableMenuRequest(noteId: id, menuId: "menu-t-1", row: 0, column: 1, rows: 3, columns: 3, alignment: .center, rect: rect)))
+        let menu = try poppedMenu(popped)
+        // Nothing goes above the header.
+        #expect(try !item(menu, "Add Row Above").isEnabled)
+        let align = try #require(item(menu, "Align Column").submenu)
+        #expect(align.items.map(\.title) == ["Left", "Center", "Right"])
+        #expect(align.items.map(\.state) == [.off, .on, .off])
+        try choose(item(align, "Right"))
+        #expect(page.delivered.last == .applyCommand(
+            name: .tableAlignColumn, args: ["alignment": .string("right"), "menuId": .string("menu-t-1")]))
     }
 
     /// The header never moves and nothing moves into it; a column at either edge cannot
@@ -449,8 +466,8 @@ import Testing
         _ = controller.handle(.tableMenu(tableRequest(id)))
         let menu = try poppedMenu(popped)
         for title in [
-            "Add Row", "Add Column", "Delete Row", "Delete Column", "Move Row Up", "Move Row Down", "Move Column Left",
-            "Move Column Right",
+            "Add Row", "Add Row Above", "Add Column", "Add Column Before", "Delete Row", "Delete Column", "Move Row Up",
+            "Move Row Down", "Move Column Left", "Move Column Right", "Align Column",
         ] {
             #expect(try !item(menu, title).isEnabled, "\(title)")
         }

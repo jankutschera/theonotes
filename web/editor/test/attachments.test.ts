@@ -16,6 +16,7 @@ import {
   encodeFilename,
   formatBytes,
   resizeSpec,
+  snapWidth,
   addPendingInsert,
   attachmentsInText,
   checkUploadSizes,
@@ -233,5 +234,19 @@ describe("drops and pastes", () => {
     expect(attachmentsInText('see ![](a%20b.png) and `![](no.png)`').map(({ from, to, filename }) => ({ from, to, filename }))).toEqual([
       { from: 4, to: 18, filename: "a b.png" },
     ]);
+  });
+});
+
+describe("resize snap sizes", () => {
+  test("snaps to the quarters of the line and the image's own size within reach", () => {
+    expect(snapWidth(145, 600, 0)).toEqual({ width: 150, label: "25%" });
+    expect(snapWidth(307, 600, 0)).toEqual({ width: 300, label: "50%" });
+    expect(snapWidth(452, 600, 0)).toEqual({ width: 450, label: "75%" });
+    expect(snapWidth(594, 600, 0)).toEqual({ width: 600, label: "Full width" });
+    expect(snapWidth(216, 600, 220)).toEqual({ width: 220, label: "Original size" });
+    expect(snapWidth(300, 600, 300)).toEqual({ width: 300, label: "Original size" });
+    // An image wider than the line has no original snap; out of reach nothing snaps.
+    expect(snapWidth(330, 600, 1200)).toEqual({ width: 330, label: "330 px" });
+    expect(snapWidth(240.4, 600, 220)).toEqual({ width: 240.4, label: "240 px" });
   });
 });

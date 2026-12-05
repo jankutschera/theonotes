@@ -235,11 +235,11 @@ final class BlockMenus {
         popUp(tableMenu(for: request), request.rect)
     }
 
-    /// The cell menu: Add Row, Add Column, Delete Row, Delete Column, the four moves and
-    /// Copy Table As ▸ CSV / HTML / Markdown. Each item sends its command with the `menuId`. The
+    /// The cell menu: adding and deleting rows and columns, the four moves, Align Column ▸ (a
+    /// checkmark on the column's alignment; choosing it again removes it) and Copy Table As ▸. Each item sends its command with the `menuId`. The
     /// editing items (and so the moves) are disabled in read-only notes; copying is not an edit and
     /// stays on. Moves that cannot happen are disabled as well: the header (row 0) never moves and
-    /// nothing moves into it, and a column at either edge cannot move outwards.
+    /// nothing moves into it (or above it), and a column at either edge cannot move outwards.
     func tableMenu(for request: TableMenuRequest) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -256,7 +256,9 @@ final class BlockMenus {
         }
 
         add("Add Row", .tableAddRow, to: menu, enabled: editable)
+        add("Add Row Above", .tableAddRow, ["position": .string("before")], to: menu, enabled: editable && request.row > 0)
         add("Add Column", .tableAddColumn, to: menu, enabled: editable)
+        add("Add Column Before", .tableAddColumn, ["position": .string("before")], to: menu, enabled: editable)
         add("Delete Row", .tableDeleteRow, to: menu, enabled: editable)
         add("Delete Column", .tableDeleteColumn, to: menu, enabled: editable)
         menu.addItem(.separator())
@@ -270,15 +272,25 @@ final class BlockMenus {
             enabled: editable && request.column < request.columns - 1)
         menu.addItem(.separator())
 
-        let copy = NSMenu()
-        copy.autoenablesItems = false
-        for (title, format) in [("CSV", "csv"), ("HTML", "html"), ("Markdown", "markdown")] {
+        func submenu(_ title: String, enabled: Bool) -> NSMenu {
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = submenu
+            item.isEnabled = enabled
+            menu.addItem(item)
+            return submenu
+        }
+
+        let align = submenu(FormatMenu.alignColumnTitle, enabled: editable)
+        for (title, alignment) in FormatMenu.alignments {
+            add(title, .tableAlignColumn, ["alignment": .string(alignment.rawValue)], to: align, enabled: editable)
+            align.items.last?.state = request.alignment == alignment ? .on : .off
+        }
+        let copy = submenu(FormatMenu.copyTableTitle, enabled: tables)
+        for (title, format) in FormatMenu.copyFormats {
             add(title, .copyTable, ["format": .string(format)], to: copy, enabled: tables)
         }
-        let copyItem = NSMenuItem(title: FormatMenu.copyTableTitle, action: nil, keyEquivalent: "")
-        copyItem.submenu = copy
-        copyItem.isEnabled = tables
-        menu.addItem(copyItem)
         return menu
     }
 

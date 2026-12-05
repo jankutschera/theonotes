@@ -16,7 +16,7 @@ import Testing
         "ready", "changes", "scrollChanged", "selectionChanged", "checksum", "error", "headingMenu", "formatState", "openLink", "editLinkRequest",
         "insertAttachments", "quickLook", "attachmentMenu", "pasteAttachments", "attachmentsRefused", "cutAttachments",
         "copyText",
-        "requestCompletions", "tableMenu", "calloutMenu", "foldState", "frozenForClose",
+        "requestCompletions", "tableMenu", "calloutMenu", "foldState", "frozenForClose", "completionState", "currentHeading",
     ]
     private static let noteId = "0192f3a4-5b6c-7d8e-9f01-23456789abcd"
 
@@ -42,10 +42,10 @@ import Testing
             _ = try JSONDecoder().decode(EditorToHostMessage.self, from: data)
             decoded += 1
         }
-        #expect(decoded == Self.editorToHostTypes.count + 6) // formatState-, openLink-, requestCompletions-minimal, copyText-html, frozenForClose-untouched, -failed
+        #expect(decoded == Self.editorToHostTypes.count + 9) // formatState-, openLink-, requestCompletions-minimal, copyText-html, frozenForClose-untouched, -failed, completionState-none, currentHeading-none, tableMenu-alignment
 
-        #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("ready")) == .ready(version: 5))
-        #expect(EditorBridge.version == 5, "version is 5 on both sides")
+        #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("ready")) == .ready(version: 6))
+        #expect(EditorBridge.version == 6, "version is 6 on both sides")
         #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("changes")) == .changes(
             noteId: Self.noteId, txId: "5f0c1d2e-3a4b-4c5d-8e6f-708192a3b4c5", baseRevision: 7, revision: 8,
             changeSet: ChangeSet(sections: [.retain(6), .replace(deleteLength: 5, insert: "there\nfriend"), .retain(4)])
@@ -222,6 +222,26 @@ import Testing
         try expectJSON(ChangesReply.acked(revision: 8), equalsFixture: "changesReply-acked")
         try expectJSON(ChangesReply.duplicate(revision: 8), equalsFixture: "changesReply-duplicate")
         try expectJSON(ChangesReply.needsFullText(currentRevision: 12), equalsFixture: "changesReply-needsFullText")
+    }
+
+    @Test func typingSectionAndAlignmentMessagesDecode() throws {
+        func decode(_ name: String) throws -> EditorToHostMessage {
+            try JSONDecoder().decode(EditorToHostMessage.self, from: fixture(name))
+        }
+        #expect(try decode("completionState") == .completionState(noteId: Self.noteId, kind: .wikiLink))
+        #expect(try decode("completionState-none") == .completionState(noteId: Self.noteId, kind: nil))
+        #expect(try decode("currentHeading") == .currentHeading(noteId: Self.noteId, index: 2))
+        #expect(try decode("currentHeading-none") == .currentHeading(noteId: Self.noteId, index: nil))
+        guard case .tableMenu(let request) = try decode("tableMenu-alignment") else {
+            Issue.record("not a tableMenu")
+            return
+        }
+        #expect(request.alignment == .center)
+        for bad in [#"{"type":"currentHeading","noteId":"n","index":-1}"#, #"{"type":"completionState","noteId":"n","kind":"emoji"}"#] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(EditorToHostMessage.self, from: Data(bad.utf8)) }
+        }
+        #expect(TableAlignment.allCases.map(\.rawValue) == ["left", "center", "right"])
+        #expect(TypingKind.allCases.map(\.rawValue) == ["tag", "wikiLink"])
     }
 
     /// The JS registry (`COMMAND_NAMES`) checks the same fixture.
