@@ -6,7 +6,7 @@ import Darwin
 import Foundation
 
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case markdown, textBundle, html, pdf, rtf, plainText, docx
+    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .pdf: "PDF"
         case .rtf: "Rich Text"
         case .docx: "Word (DOCX)"
+        case .jpeg: "JPG Image"
         }
     }
 
@@ -31,6 +32,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .pdf: "pdf"
         case .rtf: "rtf"
         case .docx: "docx"
+        case .jpeg: "jpg"
         }
     }
 
@@ -40,7 +42,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .markdown: .markdown
         case .textBundle: .textBundle
         case .plainText: .plainText
-        case .html, .pdf, .rtf, .docx: nil
+        case .html, .pdf, .rtf, .docx, .jpeg: nil
         }
     }
 }
@@ -50,18 +52,24 @@ struct ExportSettings: Equatable {
     var keepTags: Bool
     var htmlLinksBetweenNotes: Bool = false
     var htmlEmbedImages: Bool = false
-    /// Markdown, TextBundle and HTML: off leaves attachments out.
+    /// Markdown, TextBundle, HTML, Rich Text and Word: off leaves attachments out.
     var includeAttachments: Bool = true
     /// Markdown only: images go into the file as `data:` URIs instead of the folder next to it (A9).
     var markdownEmbedImages: Bool = false
-    /// PDF only: the theme to print with; nil is the light-slot theme.
+    /// PDF and JPG: the theme to print with; nil is the light-slot theme.
     var pdfThemeId: String? = nil
+    /// Several notes as one file, in the order given (B1).
+    var mergeIntoOneFile: Bool = false
+    /// The panel offers "Merge into one file": this export has more than one note to merge.
+    var offersMerge: Bool = false
 }
 
 /// What one run did. Error lines are `"<stem>: message"` and never carry note text.
 struct ExportJobReport: Equatable {
     /// Files written (one per planned item: a note under two tags counts twice).
     var exported = 0
+    /// How many notes went into the one file of a merged export; 0 for every other run.
+    var merged = 0
     var skippedLocked = 0
     /// `"<noteId>/<filename>"` of each linked attachment whose file could not be copied.
     var missingAttachments: [String] = []
@@ -76,7 +84,13 @@ struct ExportJobReport: Equatable {
 @MainActor
 struct ExportJob {
     private let environment: AppEnvironment
-    private let renderer: NoteRenderer
+    private var renderer: NoteRenderer
+    /// Where the planned notes are read from: the user's library, or a merged export's own.
+    private var store: NoteStore
+    private var paths: AppPaths
+    private var database: AppDatabase
+    /// A merged export's notes in the user's library: a lock on any of them stops the file.
+    private var sourceIDs: [String] = []
     /// Called with the file or folder about to be written into the stage, after the lock check passed
     /// (a test seam: what a locked run must never reach).
     var beforeStageWrite: @MainActor (URL) -> Void = { _ in }
@@ -86,6 +100,9 @@ struct ExportJob {
     init(environment: AppEnvironment, renderer: NoteRenderer) {
         self.environment = environment
         self.renderer = renderer
+        store = environment.store
+        paths = environment.paths
+        database = environment.database
     }
 
     /// One planned item that was built in the stage and waits to be moved: the names to move,
@@ -110,6 +127,12 @@ struct ExportJob {
         _ plan: ExportPlan.Result, settings: ExportSettings, destination: URL,
         progress: (Int, Int) -> Void, isCancelled isCancelledByCaller: () -> Bool
     ) async -> ExportJobReport {
+        var seen = Set<String>()
+        let ids = plan.items.map(\.noteId).filter { seen.insert($0).inserted }
+        if settings.mergeIntoOneFile, ids.count > 1 {
+            return await runMerged(plan, ids: ids, settings: settings, destination: destination,
+                                   progress: progress, isCancelled: isCancelledByCaller)
+        }
         var report = ExportJobReport(destination: destination)
         // App Lock: a run that was started before the lock engaged stops at its next check
         // and places nothing; checked before every item is built and before every item is placed.
@@ -137,7 +160,7 @@ struct ExportJob {
         }
         defer { try? fm.removeItem(at: stage) }
 
-        let exporter = NoteExporter(store: environment.store, paths: environment.paths)
+        let exporter = NoteExporter(store: store, paths: paths)
         let hrefs = settings.format == .html && settings.htmlLinksBetweenNotes ? Self.htmlTargets(plan.items) : [:]
         var staged: [Staged] = []
         var cancelled = false
@@ -149,7 +172,7 @@ struct ExportJob {
             do {
                 try Self.checkNames(item)
                 try Self.checkFree(item, settings: settings, under: destination)
-                try environment.existingSession(for: item.noteId)?.flush()
+                if sourceIDs.isEmpty { try environment.existingSession(for: item.noteId)?.flush() }
                 staged.append(try await build(
                     item, settings: settings, exporter: exporter, stage: stage, hrefs: hrefs,
                     mayWrite: { !isCancelled() && !Task.isCancelled }))
@@ -180,7 +203,10 @@ struct ExportJob {
                     break
                 }
                 do {
+                    try checkSources()
                     placements.append(try place(entry, from: stage, to: destination))
+                } catch ExportError.noteLocked {
+                    report.skippedLocked += 1
                 } catch {
                     report.errors.append("\(entry.item.stem): \(Self.message(error))")
                 }
@@ -201,6 +227,54 @@ struct ExportJob {
         return report
     }
 
+    // MARK: - Merging
+
+    /// One file of several notes: they are joined in a throwaway library (`MergedExport`) and
+    /// exported from there. A tag export's file takes the tag's name, a selection's the first title.
+    private func runMerged(
+        _ plan: ExportPlan.Result, ids: [String], settings: ExportSettings, destination: URL,
+        progress: (Int, Int) -> Void, isCancelled: () -> Bool
+    ) async -> ExportJobReport {
+        var report = ExportJobReport(destination: destination)
+        report.skippedLocked = plan.skippedLocked.count
+        guard !isCancelled(), environment.appLock.isCurrent(environment.appLock.generation) else { return report }
+        do {
+            for id in ids { try environment.existingSession(for: id)?.flush() }
+            guard let merged = try MergedExport(ids: ids, from: environment.store) else {
+                report.skippedLocked += ids.count
+                return report
+            }
+            defer { merged.discard() }
+            var job = self
+            job.store = merged.store
+            job.paths = merged.paths
+            job.database = merged.database
+            job.sourceIDs = merged.sourceIDs
+            job.renderer = NoteRenderer(paths: merged.paths, database: merged.database)
+            let tag = plan.items.compactMap(\.folder.first).first
+            let stem = tag ?? ExportNaming.stem(forTitle: merged.note.title)
+            let one = ExportPlan.Result(items: [ExportItem(noteId: merged.note.id, folder: [], stem: stem)])
+            var single = settings
+            single.mergeIntoOneFile = false
+            single.htmlLinksBetweenNotes = false
+            var result = await job.run(one, settings: single, destination: destination, progress: progress, isCancelled: isCancelled)
+            // A note locked while the file was built: the lock check stopped it.
+            result.skippedLocked += report.skippedLocked + merged.skippedLocked.count
+            result.merged = result.exported > 0 ? merged.sourceIDs.count : 0
+            return result
+        } catch {
+            report.errors.append("export: \(Self.message(error))")
+            return report
+        }
+    }
+
+    /// Throws when a note of a merged file has been locked (or deleted) in the library.
+    private func checkSources() throws {
+        for id in sourceIDs where try environment.store.note(id: id)?.isLocked != false {
+            throw ExportError.noteLocked(id: id)
+        }
+    }
+
     // MARK: - Building
 
     private func build(
@@ -211,12 +285,13 @@ struct ExportJob {
         /// stage asks again right before it happens. A stale run stops as cancelled.
         func checkpoint(_ url: URL) throws {
             guard mayWrite() else { throw CancellationError() }
+            try checkSources()
             beforeStageWrite(url)
         }
         let options = ExportOptions(
             keepTags: settings.keepTags, includeAttachments: settings.includeAttachments,
             embedImages: settings.markdownEmbedImages)
-        guard let note = try environment.store.note(id: item.noteId) else { throw StoreError.noteNotFound(id: item.noteId) }
+        guard let note = try store.note(id: item.noteId) else { throw StoreError.noteNotFound(id: item.noteId) }
         if note.isLocked { throw ExportError.noteLocked(id: note.id) }
         if let fileFormat = settings.format.fileFormat {
             let files = try await offMainActor(noteId: note.id, mayWrite: mayWrite) {
@@ -231,7 +306,7 @@ struct ExportJob {
 
         let folder = item.folder.reduce(stage) { $0.appendingPathComponent($1, isDirectory: true) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let builder = RenderRequestBuilder(store: environment.store, paths: environment.paths)
+        let builder = RenderRequestBuilder(store: store, paths: paths)
         var units: [String] = []
         var missing: [String] = []
 
@@ -268,14 +343,38 @@ struct ExportJob {
                 attachments: .assetURLs, wikiLinks: .sameNote, keepTags: settings.keepTags)
             let file = folder.appendingPathComponent(item.stem + ".pdf")
             _ = try await renderer.writePDF(request, to: file, mayProceed: {
-                guard mayWrite() else { return false }
+                guard mayWrite(), (try? checkSources()) != nil else { return false }
                 beforeStageWrite(file)
                 return true
             })
             units = [file.lastPathComponent]
-        case .rtf, .docx:
+        case .jpeg:
+            let look = environment.appearance.exportLook(themeId: settings.pdfThemeId)
+            let request = try builder.request(
+                for: note, mode: .document, theme: look.theme, appearance: look.appearance, typography: look.typography,
+                attachments: .assetURLs, wikiLinks: WikiLinkTargets.none, keepTags: settings.keepTags)
+            let parts = try await renderer.jpegParts(request)
+            for (name, data) in zip(NoteImage.fileNames(stem: item.stem, count: parts.count), parts) {
+                let file = folder.appendingPathComponent(name)
+                try checkpoint(file)
+                try data.write(to: file)
+                units.append(name)
+            }
+        case .docx:
             let look = environment.appearance.exportLook(themeId: nil)
-            let packs = settings.format == .rtf && settings.includeAttachments
+            let request = try builder.request(
+                for: note, mode: .richText, theme: look.theme, appearance: look.appearance, typography: look.typography,
+                attachments: settings.includeAttachments ? .images : .none, wikiLinks: WikiLinkTargets.none,
+                keepTags: settings.keepTags)
+            let model = try await renderer.docModel(request)
+            let data = DocxWriter.data(model) { picture(at: $0, of: note, request: request, missing: &missing)?.data }
+            let file = folder.appendingPathComponent(item.stem + ".docx")
+            try checkpoint(file)
+            try data.write(to: file)
+            units = [file.lastPathComponent]
+        case .rtf:
+            let look = environment.appearance.exportLook(themeId: nil)
+            let packs = settings.includeAttachments
             let request = try builder.request(
                 for: note, mode: .richText, theme: look.theme, appearance: look.appearance, typography: look.typography,
                 attachments: packs ? .images : .none, wikiLinks: WikiLinkTargets.none, keepTags: settings.keepTags)
@@ -293,9 +392,7 @@ struct ExportJob {
                 // Only unreadable pictures: their names, as without attachments.
                 let html = result.html.replacingOccurrences(
                     of: #"<img[^>]*\salt="([^"]*)"[^>]*>"#, with: "[$1]", options: .regularExpression)
-                let data = settings.format == .docx
-                    ? try RichText.docxData(fromFragment: html) : try RichText.rtfData(fromFragment: html)
-                try data.write(to: file)
+                try RichText.rtfData(fromFragment: html).write(to: file)
             }
             units = [file.lastPathComponent]
         case .markdown, .textBundle, .plainText:
@@ -314,7 +411,8 @@ struct ExportJob {
         let result = try await Task.detached(priority: .userInitiated, operation: work).value
         afterBackgroundWork()
         guard mayWrite() else { throw CancellationError() }
-        if try environment.store.note(id: noteId)?.isLocked != false { throw ExportError.noteLocked(id: noteId) }
+        if try store.note(id: noteId)?.isLocked != false { throw ExportError.noteLocked(id: noteId) }
+        try checkSources()
         return result
     }
 
@@ -322,7 +420,7 @@ struct ExportJob {
     /// reported and its name stays in the text.
     private func picture(at source: String, of note: Note, request: RenderRequest, missing: inout [String]) -> RichTextPackage.Picture? {
         guard let name = request.attachmentSources.first(where: { $0.value == source })?.key else { return nil }
-        let attachments = AttachmentStore(paths: environment.paths, database: environment.database)
+        let attachments = AttachmentStore(paths: paths, database: database)
         guard let url = attachments.url(for: name, noteId: note.id), let data = try? Data(contentsOf: url) else {
             missing.append("\(note.id)/\(name)")
             return nil
@@ -338,7 +436,7 @@ struct ExportJob {
         checkpoint: (URL) throws -> Void
     ) throws -> Bool {
         let fm = FileManager.default
-        let attachments = AttachmentStore(paths: environment.paths, database: environment.database)
+        let attachments = AttachmentStore(paths: paths, database: database)
         var seen = Set<String>()
         var created = false
         for attachment in NoteParser.metadata(for: request.text).attachments {

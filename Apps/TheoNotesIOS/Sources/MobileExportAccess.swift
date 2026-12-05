@@ -16,7 +16,11 @@ final class MobileExportAccess {
     /// Observable only within the module: true across the actual renderer suspension.
     private(set) var isRendering = false
 
+    /// "Merge into one file": `notes` is then the one joined note of a throwaway library.
+    private let merged: MergedExport?
+
     init(library: MobileLibrary, ids: [String]) throws {
+        merged = nil
         self.library = library
         guard !library.appLocked else { throw CocoaError(.fileReadNoPermission) }
         notes = try Set(ids).sorted().compactMap { id in
@@ -25,10 +29,22 @@ final class MobileExportAccess {
         }
     }
 
+    /// The notes `ids`, in that order, as one note. Locked notes are left out.
+    init(library: MobileLibrary, merging ids: [String]) throws {
+        self.library = library
+        guard !library.appLocked, let merged = try MergedExport(ids: ids, from: library.store) else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        self.merged = merged
+        notes = [merged.note]
+    }
+
+    deinit { merged?.discard() }
+
     func validate() throws {
         try Task.checkCancellation()
         guard !library.appLocked, !notes.isEmpty,
-              try notes.allSatisfy({ try library.store.note(id: $0.id).map { !$0.isLocked } == true }) else {
+              try (merged?.sourceIDs ?? notes.map(\.id)).allSatisfy({ try library.store.note(id: $0).map { !$0.isLocked } == true }) else {
             throw CocoaError(.fileReadNoPermission)
         }
     }
@@ -37,6 +53,32 @@ final class MobileExportAccess {
     func publish<T>(_ action: () throws -> T) throws -> T {
         try validate()
         return try action()
+    }
+
+    private func attachmentURL(_ filename: String, noteID: String) throws -> URL? {
+        guard let merged else { return try library.attachmentURL(filename, noteID: noteID) }
+        return AttachmentStore(paths: merged.paths, database: merged.database).url(for: filename, noteId: noteID)
+    }
+
+    /// The one file of a merged export, named `name` (a tag) or after the first note.
+    func mergedFile(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool,
+                    name: String? = nil) async throws -> (wrapper: FileWrapper, name: String, type: UTType) {
+        try validate()
+        guard let note = notes.first else { throw CocoaError(.fileReadUnknown) }
+        let stem = NoteExport.filename(title: name ?? note.title)
+        // Markdown with files beside it is a ZIP, as for one note.
+        if format == .markdown {
+            var paths: [String: String] = [:]
+            let folder = try NoteExport.batch(notes: notes, format: .markdown, tagRoot: nil, fileExtension: "md",
+                options: ExportOptions(includeAttachments: preferences.exportIncludeAttachments, embedImages: preferences.exportEmbedImages),
+                paths: &paths) { id, file in try attachmentURL(file, noteID: id) }
+            if folder.fileWrappers?.count == 1, let file = folder.fileWrappers?.values.first, file.isRegularFile {
+                return (file, stem + ".md", .plainText)
+            }
+            return (try MobileRenderedExport.zipped(folder, name: stem), stem + ".zip", .zip)
+        }
+        let wrapper = try await document(format: format, preferences: preferences, dark: dark, packages: true)
+        return (wrapper, stem + "." + format.fileExtension(for: wrapper), format.contentType(for: wrapper))
     }
 
     /// `selection` replaces the note's text as the source (Copy As of selected text). `copy` applies "Keep Tags" to Markdown too:
@@ -55,7 +97,12 @@ final class MobileExportAccess {
             wrapper = FileWrapper(regularFileWithContents: Data(plainText.utf8))
         case .textBundle:
             wrapper = try NoteExport.textBundle(note: note, includeAttachments: preferences.exportIncludeAttachments,
-                                                attachmentURL: { try library.attachmentURL($0, noteID: note.id) })
+                                                attachmentURL: { try attachmentURL($0, noteID: note.id) })
+        case .docx:
+            defer { isRendering = false }
+            isRendering = true
+            wrapper = FileWrapper(regularFileWithContents: try await MobileBatchRenderer.word(note: note, source: source,
+                keepTags: preferences.keepTagsOnExport, images: preferences.exportIncludeAttachments ? try exportImages(note) : [:]))
         default:
             let appearance = MobileRenderedExport.appearance(format: format, preferences: preferences, dark: dark, themed: true)
             let renderer = MobileBatchRenderer()
@@ -72,6 +119,14 @@ final class MobileExportAccess {
                let package = try await MobileRenderedExport.rtfd(html, images: images) {
                 try validate()
                 return package
+            }
+            if format == .jpeg {
+                let page = MobileRenderedExport()
+                try await page.load(html)
+                try validate()
+                let parts = try await page.jpegParts()
+                try validate()
+                return try MobileRenderedExport.jpegFile(parts, stem: NoteExport.filename(title: note.title))
             }
             let data: Data
             switch format {
@@ -96,7 +151,7 @@ final class MobileExportAccess {
         guard notes.contains(where: { $0.id == note.id }), !note.isLocked else { throw CocoaError(.fileReadNoPermission) }
         var images: [String: String] = [:], total = 0
         for attachment in NoteParser.metadata(for: note.text).attachments where attachment.isImage && images[attachment.filename] == nil {
-            guard let url = try library.attachmentURL(attachment.filename, noteID: note.id) else {
+            guard let url = try attachmentURL(attachment.filename, noteID: note.id) else {
                 throw CocoaError(.fileReadNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "An image is missing: " + attachment.filename])
             }
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0

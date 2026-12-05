@@ -16,13 +16,18 @@ import { renderMath, sanitizeSvg } from "../editor/features/math-render";
 import { renderMermaid } from "../editor/features/mermaid-render";
 import { typographyDeclarations } from "../editor/features/settings";
 import { FONT_STACKS, TYPOGRAPHY_DEFAULTS } from "../editor/features/typography";
+import { docModel, type DocModel } from "./doc-model";
 import exportCss from "./export.css?raw";
 import { parseRenderRequest, type RenderRequest, type RenderResult } from "./protocol";
 import { type BlockRenderers, escapeHTML, renderBody } from "./render";
 
 declare global {
   interface Window {
-    baerchenExport: { render(request: unknown): Promise<RenderResult> };
+    baerchenExport: {
+      render(request: unknown): Promise<RenderResult>;
+      /** The rendered `richText` body as a document model (doc-model.ts), for Word export. */
+      docModel(request: unknown): Promise<DocModel>;
+    };
   }
 }
 
@@ -124,10 +129,17 @@ async function render(value: unknown): Promise<RenderResult> {
 
 // The page shows one note at a time: requests run in order.
 let queue: Promise<unknown> = Promise.resolve();
+function queued<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 window.baerchenExport = {
-  render: (request) => {
-    const run = queue.then(() => render(request));
-    queue = run.catch(() => undefined);
-    return run;
-  },
+  render: (request) => queued(() => render(request)),
+  docModel: (request) =>
+    queued(async () => {
+      await render(request);
+      return docModel(document.getElementById("export-root")!);
+    }),
 };

@@ -133,11 +133,102 @@ import Testing
             #expect(try packageText(file).hasPrefix("{\\rtf1"))
             #expect(contents(out) == ["Export Me.rtfd"])
         case .docx:
-            #expect(Array(try Data(contentsOf: file).prefix(4)) == [0x50, 0x4B, 0x03, 0x04])
+            let parts = try DocxExportTests.parts(file)
+            #expect(parts.contains("word/media/image1.png"), "the picture is in the file")
             #expect(contents(out) == ["Export Me.docx"])
+        case .jpeg:
+            #expect(Array(try Data(contentsOf: file).prefix(2)) == [0xFF, 0xD8])
+            #expect(contents(out) == ["Export Me.jpg"])
         }
         // The stage is gone.
         #expect(!contents(out).contains { $0.hasPrefix(".") })
+    }
+
+    // MARK: - JPG
+
+    private func pixels(_ url: URL) throws -> NSBitmapImageRep {
+        try #require(NSBitmapImageRep(data: try Data(contentsOf: url)))
+    }
+
+    @Test func aVeryTallNoteComesAsNumberedPictures() async throws {
+        let note = try add("Tall\n\n" + (1...300).map { "Paragraph \($0) of a long note." }.joined(separator: "\n\n"))
+        let report = await run(try selection([note]), ExportSettings(format: .jpeg, keepTags: true))
+        #expect(report.errors == [])
+        #expect(report.exported == 1)
+        let names = contents(out)
+        #expect(names.count > 1)
+        #expect(names == (1...names.count).map { "Tall \($0).jpg" })
+        for name in names {
+            let image = try pixels(out.appendingPathComponent(name))
+            #expect(image.pixelsWide == 816 * 2)
+            #expect(image.pixelsHigh > 0 && image.pixelsHigh <= Int(NoteImage.tileLimit * NoteImage.scale))
+        }
+        UISnapshot.copy(out.appendingPathComponent("Tall 2.jpg"), name: "note-jpg-tall-part-2.jpg")
+    }
+
+    @Test(arguments: [false, true])
+    func thePictureHasTheChosenThemesBackgroundAndText(_ dark: Bool) async throws {
+        let theme = try #require(ThemeCatalog.themes(dark ? .dark : .light).first)
+        let note = try add(Self.everything, files: [("photo.png", Self.png), ("a.pdf", Data("%PDF-1.4".utf8))])
+        let report = await run(try selection([note]), ExportSettings(format: .jpeg, keepTags: true, pdfThemeId: theme.id))
+        #expect(report.errors == [])
+        let file = out.appendingPathComponent("Export Me.jpg")
+        let image = try pixels(file)
+        let corner = try #require(image.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB))
+        #expect(dark ? corner.brightnessComponent < 0.35 : corner.brightnessComponent > 0.75)
+        // Something is written on it.
+        var contrast = false
+        for x in stride(from: 0, to: image.pixelsWide, by: 3) where !contrast {
+            for y in stride(from: 0, to: min(image.pixelsHigh, 600), by: 3) {
+                guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(color.brightnessComponent - corner.brightnessComponent) > 0.4 { contrast = true; break }
+            }
+        }
+        #expect(contrast)
+        UISnapshot.copy(file, name: "note-jpg-\(dark ? "dark" : "light").jpg")
+    }
+
+    // MARK: - Merge into one file
+
+    @Test(arguments: [ExportFormat.markdown, .html, .pdf, .rtf, .docx, .jpeg, .plainText, .textBundle])
+    func mergeIntoOneFileWritesOneFileInListOrder(_ format: ExportFormat) async throws {
+        let one = try add("Alpha\n\nFirst body.\n\n![](photo.png)\n", files: [("photo.png", Self.png)], 1)
+        let two = try add("Beta\n\nSecond body.\n\n![](photo.png)\n", files: [("photo.png", Self.png)], 2)
+        let report = await run(try selection([two, one]), ExportSettings(format: format, keepTags: true, mergeIntoOneFile: true))
+        #expect(report.errors == [])
+        #expect(report.exported == 1 && report.merged == 2)
+        let name = "Beta." + (format == .rtf ? "rtfd" : format.fileExtension)
+        #expect(contents(out).filter { $0 != "Beta" } == [name])
+        if format == .markdown {
+            let merged = try text(out.appendingPathComponent(name))
+            #expect(merged.contains("Second body.") && merged.range(of: "Second body.")!.lowerBound < merged.range(of: "First body.")!.lowerBound)
+            #expect(contents(out.appendingPathComponent("Beta")) == ["photo 2.png", "photo.png"])
+        }
+        if format == .docx {
+            #expect(try DocxExportTests.parts(out.appendingPathComponent(name)).filter { $0.hasPrefix("word/media/") }.count == 2)
+        }
+        // The library is as it was.
+        #expect(try environment.store.note(id: one.id)?.location == .notes)
+        #expect(try environment.store.note(id: two.id)?.text == two.text)
+    }
+
+    @Test func aMergedFileLeavesLockedNotesOutAndStopsWhenOneLocksWhileItIsBuilt() async throws {
+        let one = try add("Alpha\n\nFirst.\n", 1)
+        let two = try add("Beta\n\nSecond.\n", 2)
+        let three = try add("Gamma\n\nThird.\n", 3)
+        let plan = try selection([one, two, three])
+        try lock(three)
+        let settings = ExportSettings(format: .markdown, keepTags: true, mergeIntoOneFile: true)
+        let report = await run(plan, settings)
+        #expect(report.exported == 1 && report.merged == 2 && report.skippedLocked == 1)
+        #expect(!(try text(out.appendingPathComponent("Alpha.md"))).contains("Third"))
+
+        try FileManager.default.removeItem(at: out)
+        var job = ExportJob(environment: environment, renderer: NoteRenderer(environment: environment))
+        job.afterBackgroundWork = { try? self.lock(two) }
+        let stopped = await job.run(plan, settings: settings, destination: out, progress: { _, _ in }, isCancelled: { false })
+        #expect(stopped.exported == 0 && stopped.merged == 0)
+        #expect(contents(out).isEmpty)
     }
 
     // MARK: - HTML
@@ -531,8 +622,8 @@ import Testing
     }
 
     @Test func formatsHaveTitlesAndExtensions() {
-        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Word (DOCX)"])
-        #expect(ExportFormat.allCases.map(\.fileExtension) == ["md", "textbundle", "html", "pdf", "rtf", "txt", "docx"])
+        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Word (DOCX)", "JPG Image"])
+        #expect(ExportFormat.allCases.map(\.fileExtension) == ["md", "textbundle", "html", "pdf", "rtf", "txt", "docx", "jpg"])
         #expect(ExportFormat.allCases.map(\.id) == ExportFormat.allCases.map(\.rawValue))
     }
 }

@@ -78,7 +78,7 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
     /// What a WebKit callback answered.
     private enum Answer: Sendable {
         case done
-        /// A script's result as JSON.
+        /// A script's result as JSON, or a page snapshot's bytes.
         case json(Data)
         /// Whether a print operation completed.
         case completed(Bool)
@@ -110,13 +110,17 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
         }
     }
 
+    convenience init(environment: AppEnvironment, timeouts: Timeouts = Timeouts()) {
+        self.init(paths: environment.paths, database: environment.database, timeouts: timeouts)
+    }
+
     /// Only the paths are kept, so the environment that owns this renderer is not retained.
-    init(environment: AppEnvironment, timeouts: Timeouts = Timeouts()) {
+    init(paths: AppPaths, database: AppDatabase, timeouts: Timeouts = Timeouts()) {
         self.timeouts = timeouts
-        let attachments = AttachmentStore(paths: environment.paths, database: environment.database)
+        let attachments = AttachmentStore(paths: paths, database: database)
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(
-            AssetSchemeHandler(attachments: attachments, thumbnails: Thumbnails(paths: environment.paths)),
+            AssetSchemeHandler(attachments: attachments, thumbnails: Thumbnails(paths: paths)),
             forURLScheme: AssetSchemeHandler.scheme)
         // The theme's background, code blocks, callouts and highlights are part of the printed look.
         configuration.preferences.shouldPrintBackgrounds = true
@@ -148,6 +152,32 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
     /// Renders `request` in the page and returns its HTML and headings.
     func render(_ request: RenderRequest) async throws -> RenderResult {
         try await exclusively { try await self.show(request) }
+    }
+
+    /// The rendered `richText` body of `request` as a document model, for Word export.
+    func docModel(_ request: RenderRequest) async throws -> DocModel {
+        try await exclusively {
+            try await self.ensurePage()
+            return try await self.evaluate("return await window.baerchenExport.docModel(request)", request: request)
+        }
+    }
+
+    /// Renders `request` and photographs the page as JPG, top to bottom; a very tall note comes
+    /// as several parts (`NoteImage`).
+    func jpegParts(_ request: RenderRequest) async throws -> [Data] {
+        try await exclusively {
+            _ = try await self.show(request)
+            let measured = try await self.script(NoteImage.measureScript, arguments: [:])
+            let layout = try NoteImage.Layout(measured: try JSONSerialization.jsonObject(with: measured))
+            var parts: [Data] = []
+            for tile in layout.tiles() {
+                let configuration = WKPDFConfiguration()
+                configuration.rect = tile
+                let pdf = try await self.snapshot(configuration)
+                parts.append(try NoteImage.jpeg(fromPDF: pdf))
+            }
+            return parts
+        }
     }
 
     /// Renders `request` and writes it to `url` as a paginated PDF with an outline; returns the page count.
@@ -289,9 +319,21 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
     /// Renders `request` in the page (loading it first if needed).
     private func show(_ request: RenderRequest) async throws -> RenderResult {
         try await ensurePage()
+        return try await evaluate(renderScript, request: request)
+    }
+
+    /// Runs `source` with `request` in the loaded page and decodes its answer.
+    private func evaluate<T: Decodable>(_ source: String, request: RenderRequest) async throws -> T {
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request))
+        let data = try await script(source, arguments: ["request": json])
+        guard let result = try? JSONDecoder().decode(T.self, from: data) else { throw RenderError.invalidResult }
+        return result
+    }
+
+    /// A script's answer as JSON, bounded like every wait on WebKit.
+    private func script(_ source: String, arguments: [String: Any]) async throws -> Data {
         let answer = try await step(timeout: timeouts.render, recovery: .reloadPage) { id in
-            webView.callAsyncJavaScript(renderScript, arguments: ["request": json], in: nil, in: .page) { [weak self] result in
+            webView.callAsyncJavaScript(source, arguments: arguments, in: nil, in: .page) { [weak self] result in
                 self?.finish(id, result.map { value in
                     guard JSONSerialization.isValidJSONObject(value),
                           let data = try? JSONSerialization.data(withJSONObject: value) else { return .done }
@@ -299,10 +341,19 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
                 })
             }
         }
-        guard case .json(let data) = answer, let result = try? JSONDecoder().decode(RenderResult.self, from: data) else {
-            throw RenderError.invalidResult
+        guard case .json(let data) = answer else { throw RenderError.invalidResult }
+        return data
+    }
+
+    /// WebKit's PDF of one rect of the page.
+    private func snapshot(_ configuration: WKPDFConfiguration) async throws -> Data {
+        let answer = try await step(timeout: timeouts.pdf, recovery: .reloadPage) { id in
+            webView.createPDF(configuration: configuration) { [weak self] result in
+                self?.finish(id, result.map { .json($0) })
+            }
         }
-        return result
+        guard case .json(let data) = answer else { throw RenderError.printFailed("WebKit made no picture") }
+        return data
     }
 
     // MARK: - Printing
