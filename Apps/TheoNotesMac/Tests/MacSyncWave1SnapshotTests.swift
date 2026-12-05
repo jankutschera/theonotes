@@ -46,7 +46,7 @@ import Testing
         await d.controller.shutdown()
     }
 
-    @Test(arguments: [FileImportMode.files, .appleNotesExport]) func theImportOptionsRender(mode: FileImportMode) async throws {
+    @Test(arguments: [FileImportMode.files, .appleNotesExport, .obsidian, .drafts, .dayOne]) func theImportOptionsRender(mode: FileImportMode) async throws {
         let model = ImportModel(service: FakeImportService(), bearCLIPath: { "/x/bearcli" }, prepare: {}, didImport: {})
         let urls = [URL(fileURLWithPath: "/tmp/Meeting notes.md")]
         model.showFileImport(urls, mode: mode)

@@ -46,6 +46,11 @@ struct AttachmentLinkRewriter {
         "zip", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "key", "pages", "numbers", "csv", "json", "epub",
     ])
 
+    /// How a link to another note of the import is respelled (Obsidian vaults). Gets the text
+    /// inside `[[ ]]`, or `target|text` for a Markdown link to a note file; nil leaves the link.
+    typealias NoteLinkRule = (_ inner: String, _ embed: Bool) -> String?
+    var noteLinks: NoteLinkRule?
+
     /// Size caps for the files a note's links copy; without them (`nil`) a file is read whole.
     struct Limits: Equatable, Sendable {
         /// A single file over this is not copied.
@@ -209,6 +214,17 @@ struct AttachmentLinkRewriter {
             if opener.isImage { remoteImages += 1 }
             return
         }
+        if let noteLinks, LinkDestination.isRelative(raw) {
+            let path = String((raw.removingPercentEncoding ?? raw).prefix { $0 != "#" })
+            if Self.noteExtensions.contains((path as NSString).pathExtension.lowercased()) {
+                let label = String(String.UnicodeScalarView(s[opener.pos + (opener.isImage ? 2 : 1)..<close]))
+                let anchor = raw.firstIndex(of: "#").map { String(raw[$0...]).removingPercentEncoding ?? String(raw[$0...]) } ?? ""
+                if let replacement = noteLinks((path as NSString).deletingPathExtension + anchor + "|" + label, opener.isImage) {
+                    edits.append(Edit(range: opener.pos..<dest.end, replacement: replacement))
+                    return
+                }
+            }
+        }
         guard let target = resolve(raw) else { return }
         let preferred = namesFromLinkText && UUID(uuidString: target.url.deletingPathExtension().lastPathComponent) != nil
             ? Self.displayName(
@@ -328,15 +344,22 @@ struct AttachmentLinkRewriter {
         _ s: [Unicode.Scalar], start: Int, inner: Range<Int>, bang: Bool, edits: inout [Edit]
     ) {
         var target = String(String.UnicodeScalarView(s[inner]))
+        let written = target
+        func respellNoteLink() {
+            guard let replacement = noteLinks?(written, bang) else { return }
+            edits.append(Edit(range: start..<inner.upperBound + 2, replacement: replacement))
+        }
         if let bar = target.firstIndex(of: "|") { target = String(target[..<bar]) }
         if let hash = target.firstIndex(of: "#") { target = String(target[..<hash]) }
         target = target.trimmingCharacters(in: .whitespaces)
         let name = (target as NSString).lastPathComponent
         let ext = (name as NSString).pathExtension.lowercased()
-        guard !ext.isEmpty, !Self.noteExtensions.contains(ext) else { return }
+        guard !ext.isEmpty, !Self.noteExtensions.contains(ext) else { return respellNoteLink() }
         guard let url = lookup(target, name: name) else {
             if Self.attachmentExtensions.contains(ext) {
                 warnings.append("attachment '\(target)' not found, link left as is")
+            } else {
+                respellNoteLink()
             }
             return
         }
