@@ -311,7 +311,9 @@ final class FakeImportService: ImportService, @unchecked Sendable {
         #expect(model.preview == .loaded(BearLibraryPreview(total: 2, trashed: 0)))
     }
 
-    @Test func testOpenPanelAcceptsTextBundlePackages() throws {
+    /// The TextBundle type is declared by other apps; a clean Mac (CI) has none.
+    @Test(.enabled(if: UTType("org.textbundle.package") != nil, "no app on this Mac declares TextBundle"))
+    func testOpenPanelAcceptsTextBundlePackages() throws {
         let types = ImportPanel.allowedTypes
         let bundle = try #require(UTType("org.textbundle.package"))
         #expect(bundle.conforms(to: .package))

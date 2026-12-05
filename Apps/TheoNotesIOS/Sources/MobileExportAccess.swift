@@ -41,8 +41,9 @@ final class MobileExportAccess {
 
     /// `selection` replaces the note's text as the source (Copy As of selected text). `copy` applies "Keep Tags" to Markdown too:
     /// exports keep Markdown tags as written, Copy As follows the setting (A10).
+    /// `packages`: the caller can save a folder, so rich text of a note with pictures comes as RTFD.
     func document(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool,
-                  selection: String? = nil, copy: Bool = false) async throws -> FileWrapper {
+                  selection: String? = nil, copy: Bool = false, packages: Bool = false) async throws -> FileWrapper {
         try validate()
         guard notes.count == 1, let note = notes.first else { throw CocoaError(.fileReadUnknown) }
         let source = selection ?? note.text
@@ -56,16 +57,22 @@ final class MobileExportAccess {
             wrapper = try NoteExport.textBundle(note: note, includeAttachments: preferences.exportIncludeAttachments,
                                                 attachmentURL: { try library.attachmentURL($0, noteID: note.id) })
         default:
-            let appearance = MobileRenderedExport.appearance(format: format, preferences: preferences, dark: dark)
+            let appearance = MobileRenderedExport.appearance(format: format, preferences: preferences, dark: dark, themed: true)
             let renderer = MobileBatchRenderer()
             defer { renderer.cancel(); isRendering = false }
             isRendering = true
+            let images = format == .plainText ? [:] : try exportImages(note)
             let rendered = try await renderer.render(source: source,
-                attachments: format == .plainText ? [:] : exportImages(note), keepTags: preferences.keepTagsOnExport,
+                attachments: images, keepTags: preferences.keepTagsOnExport,
                 wikiLinks: [:], foreground: appearance.foreground)
             try validate()
             plainText = rendered.text
-            let html = MobileRenderedExport.document(body: rendered.html, title: note.title, preferences: preferences, dark: appearance.dark)
+            let html = MobileRenderedExport.document(body: rendered.html, title: note.title, preferences: appearance.preferences, dark: appearance.dark)
+            if format == .rtf, packages, preferences.exportIncludeAttachments, !images.isEmpty,
+               let package = try await MobileRenderedExport.rtfd(html, images: images) {
+                try validate()
+                return package
+            }
             let data: Data
             switch format {
             case .plainText: data = Data(rendered.text.utf8)

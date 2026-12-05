@@ -66,6 +66,15 @@ final class LocalAuthenticator: AppAuthenticator, @unchecked Sendable {
     }
 }
 
+/// The app menu's lock command.
+enum AppLockMenu {
+    static let lockNowTitle = "Lock Theo Notes Now"
+
+    /// Shown only while App Lock is on: without it there is nothing to lock.
+    @MainActor
+    static func isShown(app: AppModel?) -> Bool { app?.environment.appLock.isEnabled == true }
+}
+
 /// What the automation surfaces say while App Lock is engaged. No library content, no note
 /// id and no count is in it.
 enum AppLockedRefusal {
@@ -164,6 +173,13 @@ final class AppLock {
         for entry in willLock { entry.handler() }
         isLocked = true
         for entry in didLock { entry.handler() }
+    }
+
+    /// Theo Notes ▸ Lock Theo Notes Now. The person asked to be locked out, so no system prompt
+    /// follows at once; it comes back with the next return to the app, or from the Unlock button.
+    func lockNow() {
+        lock()
+        if isLocked { autoPrompted = true }
     }
 
     /// Ends the prompt that is up and makes every earlier job stale. A success that arrives after

@@ -225,7 +225,7 @@ describe("renderBody (rich text mode)", () => {
       "| a |\n|---|\n| b |",
       "x[^1]\n\n[^1]: d",
     ].join("\n\n");
-    const result = await renderBody({ text, mode: "richText", attachmentSources: { "p.png": "data:image/png;base64,AA==" }, wikiLinks: [null] });
+    const result = await renderBody({ text, mode: "richText", attachmentSources: {}, wikiLinks: [null] });
     const html = result.body;
     expect(html).not.toContain("class=");
     expect(html).not.toContain("<input");
@@ -244,6 +244,18 @@ describe("renderBody (rich text mode)", () => {
     expect(html).toContain("<pre><code>graph TD</code></pre>");
     expect(html).toContain("<blockquote>\n<p><strong>Tip</strong></p>\n<p>t</p>\n</blockquote>");
     expect(html).toContain("<sup>1</sup>");
+  });
+});
+
+describe("rich text pictures", () => {
+  test("an image with a source is an <img> for the host to pack; without one, or for another file, the name stays", async () => {
+    const text = '![](p.png) ![](gone.png) [a.pdf](a.pdf)<!-- {"embed":"true"} -->';
+    const { body: html } = await renderBody({ text, mode: "richText", attachmentSources: { "p.png": "baerchen-asset://attachment/n/p.png" }, wikiLinks: [] });
+    expect(html).toContain('<img src="baerchen-asset://attachment/n/p.png" alt="p.png">');
+    expect(html).toContain("[gone.png]");
+    expect(html).not.toContain("[p.png]");
+    expect(html).toContain("a.pdf");
+    expect(html).not.toContain("<a ");
   });
 });
 

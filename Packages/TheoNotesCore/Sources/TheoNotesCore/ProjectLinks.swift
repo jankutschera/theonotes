@@ -8,6 +8,8 @@ import Foundation
 /// that carries this line ships (1.1.1).
 public enum ProjectLinks {
     public static let sourceRepository = URL(string: "https://github.com/jankutschera/theonotes")!
+    public static let website = URL(string: "https://theonotes.app/")!
+    public static let support = URL(string: "https://theonotes.app/support/")!
     public static let sourceOffer = "Free software under the GNU General Public License v3. Source code: "
         + sourceRepository.absoluteString
 }

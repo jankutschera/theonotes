@@ -5,11 +5,12 @@ import AppKit
 import Foundation
 
 /// Rich text for RTF export: the renderer's `richText` fragment (inline styles, no
-/// classes, images as `[filename]`) becomes an attributed string and then RTF data.
+/// classes, images as `[filename]`, or as `<img>` for `RichTextPackage`) becomes an attributed
+/// string and then RTF data.
 ///
 /// AppKit's HTML importer is WebKit-backed and documented as main thread only
-/// (`NSAttributedString.init(data:options:documentAttributes:)`), hence `@MainActor`. The fragment
-/// has no `<img>`, so the importer has nothing to fetch.
+/// (`NSAttributedString.init(data:options:documentAttributes:)`), hence `@MainActor`. A fragment
+/// reaching it here has no `<img>`, so the importer has nothing to fetch.
 enum RichText {
     enum Failure: Error, Equatable, CustomStringConvertible {
         case notHTML
@@ -23,9 +24,13 @@ enum RichText {
         }
     }
 
+    static func document(_ fragment: String) -> String {
+        "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(fragment)</body></html>"
+    }
+
     @MainActor
     static func attributed(fromFragment html: String) throws -> NSAttributedString {
-        let document = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(html)</body></html>"
+        let document = Self.document(html)
         do {
             return try NSAttributedString(
                 data: Data(document.utf8),

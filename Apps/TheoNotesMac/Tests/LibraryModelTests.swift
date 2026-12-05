@@ -23,7 +23,8 @@ import Testing
         access?.revoke()
         return (note.id, journal.fileURL)
     }
-    @Test func forgottenPasswordResetDiscardsSealedOrphanOnlyAfterNamedConfirmation() async throws {
+    @Test(.disabled(if: HostEntitlements.isUnsignedCIHost, HostEntitlements.unsignedSkipReason))
+    func forgottenPasswordResetDiscardsSealedOrphanOnlyAfterNamedConfirmation() async throws {
         let paths = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("MacReset-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }
         let orphan = try orphanJournal(paths: paths, sealed: true)
@@ -45,7 +46,8 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: orphan.journal.path))
         #expect(try !NotePrivacy(store: environment.store).hasPassword && environment.journalKeyState == nil)
     }
-    @Test func passwordChangeKeepsSealedOrphanRecoveryUsable() async throws {
+    @Test(.disabled(if: HostEntitlements.isUnsignedCIHost, HostEntitlements.unsignedSkipReason))
+    func passwordChangeKeepsSealedOrphanRecoveryUsable() async throws {
         let paths = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("MacPasswordChange-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }
         let orphan = try orphanJournal(paths: paths, sealed: true)
@@ -73,7 +75,8 @@ import Testing
         try environment.requireJournalRecoveryReadyForSync()
         _ = try LibraryBackup(database: environment.database, paths: paths).createRolling()
     }
-    @Test func passwordResetSavesPlainRamOnlyOrphanAfterVaultIsGone() async throws {
+    @Test(.disabled(if: HostEntitlements.isUnsignedCIHost, HostEntitlements.unsignedSkipReason))
+    func passwordResetSavesPlainRamOnlyOrphanAfterVaultIsGone() async throws {
         let paths = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("MacPlainOrphan-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }
         try paths.createDirectories()

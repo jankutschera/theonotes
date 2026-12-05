@@ -17,7 +17,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .plainText: "Plain Text"
         case .html: "HTML"
         case .pdf: "PDF"
-        case .rtf: "Rich Text (RTF)"
+        case .rtf: "Rich Text"
         case .docx: "Word (DOCX)"
         }
     }
@@ -80,6 +80,8 @@ struct ExportJob {
     /// Called with the file or folder about to be written into the stage, after the lock check passed
     /// (a test seam: what a locked run must never reach).
     var beforeStageWrite: @MainActor (URL) -> Void = { _ in }
+    /// Called when work done off the main actor has finished (a test seam: the library may have changed meanwhile).
+    var afterBackgroundWork: @MainActor () -> Void = {}
 
     init(environment: AppEnvironment, renderer: NoteRenderer) {
         self.environment = environment
@@ -217,7 +219,9 @@ struct ExportJob {
         guard let note = try environment.store.note(id: item.noteId) else { throw StoreError.noteNotFound(id: item.noteId) }
         if note.isLocked { throw ExportError.noteLocked(id: note.id) }
         if let fileFormat = settings.format.fileFormat {
-            let files = try exporter.write(item, format: fileFormat, under: stage, options: options)
+            let files = try await offMainActor(noteId: note.id, mayWrite: mayWrite) {
+                try exporter.write(item, format: fileFormat, under: stage, options: options)
+            }
             var units = [files.primary.lastPathComponent]
             if fileFormat == .markdown, let folder = files.attachmentsFolder { units.append(folder.lastPathComponent) }
             return Staged(
@@ -234,13 +238,16 @@ struct ExportJob {
         switch settings.format {
         case .html:
             let look = environment.appearance.exportLook(themeId: nil)
-            let request = try builder.request(
-                for: note, mode: .document, theme: look.theme, appearance: look.appearance, typography: look.typography,
-                attachments: !settings.includeAttachments
-                    ? .none : settings.htmlEmbedImages ? .inlineImages(folder: item.stem) : .relative(folder: item.stem),
-                wikiLinks: settings.htmlLinksBetweenNotes
-                    ? .exported(Self.relativeHrefs(from: item, targets: hrefs)) : WikiLinkTargets.none,
-                keepTags: settings.keepTags)
+            let sources: AttachmentSources = !settings.includeAttachments
+                ? .none : settings.htmlEmbedImages ? .inlineImages(folder: item.stem) : .relative(folder: item.stem)
+            let links: WikiLinkTargets = settings.htmlLinksBetweenNotes
+                ? .exported(Self.relativeHrefs(from: item, targets: hrefs)) : .none
+            // Embedding reads and encodes whole images: not on the main actor.
+            let request = try await offMainActor(noteId: note.id, mayWrite: mayWrite) {
+                try builder.request(
+                    for: note, mode: .document, theme: look.theme, appearance: look.appearance, typography: look.typography,
+                    attachments: sources, wikiLinks: links, keepTags: settings.keepTags)
+            }
             let result = try await renderer.render(request)
             let file = folder.appendingPathComponent(item.stem + ".html")
             try checkpoint(file)
@@ -268,15 +275,28 @@ struct ExportJob {
             units = [file.lastPathComponent]
         case .rtf, .docx:
             let look = environment.appearance.exportLook(themeId: nil)
+            let packs = settings.format == .rtf && settings.includeAttachments
             let request = try builder.request(
                 for: note, mode: .richText, theme: look.theme, appearance: look.appearance, typography: look.typography,
-                attachments: .none, wikiLinks: WikiLinkTargets.none, keepTags: settings.keepTags)
+                attachments: packs ? .images : .none, wikiLinks: WikiLinkTargets.none, keepTags: settings.keepTags)
             let result = try await renderer.render(request)
-            let file = folder.appendingPathComponent(item.stem + "." + settings.format.fileExtension)
+            // A note with pictures becomes an RTFD package; every other one stays a single file.
+            let package = packs
+                ? try RichTextPackage.wrapper(html: RichText.document(result.html)) { source in
+                    picture(at: source, of: note, request: request, missing: &missing)
+                } : nil
+            let file = folder.appendingPathComponent(item.stem + (package == nil ? "." + settings.format.fileExtension : ".rtfd"))
             try checkpoint(file)
-            let data = settings.format == .docx
-                ? try RichText.docxData(fromFragment: result.html) : try RichText.rtfData(fromFragment: result.html)
-            try data.write(to: file)
+            if let package {
+                try package.write(to: file, options: [], originalContentsURL: nil)
+            } else {
+                // Only unreadable pictures: their names, as without attachments.
+                let html = result.html.replacingOccurrences(
+                    of: #"<img[^>]*\salt="([^"]*)"[^>]*>"#, with: "[$1]", options: .regularExpression)
+                let data = settings.format == .docx
+                    ? try RichText.docxData(fromFragment: html) : try RichText.rtfData(fromFragment: html)
+                try data.write(to: file)
+            }
             units = [file.lastPathComponent]
         case .markdown, .textBundle, .plainText:
             break
@@ -284,6 +304,30 @@ struct ExportJob {
         for unit in units { try NoteExporter.applyDates(of: note, to: folder.appendingPathComponent(unit)) }
         return Staged(
             item: item, units: units, missing: missing, createdAt: note.createdAt, modifiedAt: note.modifiedAt)
+    }
+
+    /// Runs `work` on a background task, then asks again: the app may have locked, or the note,
+    /// while it ran.
+    private func offMainActor<T: Sendable>(
+        noteId: String, mayWrite: @MainActor () -> Bool, _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        let result = try await Task.detached(priority: .userInitiated, operation: work).value
+        afterBackgroundWork()
+        guard mayWrite() else { throw CancellationError() }
+        if try environment.store.note(id: noteId)?.isLocked != false { throw ExportError.noteLocked(id: noteId) }
+        return result
+    }
+
+    /// The bytes behind an image source of a rich-text request; a file that cannot be read is
+    /// reported and its name stays in the text.
+    private func picture(at source: String, of note: Note, request: RenderRequest, missing: inout [String]) -> RichTextPackage.Picture? {
+        guard let name = request.attachmentSources.first(where: { $0.value == source })?.key else { return nil }
+        let attachments = AttachmentStore(paths: environment.paths, database: environment.database)
+        guard let url = attachments.url(for: name, noteId: note.id), let data = try? Data(contentsOf: url) else {
+            missing.append("\(note.id)/\(name)")
+            return nil
+        }
+        return RichTextPackage.Picture(filename: name, data: data)
     }
 
     /// Copies the files an HTML page links by a relative source (the renderer put them under
@@ -419,6 +463,8 @@ struct ExportJob {
         var names = [item.stem + "." + format.fileExtension]
         // The folder next to the file only exists when attachments go with it.
         if (format == .markdown || format == .html) && settings.includeAttachments { names.append(item.stem) }
+        // Rich text with pictures takes the package name instead.
+        if format == .rtf && settings.includeAttachments { names.append(item.stem + ".rtfd") }
         for name in names where kind(at: folder.appendingPathComponent(name)) != nil {
             throw ExportError.destinationExists(name)
         }

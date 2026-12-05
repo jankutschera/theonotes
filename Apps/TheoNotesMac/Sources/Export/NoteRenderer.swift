@@ -166,7 +166,7 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
                   let printedDocument = PDFDocument(url: printed), printedDocument.pageCount > 0 else {
                 throw RenderError.printFailed("WebKit wrote no PDF")
             }
-            let document = Self.rebuilt(printedDocument)
+            let document = PDFDocument.rebuilt(printedDocument)
             PDFOutline.add(result.headings, to: document)
             // App Lock: asked again right before the file is written.
             guard mayProceed() else { throw RenderError.cancelled }
@@ -306,49 +306,6 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
     }
 
     // MARK: - Printing
-
-    /// The pages of `printed` moved into a new `PDFDocument`, with its attributes. PDFKit (macOS 27)
-    /// writes no outline for a document it read from a file or data, only for one it built
-    ///. The moved pages keep their link annotations, but an in-document destination does
-    /// not reliably follow its page (observed: sometimes page 1 instead of 3), so each one is set
-    /// again by page index.
-    static func rebuilt(_ printed: PDFDocument) -> PDFDocument {
-        struct Target {
-            var page: Int
-            var annotation: Int
-            var destinationPage: Int
-            var point: CGPoint
-            var isAction: Bool
-        }
-        var targets: [Target] = []
-        for index in 0..<printed.pageCount {
-            guard let page = printed.page(at: index) else { continue }
-            for (n, annotation) in page.annotations.enumerated() {
-                let action = annotation.action as? PDFActionGoTo
-                guard let destination = annotation.destination ?? action?.destination,
-                      let target = destination.page else { continue }
-                targets.append(Target(
-                    page: index, annotation: n, destinationPage: printed.index(for: target), point: destination.point,
-                    isAction: annotation.destination == nil))
-            }
-        }
-        let document = PDFDocument()
-        document.documentAttributes = printed.documentAttributes
-        let pages = (0..<printed.pageCount).compactMap { printed.page(at: $0) }
-        for (index, page) in pages.enumerated() { document.insert(page, at: index) }
-        for target in targets {
-            guard let page = document.page(at: target.page), target.annotation < page.annotations.count,
-                  let destinationPage = document.page(at: target.destinationPage) else { continue }
-            let destination = PDFDestination(page: destinationPage, at: target.point)
-            let annotation = page.annotations[target.annotation]
-            if target.isAction {
-                annotation.action = PDFActionGoTo(destination: destination)
-            } else {
-                annotation.destination = destination
-            }
-        }
-        return document
-    }
 
     /// Print info that saves the job as a PDF at `url`, with the shared paper size.
     static func savingInfo(to url: URL) -> NSPrintInfo {
