@@ -228,7 +228,6 @@ final class ExportModel {
     func exportNote(_ id: String, as format: ExportFormat) {
         var settings = lastSettings
         settings.format = format
-        settings.mergeIntoOneFile = false
         begin(title: "Export Note", settings: settings, panel: folderPanel) { try $0.plan(ids: [id]) }
     }
 
