@@ -125,6 +125,13 @@ final class InfoPanelModel {
     /// The note the window shows now.
     var currentNoteId: String? { shownNoteId() }
 
+    /// The section being read, as an index into `headings`; nil before the first heading, and
+    /// while the editor reports another note than the one the panel lists.
+    var currentHeading: Int? {
+        let current = editor.status.currentHeading
+        return editor.session?.noteId == noteId ? current : nil
+    }
+
     private var store: NoteStore { environment.store }
 
     // MARK: - Showing

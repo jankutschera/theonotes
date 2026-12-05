@@ -64,6 +64,7 @@ struct EditorPane: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { NoteTypeToolbarMenu(model: state.model) }
                 ToolbarItem(placement: .primaryAction) { InfoToolbarButton(info: state.info) }
+                ToolbarItem(placement: .primaryAction) { NoteActionsToolbarMenu(state: state) }
             }
     }
 }

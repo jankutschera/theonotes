@@ -237,6 +237,7 @@ struct NoteListView: View {
     @ViewBuilder
     private var listMenu: some View {
         Menu(NoteSortMenu.submenu) { NoteSortMenuItems(settings: state.settings) }
+        NoteListOptionsMenuItems(settings: state.settings)
         Menu("Show") {
             ForEach(SectionMenu.items) { entry in
                 Button(entry.scope.displayName) { model.selectScope(entry.scope) }
@@ -320,9 +321,12 @@ struct NoteListView: View {
             if commands.canDeletePermanently {
                 Button("Delete Permanently…") { select(); state.confirm(.deletePermanently) }
             }
+            if commands.canDuplicate || commands.canMerge { Divider() }
             if commands.canDuplicate {
-                Divider()
                 Button("Duplicate") { select(); model.duplicateSelected() }
+            }
+            if commands.canMerge {
+                Button(NoteMergeMenu.title) { select(); model.mergeSelected(undoManager: undoManager) }
             }
             Divider()
             Button(commands.readOnlyTitle) { select(); model.toggleReadOnlySelected() }

@@ -21,6 +21,17 @@ enum NewNoteFromSelection {
         return InfoPanelModel.selectedText(in: text, selection: selection)
     }
 
+    /// The new note's id; nil without a selection. A locked source makes a locked note.
+    static func create(from editor: EditorBridgeController, in environment: AppEnvironment) throws -> String? {
+        // The copy takes the attachments of the stored note, so what was typed is saved first.
+        environment.flushAll()
+        guard let sourceID = editor.session?.noteId, let text = text(in: editor) else { return nil }
+        let copy = try environment.store.note(id: sourceID)?.isLocked == true
+            ? environment.vault.requireAccess().createFromSelection(of: sourceID, text: text)
+            : environment.store.createFromSelection(of: sourceID, text: text)
+        return copy.id
+    }
+
     static func isDisabled(app: AppModel?, hasSelection: Bool) -> Bool {
         guard let app, !app.isLocked else { return true }
         return !hasSelection
@@ -42,23 +53,41 @@ extension AppModel {
     /// A locked source makes a locked note. Returns the new note's id.
     @discardableResult
     func newNoteFromSelection(main: MainWindowState?, noteWindow: NoteWindowState?) -> String? {
-        guard !isLocked, let editor = main?.editor ?? noteWindow?.editor else { return nil }
-        // The copy takes the attachments of the stored note, so what was typed is saved first.
-        environment.flushAll()
-        guard let sourceID = editor.session?.noteId, let text = NewNoteFromSelection.text(in: editor) else {
-            beep()
-            return nil
-        }
+        guard let editor = main?.editor ?? noteWindow?.editor else { return nil }
+        return newNoteFromSelection(editor: editor, main: main)
+    }
+
+    /// The editor's right-click: the window is the one that holds `editor`.
+    @discardableResult
+    func newNoteFromSelection(editor: EditorBridgeController) -> String? {
+        newNoteFromSelection(editor: editor, main: mainWindows.first { $0.editor === editor })
+    }
+
+    private func newNoteFromSelection(editor: EditorBridgeController, main: MainWindowState?) -> String? {
+        guard !isLocked else { return nil }
         do {
-            let copy = try environment.store.note(id: sourceID)?.isLocked == true
-                ? environment.vault.requireAccess().createFromSelection(of: sourceID, text: text)
-                : environment.store.createFromSelection(of: sourceID, text: text)
-            if let main { main.showNewNote(copy.id, caret: nil) } else { openNoteInNewWindow(id: copy.id) }
-            return copy.id
+            guard let id = try NewNoteFromSelection.create(from: editor, in: environment) else {
+                beep()
+                return nil
+            }
+            if let main { main.showNewNote(id, caret: nil) } else { openNoteInNewWindow(id: id) }
+            return id
         } catch {
             appLogger.error("could not create a note from the selection: \(error)")
             if let main { main.model.banner = .commandFailed(action: "new note") } else { beep() }
             return nil
+        }
+    }
+}
+
+extension MainWindowState {
+    /// The ⋯ menu's New Note from Selection.
+    func newNoteFromSelection() {
+        do {
+            if let id = try NewNoteFromSelection.create(from: editor, in: model.environment) { showNewNote(id, caret: nil) }
+        } catch {
+            appLogger.error("could not create a note from the selection: \(error)")
+            model.banner = .commandFailed(action: "new note")
         }
     }
 }

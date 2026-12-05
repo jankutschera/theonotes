@@ -60,7 +60,9 @@ struct InfoPanelView: View {
         } else {
             switch info.tab {
             case .statistics: StatisticsTab(info: info)
-            case .contents: ContentsTab(info: info)
+            case .contents:
+                ContentsTab(info: info, highlight: isDetached ? AnyShapeStyle(palette.selection) : AnyShapeStyle(palette.accent.opacity(0.18)),
+                            highlightText: isDetached ? AnyShapeStyle(palette.selectionText) : AnyShapeStyle(.primary))
             case .backlinks: BacklinksTab(info: info, secondary: secondary)
             }
         }
@@ -107,23 +109,37 @@ private struct StatisticsTab: View {
     }
 }
 
+/// The headings; the section being read is marked and kept in view.
 private struct ContentsTab: View {
     let info: InfoPanelModel
+    let highlight: AnyShapeStyle
+    let highlightText: AnyShapeStyle
 
     var body: some View {
         if info.headings.isEmpty {
             ContentUnavailableView("No Headings", systemImage: "list.bullet.indent")
         } else {
-            List(Array(info.headings.enumerated()), id: \.offset) { index, heading in
-                Button { info.scrollToHeading(index) } label: {
-                    Text(heading.text)
-                        .fontWeight(heading.level <= 2 ? .semibold : .regular)
-                        .lineLimit(1)
-                        .padding(.leading, CGFloat(heading.level - 1) * 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+            let current = info.currentHeading
+            ScrollViewReader { list in
+                List(Array(info.headings.enumerated()), id: \.offset) { index, heading in
+                    let isCurrent = index == current
+                    Button { info.scrollToHeading(index) } label: {
+                        Text(heading.text)
+                            .fontWeight(heading.level <= 2 ? .semibold : .regular)
+                            .foregroundStyle(isCurrent ? highlightText : AnyShapeStyle(.foreground))
+                            .lineLimit(1)
+                            .padding(.leading, CGFloat(heading.level - 1) * 12)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(isCurrent ? highlight : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                    .id(index)
                 }
-                .buttonStyle(.plain)
+                .onChange(of: current, initial: true) { if let current { list.scrollTo(current) } }
             }
         }
     }

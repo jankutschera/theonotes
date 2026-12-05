@@ -223,7 +223,8 @@ final class LibraryModel: LinkUpdatePresenter {
     }
 
     private func apply(_ snapshot: LibrarySnapshot) {
-        let listChanged = scopeItems != snapshot.items
+        // A change to a left-out subtag note does not show in the narrowed list: search again anyway.
+        let listChanged = scopeItems != snapshot.items || (search.isActive && narrowsSubtags)
         if listChanged {
             scopeItems = snapshot.items
             showListedItems()
@@ -247,13 +248,31 @@ final class LibraryModel: LinkUpdatePresenter {
         if unlistedFocusedItem != item { unlistedFocusedItem = item }
     }
 
+    /// Hide Notes of Subtags narrows the tag's list.
+    private var narrowsSubtags: Bool {
+        guard case .tag = scope else { return false }
+        return Settings(db: environment.database).hideSubtagNotes
+    }
+
+    /// The rows a search picks from: the whole scope, also while the list leaves subtag notes out.
+    private func searchableItems() -> [NoteListItem] {
+        guard narrowsSubtags else { return scopeItems }
+        let scope = scope, sort = sort, workspace = workspace, now = now(), calendar = calendar
+        let hidesPreviews = Settings(db: environment.database).hideAttachmentPreviews
+        let all = try? environment.database.pool.read {
+            try LibraryQueries.notes(in: scope, sort: sort, workspace: workspace, now: now, calendar: calendar, db: $0)
+        }
+        guard let all else { return scopeItems }
+        return hidesPreviews ? all.map(\.withoutAttachmentPreview) : all
+    }
+
     /// The scope's notes, filtered to the search results while a search shows them. Both come in
     /// the same order (pinned, then `sort`), and the scope rows are the fresher ones.
     private func showListedItems() {
         var listed = scopeItems
         if let ids = search.resultIDs {
             let matching = Set(ids)
-            listed = scopeItems.filter { matching.contains($0.id) }
+            listed = searchableItems().filter { matching.contains($0.id) }
         }
         if items != listed { items = listed }
     }
@@ -442,6 +461,92 @@ final class LibraryModel: LinkUpdatePresenter {
         }
         refresh()
         repairFocus(previousOrder: previousOrder)
+    }
+
+    // MARK: - One note (the ⋯ menu acts on the open note, listed or not)
+
+    /// Within a tag scope that lists the note, the pin is per tag, elsewhere global.
+    func setPinned(noteId: String, _ pinned: Bool) {
+        perform("pin", ids: [noteId]) { ids in
+            if case .tag(let path) = scope, items.contains(where: { $0.id == noteId }) {
+                try store.setPinned(ids, pinned: pinned, inTag: path)
+            } else {
+                try store.setPinned(ids, pinned: pinned)
+            }
+        }
+    }
+
+    func setReadOnly(noteId: String, _ readOnly: Bool) {
+        environment.flushAll()
+        perform("read-only", ids: [noteId]) { _ in try store.setReadOnly(noteId, readOnly: readOnly) }
+    }
+
+    func copyLink(noteId: String) {
+        copyToPasteboard([NoteLink.url(id: noteId).absoluteString])
+    }
+
+    func isArchived(_ noteId: String) -> Bool {
+        ((try? store.note(id: noteId)) ?? nil)?.location == .archive
+    }
+
+    // MARK: - Merge
+
+    /// Note ▸ Merge Notes: the selected notes, in list order, as one new note, which is then
+    /// shown; the originals go to the Trash. One undo step.
+    @discardableResult
+    func mergeSelected(undoManager: UndoManager?) -> Bool {
+        refresh()
+        return merge(items.map(\.id).filter(selectedNoteIDs.contains), undoManager: undoManager)
+    }
+
+    @discardableResult
+    private func merge(_ ids: [String], undoManager: UndoManager?) -> Bool {
+        environment.flushAll()
+        // The stored text is what gets merged: a note whose typing could not be saved is left alone.
+        guard environment.unsavedNoteIds.isDisjoint(with: ids) else {
+            banner = .commandFailed(action: "merge")
+            return false
+        }
+        let result: NoteMergeResult
+        do {
+            result = try store.merge(ids)
+        } catch {
+            appLogger.error("merging \(ids.count) notes failed: \(error)")
+            banner = .commandFailed(action: "merge")
+            return false
+        }
+        environment.databaseDidChange()
+        refresh()
+        reveal(noteId: result.mergedID)
+        guard let undoManager else { return true }
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] model in
+            MainActor.assumeIsolated { model.undoMerge(result, of: ids, undoManager: undoManager) }
+        }
+        undoManager.setActionName(NoteMergeMenu.title)
+        return true
+    }
+
+    private func undoMerge(_ result: NoteMergeResult, of ids: [String], undoManager: UndoManager?) {
+        // Typing in the merged note counts: it then goes to the Trash instead of being removed.
+        environment.flushAll()
+        do {
+            try environment.closeSessions(ids: [result.mergedID]) { try store.undoMerge(result) }
+        } catch {
+            appLogger.error("undoing a merge failed: \(error)")
+            banner = .commandFailed(action: "undo merge")
+            return
+        }
+        environment.databaseDidChange()
+        refresh()
+        if let first = ids.first {
+            reveal(noteId: first)
+            selectNotes(Set(ids).intersection(items.map(\.id)))
+        }
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] model in
+            MainActor.assumeIsolated { _ = model.merge(ids, undoManager: undoManager) }
+        }
+        undoManager.setActionName(NoteMergeMenu.title)
     }
 
     /// Copies of the selected notes, which become the selection (the first one focused).
@@ -1074,10 +1179,10 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// Runs `body` on the selected notes that are listed (in list order), then refreshes and,
     /// if the focused note left the list, focuses its next neighbour (or the previous one).
-    private func perform(_ name: String, _ body: ([String]) throws -> Void) {
+    private func perform(_ name: String, ids explicit: [String]? = nil, _ body: ([String]) throws -> Void) {
         refresh()
         let previousOrder = items.map(\.id)
-        let ids = previousOrder.filter(selectedNoteIDs.contains)
+        let ids = explicit ?? previousOrder.filter(selectedNoteIDs.contains)
         guard !ids.isEmpty else { return }
         do {
             try body(ids)

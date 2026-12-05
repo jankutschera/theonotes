@@ -147,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 app.connectReminderTaps()
                 EditorContextMenu.remind = { [weak app] editor, scope in app?.remind(editor: editor, scope: scope) }
                 EditorContextMenu.copyAs = { [weak app] editor, format in app?.copyAs(editor: editor, format: format) }
+                EditorContextMenu.newNoteFromSelection = { [weak app] editor in app?.newNoteFromSelection(editor: editor) }
+                ShareNote.removeCopies()
                 EditorContextMenu.keepTags = { [weak app] in app?.settings.snapshot.keepTagsOnExport ?? true }
                 EditorContextMenu.setKeepTags = { [weak app] on in app?.settings.set(.keepTagsOnExport, on) }
                 openFiles.attach(to: app)
