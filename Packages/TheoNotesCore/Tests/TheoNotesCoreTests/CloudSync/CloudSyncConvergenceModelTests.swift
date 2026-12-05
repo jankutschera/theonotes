@@ -51,11 +51,17 @@ import Testing
     func noAcknowledgedEditIsEverLostAcrossRecovery(seed: UInt64) async throws { try await play(seed: seed, heavy: true) }
 
     @Test func theScheduleReachesTheInterestingPaths() async throws {
-        for seed in 1_000..<1_040 { try await play(seed: UInt64(seed)) }
-        let counters = ModelCounters.shared
-        for key in ["merge", "requeued", "crash", "lostResponse", "conflictCopy", "saved", "removedByHand", "recovered"] {
-            #expect(counters.value(key) > 0, "the schedules never reached \(key)")
+        let keys = ["merge", "requeued", "crash", "lostResponse", "conflictCopy", "saved", "removedByHand", "recovered"]
+        let counters = ModelCounters()
+        try await ModelCounters.$shared.withValue(counters) {
+            // A merge is rare (about one schedule in 150), so two schedules known to reach it run first. The range is the
+            // fallback when the schedules change.
+            for seed in [1_256, 1_292] + Array(1_000..<1_600) {
+                try await play(seed: UInt64(seed))
+                if keys.allSatisfy({ counters.value($0) > 0 }) { break }
+            }
         }
+        for key in keys { #expect(counters.value(key) > 0, "the schedules never reached \(key)") }
     }
 
     func play(seed: UInt64, heavy: Bool = false) async throws {

@@ -43,6 +43,10 @@ extension SettingKey where Value == Bool {
     public static var typewriterMode: SettingKey<Bool> { .init("typewriterMode", default: false) }
     /// Settings ▸ General "Keep tags when exporting": off drops tags from exported files.
     public static var keepTagsOnExport: SettingKey<Bool> { .init("keepTagsOnExport", default: true) }
+    /// List option: a tag's note list leaves out notes that carry only a subtag of it.
+    public static var hideSubtagNotes: SettingKey<Bool> { .init("hideSubtagNotes", default: false) }
+    /// List option: note rows show no attachment thumbnail or marker.
+    public static var hideAttachmentPreviews: SettingKey<Bool> { .init("hideAttachmentPreviews", default: false) }
     /// Mac: keep the unlocked note key in the Keychain behind Touch ID so a relaunch can unlock
     /// without the password. Opt-in: off until the user turns it on, so no Keychain item
     /// exists before explicit consent. Device-local; never part of `Settings.Snapshot`.
@@ -125,6 +129,8 @@ public struct Settings: Sendable {
         public var darkTheme: String
         public var typography: TypographySettings
         public var editorZoom: Double
+        public var hideSubtagNotes: Bool
+        public var hideAttachmentPreviews: Bool
 
         public init(
             hideMarkdown: Bool = SettingKey<Bool>.hideMarkdown.defaultValue,
@@ -143,7 +149,9 @@ public struct Settings: Sendable {
             lightTheme: String = SettingKey<String>.lightTheme.defaultValue,
             darkTheme: String = SettingKey<String>.darkTheme.defaultValue,
             typography: TypographySettings = SettingKey<TypographySettings>.typography.defaultValue,
-            editorZoom: Double = SettingKey<Double>.editorZoom.defaultValue
+            editorZoom: Double = SettingKey<Double>.editorZoom.defaultValue,
+            hideSubtagNotes: Bool = SettingKey<Bool>.hideSubtagNotes.defaultValue,
+            hideAttachmentPreviews: Bool = SettingKey<Bool>.hideAttachmentPreviews.defaultValue
         ) {
             self.hideMarkdown = hideMarkdown
             self.tagPosition = tagPosition
@@ -162,6 +170,8 @@ public struct Settings: Sendable {
             self.darkTheme = darkTheme
             self.typography = typography
             self.editorZoom = editorZoom
+            self.hideSubtagNotes = hideSubtagNotes
+            self.hideAttachmentPreviews = hideAttachmentPreviews
         }
     }
 
@@ -239,6 +249,16 @@ public struct Settings: Sendable {
     public var editorZoom: Double {
         get { read(.editorZoom) }
         nonmutating set { write(.editorZoom, newValue) }
+    }
+
+    public var hideSubtagNotes: Bool {
+        get { read(.hideSubtagNotes) }
+        nonmutating set { write(.hideSubtagNotes, newValue) }
+    }
+
+    public var hideAttachmentPreviews: Bool {
+        get { read(.hideAttachmentPreviews) }
+        nonmutating set { write(.hideAttachmentPreviews, newValue) }
     }
 
     /// The relock delays the app offers, in seconds.
@@ -324,7 +344,9 @@ public struct Settings: Sendable {
             lightTheme: try value(.lightTheme, in: db),
             darkTheme: try value(.darkTheme, in: db),
             typography: try value(.typography, in: db),
-            editorZoom: try value(.editorZoom, in: db)
+            editorZoom: try value(.editorZoom, in: db),
+            hideSubtagNotes: try value(.hideSubtagNotes, in: db),
+            hideAttachmentPreviews: try value(.hideAttachmentPreviews, in: db)
         )
     }
 

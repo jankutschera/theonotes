@@ -17,6 +17,8 @@ final class MobileSyncController {
         let current: Bool
     }
     static let endpoint = ReleaseFeatures.privateSyncEndpoint()
+    /// Test seam: a stubbed HTTP session for the real transport, and an in-memory change log for the engine.
+    typealias TestServer = (session: URLSession, changes: any SyncTransport & SyncBlobTransport)
     private(set) var busy = false
     private(set) var syncing = false
     private(set) var connected = false
@@ -48,6 +50,7 @@ final class MobileSyncController {
     @ObservationIgnored private weak var library: MobileLibrary?
     @ObservationIgnored private let keychain: KeychainSyncStore
     @ObservationIgnored private let namespace: String
+    @ObservationIgnored private let testServer: TestServer?
     @ObservationIgnored private let web = MobileWebAuthentication()
     @ObservationIgnored private var transport: HTTPSyncTransport?
     @ObservationIgnored private var blobs: SyncBlobTransfer?
@@ -61,8 +64,9 @@ final class MobileSyncController {
     @ObservationIgnored private var sendingTransfer: (code: String, package: AccountKeys.Transfer, words: String)?
     @ObservationIgnored private var receivingTask: Task<Void, Never>?
 
-    init(library: MobileLibrary) {
+    init(library: MobileLibrary, testServer: TestServer? = nil) {
         self.library = library
+        self.testServer = testServer
         isRecoveryLibrary = (try? SyncRecoveryLibrary.identity(paths: library.paths)) != nil
         preparedRecoveryLibrary = try? SyncRecoveryLibrary.preparedCopy(source: library.paths)
         namespace = Self.namespace(paths: library.paths)
@@ -716,7 +720,8 @@ final class MobileSyncController {
         if transport == nil {
             let identity = try await keychain.identity()
             guard !stopping else { throw CancellationError() }
-            transport = try HTTPSyncTransport(endpoint: Self.endpoint, signingKey: identity.signingKey, credentials: keychain)
+            transport = try HTTPSyncTransport(endpoint: Self.endpoint, signingKey: identity.signingKey, credentials: keychain,
+                session: testServer?.session ?? URLSession(configuration: .ephemeral))
         }
         connected = try await keychain.load() != nil
         UserDefaults.standard.set(connected, forKey: namespace + ".connected")
@@ -804,7 +809,8 @@ final class MobileSyncController {
             let transfer = SyncBlobTransfer(database: library.database, paths: library.paths, transport: transport, files: files)
             blobs = transfer
             engine = SyncEngine(database: library.database, paths: library.paths, accountID: saved.keys.accountID,
-                                vaultKey: saved.keys.vaultKey, transport: transport, blobs: transfer,
+                                vaultKey: saved.keys.vaultKey, transport: testServer?.changes ?? transport,
+                                blobs: testServer?.changes ?? transfer,
                                 coordinator: MobileSyncCommitCoordinator(library: library))
         }
         ready = true

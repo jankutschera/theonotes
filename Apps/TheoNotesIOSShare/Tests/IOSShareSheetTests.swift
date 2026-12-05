@@ -35,6 +35,27 @@ final class IOSShareSheetTests: XCTestCase {
         XCTAssertEqual(request.mode, .save)
     }
 
+    func testAddToTopSendsTagsAndTheSheetRemembersThem() async throws {
+        let container = try directory()
+        let suite = "IOSShareSheetTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let id = UUID().uuidString.lowercased()
+        try SharedContainerFiles.publish(RecentNotesFile(notes: [.init(id: id, title: "Target")]), in: container)
+        let model = ShareSheetModel(container: container, defaults: defaults)
+        XCTAssertEqual(model.tagText, "")
+        await model.collect(texts: ["Shared"], loads: [], staging: nil)
+        model.userEditedTags(" #work, reading list ,, ")
+        let submitted = await model.submit(target: id, atTop: true)
+        XCTAssertTrue(submitted)
+        let inbox = container.appendingPathComponent("CaptureInbox")
+        let item = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil).first)
+        let request = try JSONDecoder().decode(CaptureRequest.self, from: Data(contentsOf: item.appendingPathComponent("request.json")))
+        XCTAssertEqual(request.mode, .prepend)
+        XCTAssertEqual(request.tags, ["work", "reading list"])
+        XCTAssertEqual(ShareSheetModel(container: container, defaults: defaults).tagText, " #work, reading list ,, ")
+    }
+
     func testFailureDisablesPartialSaveAndInvalidContainerHasNoFallback() async throws {
         let container = try directory()
         let staging = try StagingArea(directory: container.appendingPathComponent("staging"))

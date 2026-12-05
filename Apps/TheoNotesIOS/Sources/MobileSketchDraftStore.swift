@@ -17,7 +17,7 @@ actor MobileSketchDraftStore {
         case invalid, corrupt, tooLarge, tooManyDrafts, keyRequired, revoked, busy, suspended, protectionDowngrade, cleanupFailed, journalProtectionUnavailable(String?)
         var errorDescription: String? {
             switch self {
-            case .tooManyDrafts: "There are too many saved sketch drafts. Open Recovered Sketches and restore or discard a draft, then try again."
+            case .tooManyDrafts: "There are too many saved sketch drafts. Open Sketch Drafts and restore or discard a draft, then try again."
             case .tooLarge: "This sketch is too large to save as a draft."
             case .keyRequired, .revoked: "Unlock locked notes to save this sketch draft."
             case .busy, .suspended: "Sketch drafts are busy. Try again shortly."

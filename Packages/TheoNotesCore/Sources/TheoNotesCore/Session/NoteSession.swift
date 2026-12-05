@@ -266,9 +266,17 @@ public final class NoteSession {
            TextNormalization.identical(TextNormalization.normalizeLineEndings(browserText), text) {
             return BrowserRecoveryResult(note: original, created: false)
         }
-        let copy = try store.preserveBrowserRecovery(noteId: noteId, text: browserText, baseRevision: baseRevision, now: .now)
+        let copy = try store.preserveBrowserRecovery(noteId: noteId, text: browserText,
+                                                     baseRevision: recoveryBaseRevision(for: browserText, callerRevision: baseRevision), now: .now)
         if copy.created { notifyConflictCopy(copy.note.id) }
         return copy
+    }
+
+    /// The revision a recovery copy of `browserText` is identified by. The session's own text is
+    /// what a later journal pass saves from the journal's base, so it takes that base's store
+    /// revision and both saves find one copy.
+    public func recoveryBaseRevision(for browserText: String, callerRevision: Int) -> Int {
+        TextNormalization.identical(TextNormalization.normalizeLineEndings(browserText), text) ? committedStoreRevision : callerRevision
     }
 
     /// Only for an explicitly confirmed orphan discard, fenced by the revision shown to the user.

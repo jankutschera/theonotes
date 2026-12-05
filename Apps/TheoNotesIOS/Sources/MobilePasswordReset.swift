@@ -40,7 +40,7 @@ struct MobilePasswordReset: View {
                 }
             }
             if protectedDrafts {
-                Section("Recovered Sketch Drafts") {
+                Section("Sketch Drafts") {
                     Text("A protected drawing still needs this notes password. Open it before removing the password, or explicitly discard all sketch drafts.")
                     Button("Open Draft") { NotificationCenter.default.post(name: MobileSketchDraftNavigation.open, object: library) }
                     Button("Discard All Sketch Drafts", role: .destructive) { confirmingDraftDiscard = true }

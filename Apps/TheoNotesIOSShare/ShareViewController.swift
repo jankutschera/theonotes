@@ -14,6 +14,10 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
     private let status = UILabel()
     private let save = UIButton(type: .system)
     private let append = UIButton(type: .system)
+    private let addToTop = UIButton(type: .system)
+    private let noteButtons = UIStackView()
+    private let tags = UITextField()
+    private let tagsHint = UILabel()
     private(set) var model = ShareSheetModel(container: nil)
     var resolveContainer: () -> URL? = { ShareViewController.container() }
     var announce: (String) -> Void = { message in
@@ -50,21 +54,40 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         save.setTitle("Save", for: .normal)
         save.addTarget(self, action: #selector(saveShare), for: .touchUpInside)
         append.setTitle("Append to Note…", for: .normal)
-        append.addTarget(self, action: #selector(chooseNote), for: .touchUpInside)
-        for button in [cancel, append, save] {
+        append.addTarget(self, action: #selector(chooseNoteForEnd), for: .touchUpInside)
+        addToTop.setTitle("Add to Top of Note…", for: .normal)
+        addToTop.addTarget(self, action: #selector(chooseNoteForTop), for: .touchUpInside)
+        tags.borderStyle = .roundedRect
+        tags.placeholder = "Tags, separated by commas"
+        tags.accessibilityLabel = "Tags for new notes"
+        tags.font = .preferredFont(forTextStyle: .body)
+        tags.adjustsFontForContentSizeCategory = true
+        tags.autocapitalizationType = .none
+        tags.autocorrectionType = .no
+        tags.returnKeyType = .done
+        tags.addTarget(self, action: #selector(tagsChanged), for: .editingChanged)
+        tags.addTarget(self, action: #selector(tagsDone), for: .editingDidEndOnExit)
+        tags.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        tagsHint.text = "Tags are added to new notes and remembered for next time."
+        tagsHint.numberOfLines = 0
+        tagsHint.font = .preferredFont(forTextStyle: .footnote)
+        tagsHint.adjustsFontForContentSizeCategory = true
+        tagsHint.textColor = .secondaryLabel
+        for button in [cancel, save, append, addToTop] {
             button.titleLabel?.font = .preferredFont(forTextStyle: .body)
             button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.titleLabel?.numberOfLines = 0
             button.titleLabel?.textAlignment = .center
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            buttons.addArrangedSubview(button)
+            (button === cancel || button === save ? buttons : noteButtons).addArrangedSubview(button)
         }
         buttons.spacing = 12
+        noteButtons.spacing = 12
         layoutButtons()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: ShareViewController, _: UITraitCollection) in
             controller.layoutButtons()
         }
-        let stack = UIStackView(arrangedSubviews: [heading, editor, status, buttons])
+        let stack = UIStackView(arrangedSubviews: [heading, editor, tags, tagsHint, status, noteButtons, buttons])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -88,6 +111,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         ])
         preferredContentSize = CGSize(width: 440, height: 380)
         model = ShareSheetModel(container: resolveContainer())
+        tags.text = model.tagText
         model.onChange = { [weak self] in self?.render() }
         model.startWatching()
         render()
@@ -108,8 +132,10 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
 
     private func layoutButtons() {
         let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        buttons.axis = large ? .vertical : .horizontal
-        buttons.distribution = large ? .fill : .equalSpacing
+        for row in [buttons, noteButtons] {
+            row.axis = large ? .vertical : .horizontal
+            row.distribution = large ? .fill : .equalSpacing
+        }
     }
 
     private func announceStatus() {
@@ -135,8 +161,10 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         status.text = model.phase == .collecting ? "Reading shared content…" : model.status
         announceStatus()
         save.isEnabled = model.canSave
+        tags.isEnabled = model.canEdit
         append.isEnabled = model.canAppend
-        append.isHidden = model.recentNotes.isEmpty
+        addToTop.isEnabled = model.canAppend
+        noteButtons.isHidden = model.recentNotes.isEmpty
     }
 
     func textViewDidChange(_ textView: UITextView) { model.userEdited(textView.text) }
@@ -248,16 +276,25 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
 
     @objc private func saveShare() { submit(target: nil) }
 
-    @objc private func chooseNote() {
+    @objc private func tagsChanged() { model.userEditedTags(tags.text ?? "") }
+
+    @objc private func tagsDone() { tags.resignFirstResponder() }
+
+    @objc private func chooseNoteForEnd() { chooseNote(atTop: false) }
+
+    @objc private func chooseNoteForTop() { chooseNote(atTop: true) }
+
+    private func chooseNote(atTop: Bool) {
         model.refreshRecentNotes()
-        let picker = UIAlertController(title: "Append to Note", message: nil, preferredStyle: .actionSheet)
+        let picker = UIAlertController(title: atTop ? "Add to Top of Note" : "Append to Note", message: nil, preferredStyle: .actionSheet)
         for entry in model.recentNotes {
-            picker.addAction(UIAlertAction(title: entry.title, style: .default) { [weak self] _ in self?.submit(target: entry.id) })
+            picker.addAction(UIAlertAction(title: entry.title, style: .default) { [weak self] _ in self?.submit(target: entry.id, atTop: atTop) })
         }
         guard !model.recentNotes.isEmpty else { return }
         picker.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        picker.popoverPresentationController?.sourceView = append
-        picker.popoverPresentationController?.sourceRect = append.bounds
+        let source = atTop ? addToTop : append
+        picker.popoverPresentationController?.sourceView = source
+        picker.popoverPresentationController?.sourceRect = source.bounds
         offeredNotes = model.recentNotes
         notePicker = picker
         present(picker, animated: true)
@@ -273,9 +310,9 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 
-    private func submit(target: String?) {
+    private func submit(target: String?, atTop: Bool = false) {
         Task {
-            guard await model.submit(target: target) else { return }
+            guard await model.submit(target: target, atTop: atTop) else { return }
             finished = true
             model.stopWatching()
             staging?.remove()

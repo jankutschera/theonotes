@@ -794,6 +794,25 @@ final class LockedFlags: @unchecked Sendable {
         }
     }
 
+    /// The status line after "Move to iCloud Without These Files…": the files that stayed missing are counted, and nothing before.
+    @Test func afterAMoveWithoutFilesTheMissingOnesAreCounted() async throws {
+        try await with { d in
+            try await bindToPrivateServer(d)
+            _ = try d.note("# Lost\n" + AttachmentMarkdown.link(for: "gone.txt"))    // written while server sync was on
+            try await d.library.database.pool.write { try $0.execute(sql: "DELETE FROM sync_dirty WHERE entityType != 'attachment'") }    // the note went out
+            let library = d.library
+            d.controller.leavePrivateServer = { _ in
+                try await PrivateServerMove.run(database: library.database, paths: library.paths, finalSync: {},
+                                                makeBackup: { try await MobileCloudSyncLibrary(library: library).makeBackup() }, withoutMissingFiles: true)
+            }
+            await d.controller.start()
+            #expect(d.controller.filesNotInICloud == 0)
+            await d.controller.moveToICloud()
+            #expect(try PrivateServerMove.hasLeft(library.database))
+            #expect(d.controller.filesNotInICloud == 1)
+        }
+    }
+
     /// Another reason is shown first; once it is gone the missing-files message with the button comes back.
     @Test func anotherReasonIsShownBeforeTheMissingFilesAndTheButton() async throws {
         try await with { d in

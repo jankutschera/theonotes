@@ -38,6 +38,15 @@ public struct NoteListItem: Identifiable, Equatable, Sendable {
         self.firstImageFilename = firstImageFilename; self.captureSource = captureSource
         self.noteType = noteType
     }
+
+    /// The row without its attachment thumbnail and marker (`Settings.hideAttachmentPreviews`);
+    /// the search lists apply it too.
+    public var withoutAttachmentPreview: NoteListItem {
+        var item = self
+        item.hasAttachments = false
+        item.firstImageFilename = nil
+        return item
+    }
 }
 
 /// `LibraryQueries.search` result: matching notes and the strings to highlight in them.
@@ -97,10 +106,19 @@ public struct LibrarySnapshot: Equatable, Sendable {
 /// tree: one statement plus in-memory assembly), regardless of library size. With a `workspace`
 /// every one covers only the notes carrying its tag or a descendant (`Workspace.predicate`).
 public enum LibraryQueries {
+    /// `subtagNotes: false` narrows a tag scope to the notes carrying that tag itself.
     public static func notes(
-        in scope: SidebarScope, sort: NoteSort, workspace: Workspace? = nil, now: Date, calendar: Calendar, db: Database
+        in scope: SidebarScope, sort: NoteSort, workspace: Workspace? = nil, subtagNotes: Bool = true, now: Date,
+        calendar: Calendar, db: Database
     ) throws -> [NoteListItem] {
-        let clause = scopeClause(scope, workspace: workspace, now: now, calendar: calendar)
+        var clause = scopeClause(scope, workspace: workspace, now: now, calendar: calendar)
+        if !subtagNotes, case .tag(let path) = scope {
+            clause.filter = """
+                (\(clause.filter)) AND EXISTS (SELECT 1 FROM note_tag d WHERE d.noteId = n.id AND d.isDirect
+                    AND d.tagId = (SELECT id FROM tag WHERE pathKey = ?))
+                """
+            clause.filterArguments.append(tagKey(path))
+        }
         let sql = """
             SELECT n.id, n.title, n.subtitle, n.modifiedAt, n.createdAt, n.isLocked, n.isReadOnly,
                    COALESCE(s.hasImages OR s.hasFiles, 0) AS hasAttachments, s.firstImage,
@@ -332,7 +350,12 @@ public enum LibraryQueries {
     ) throws -> LibrarySnapshot {
         var snapshot = LibrarySnapshot()
         snapshot.sort = try Settings.value(.noteSort, in: db)
-        snapshot.items = try notes(in: scope, sort: snapshot.sort, workspace: workspace, now: now, calendar: calendar, db: db)
+        snapshot.items = try notes(
+            in: scope, sort: snapshot.sort, workspace: workspace,
+            subtagNotes: try !Settings.value(.hideSubtagNotes, in: db), now: now, calendar: calendar, db: db)
+        if try Settings.value(.hideAttachmentPreviews, in: db) {
+            snapshot.items = snapshot.items.map(\.withoutAttachmentPreview)
+        }
         snapshot.tagTree = try tagTree(workspace: workspace, db: db)
         snapshot.counts = try counts(workspace: workspace, now: now, calendar: calendar, db: db)
         snapshot.workspaceChoices = WorkspaceChoices(pinned: try Workspace.pinned(db: db), recent: try Workspace.recent(db: db))

@@ -132,11 +132,22 @@ enum ShareRequestBuilder {
 
     // MARK: - Request
 
-    /// A save request, or an append when `target` names a note.
-    static func request(itemId: String, target: String?, text: String, files: [URL]) -> CaptureRequest {
+    /// A save request, or an addition at the end (or the top) of the note `target` names.
+    static func request(
+        itemId: String, target: String?, text: String, files: [URL], atTop: Bool = false, tags: [String] = []
+    ) -> CaptureRequest {
         CaptureRequest(
-            itemId: itemId, mode: target == nil ? .save : .append, targetNoteId: target, text: text,
-            files: files.map(\.lastPathComponent))
+            itemId: itemId, mode: target == nil ? .save : atTop ? .prepend : .append, targetNoteId: target, text: text,
+            files: files.map(\.lastPathComponent), tags: tags.isEmpty ? nil : tags)
+    }
+
+    /// The tags in the tag field: separated by commas, with or without `#`; what the inbox would
+    /// refuse is left out.
+    static func tags(from field: String) -> [String] {
+        let tags = field.split { $0 == "," || $0 == "#" || $0.isNewline }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.utf8.count <= CaptureInbox.maxTagBytes }
+        return Array(tags.prefix(CaptureInbox.maxTags))
     }
 
     // MARK: - Picker

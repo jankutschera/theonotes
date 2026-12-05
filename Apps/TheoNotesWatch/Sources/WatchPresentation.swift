@@ -92,7 +92,19 @@ enum WatchUserNotice: Equatable {
         }
     }
 }
+/// What the Watch keeps in its own defaults.
+enum WatchPreference {
+    static let tagNewNotes = "tagNewNotes"
+    static let phoneAccent = "phoneAccent"
+}
 enum WatchCaptureText {
+    /// `text` with a `#watch` line, unless it has the tag or no room for it.
+    static func tagged(_ text: String) -> String {
+        guard !text.split(whereSeparator: \.isWhitespace).contains("#watch") else { return text }
+        let tagged = text + "\n#watch"
+        return isValid(tagged) ? tagged : text
+    }
+
     static func isValid(_ text: String) -> Bool {
         text.utf8.count <= 16_384 && !text.contains("\0") && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

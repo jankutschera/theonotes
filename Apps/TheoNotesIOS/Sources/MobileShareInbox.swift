@@ -64,14 +64,34 @@ extension MobileLibrary {
             do { try await drainShareInbox(); return }
             catch let error as MobileEditorDrainError {
                 mobileShareLogger.info("Shared items remain queued until the editors can finish saving.")
-                guard error == .unavailable, attempt == 0 else { return }
-                do { try await Task.sleep(for: .milliseconds(1500)) }
-                catch { return }
+                guard error == .unavailable || error == .timeout else { return }
+                if error == .unavailable, attempt == 0 {
+                    do { try await Task.sleep(for: .milliseconds(1500)) }
+                    catch { return }
+                    continue
+                }
+                perform { try drainShareInboxAroundOpenNotes() }
+                return
             } catch is CancellationError { return } catch {
                 errorMessage = error.localizedDescription
                 return
             }
         }
+    }
+
+    /// A window that cannot confirm its last save (a closed iPad window whose page stopped
+    /// answering) must not keep the whole inbox waiting until relaunch: everything is applied
+    /// except appends to notes still open somewhere, which stay queued.
+    private func drainShareInboxAroundOpenNotes() throws {
+        // Only for a closed window; an open one will confirm later and the next activation drains.
+        guard pendingSceneDetachCount > 0, sharingEnabled, !drainingShareInbox, !appLocked, !libraryOperationBusy,
+              !isClosed, !isClosing, let shareInbox else { return }
+        let held = shareInbox.appendTargets().filter { cachedSession(for: $0) != nil }
+        let ids = try shareInbox.drain(
+            into: store, attachments: AttachmentStore(paths: paths, database: database), holdingAppendsTo: held)
+        guard !ids.isEmpty else { return }
+        try refreshSessions()
+        publishRecentNotes()
     }
 
     func openShareContainer() {

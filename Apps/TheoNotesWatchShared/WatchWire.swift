@@ -10,6 +10,9 @@ enum WatchWireError: Error, Equatable {
 func watchHashValid(_ value: String) -> Bool {
     value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
 }
+func watchColorValid(_ value: String) -> Bool {
+    value.utf8.count == 7 && value.first == "#" && value.dropFirst().allSatisfy(\.isHexDigit)
+}
 private func watchTextValid(_ value: String, limit: Int) -> Bool { value.utf8.count <= limit && !value.contains("\0") }
 
 enum WatchWireAction: Codable, Equatable, Sendable {
@@ -116,6 +119,8 @@ struct WatchWireSnapshot: Codable, Equatable, Sendable {
     let expiresAt: Date
     let redacted: Bool
     let notes: [WatchWireNote]
+    /// The accent colour of the phone's dark theme, `#rrggbb`.
+    var accent: String? = nil
     func sanitizingTasks() -> Self {
         var remaining = 256
         let clean = notes.map { note in
@@ -125,11 +130,11 @@ struct WatchWireSnapshot: Codable, Equatable, Sendable {
             return WatchWireNote(id: note.id, revision: note.revision, title: note.title, text: note.text, tasks: Array(tasks))
         }
         return Self(version: version, libraryID: libraryID, epoch: epoch, generation: generation,
-                    authorizationID: authorizationID, issuedAt: issuedAt, expiresAt: expiresAt, redacted: redacted, notes: clean)
+                    authorizationID: authorizationID, issuedAt: issuedAt, expiresAt: expiresAt, redacted: redacted, notes: clean, accent: accent)
     }
     func validate(now: Date) throws {
         try WatchWireHello(id: authorizationID, issuedAt: issuedAt, expiresAt: expiresAt).validate(now: now)
-        guard version == 1, watchHashValid(libraryID), notes.count <= 15,
+        guard version == 1, watchHashValid(libraryID), notes.count <= 15, accent.map(watchColorValid) ?? true,
               Set(notes.map(\.id)).count == notes.count, !redacted || notes.isEmpty,
               notes.reduce(0, { $0 + $1.tasks.count }) <= 256,
               notes.allSatisfy({ note in
