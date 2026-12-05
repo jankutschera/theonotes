@@ -179,7 +179,7 @@ struct MobileCloudSyncSettings: View {
                 LabeledContent(MobileCloudSyncStrings.lastSyncLabel, value: lastSync.formatted(date: .abbreviated, time: .shortened))
             }
         } footer: {
-            Text(controller.isOn ? MobileCloudSyncStrings.switchHelpOn : MobileCloudSyncStrings.switchHelpOff).foregroundStyle(.secondary)
+            Text(controller.isOn ? MobileCloudSyncStrings.switchHelpOn : MobileCloudSyncStrings.switchHelpOff)    // a footer is already secondary
         }
     }
 
