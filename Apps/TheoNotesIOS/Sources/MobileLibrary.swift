@@ -92,7 +92,13 @@ final class MobileLibrary {
     private(set) var biometryEnabled = false
     private(set) var authenticatingDevice = false
     private(set) var appLockEnabled = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?() } }
-    private(set) var appLocked = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?() } }
+    private var appLockEngaged = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?() } }
+    /// Engaged, or the chosen delay ran out while Theo Notes was away: a request that arrives before any window returns sees it.
+    var appLocked: Bool { appLockEngaged || (appLockEnabled && lockGrace.expired(now: lockClock(), delay: appLockDelay)) }
+    private(set) var appLockDelay = 0
+    private(set) var noteRelockDelay = 0
+    private var lockGrace = MobileLockGrace()
+    @ObservationIgnored var lockClock: () -> ContinuousClock.Instant = { .now }
     @ObservationIgnored var watchPrivacyDidChange: (() -> Void)?
     @ObservationIgnored var watchWillRestrictAccess: (() -> Void)?
     var settings: Settings { Settings(db: database) }
@@ -534,7 +540,9 @@ final class MobileLibrary {
         hasNotePassword = try NotePrivacy(store: store).hasPassword
         biometryEnabled = try Settings(db: database).value(.mobileBiometry)
         appLockEnabled = try Settings(db: database).value(.mobileAppLock)
-        appLocked = appLockEnabled
+        appLockEngaged = appLockEnabled
+        appLockDelay = MobileLockDelays.appLock(Settings(db: database))
+        noteRelockDelay = Settings(db: database).noteRelockDelay
         try removePrivatePreviews()
         // Missing-source journals must be recovered, never moved aside by the deletion cleanup.
         do { try recoverMissingJournals(access: nil) }
@@ -1376,8 +1384,46 @@ final class MobileLibrary {
         if appLockEnabled {
             suspendVoiceForBackground()
             unrecordedCaptureOpens.removeAll()
-            appLocked = true
+            appLockEngaged = true
         }
+    }
+
+    func setAppLockDelay(_ seconds: Int) {
+        guard Settings.appLockDelayOptions.contains(seconds) else { return }
+        perform { try Settings(db: database).set(.appLockDelay, to: seconds); appLockDelay = seconds }
+    }
+
+    func setNoteRelockDelay(_ seconds: Int) {
+        guard Settings.noteRelockDelayOptions.contains(seconds) else { return }
+        perform { try Settings(db: database).set(.noteRelockDelay, to: seconds); noteRelockDelay = seconds }
+    }
+
+    /// The last window left the screen. Locks what has no delay and starts the clock for the rest.
+    /// True when the caller closes private access now.
+    func leaveForeground() -> Bool {
+        cancelPendingUnlock()
+        let lockNow = appLockEnabled && appLockDelay == 0
+        if lockNow { lockApplication() }
+        else if appLockEnabled { suspendVoiceForBackground() }
+        lockGrace.leave(at: lockClock())
+        return lockNow || (privateAccess != nil && noteRelockDelay == 0)
+    }
+
+    /// A window came back. True when a delay ran out while away: the app is locked here, the caller closes private access.
+    // shortcut: a note delay is enforced on return and on device lock, not by a timer while suspended (iOS runs none);
+    // anything that reads locked notes without a window must check the delay first.
+    func returnToForeground() -> Bool {
+        let expired = lockGrace.back(at: lockClock(), appDelay: appLockDelay, noteDelay: noteRelockDelay)
+        if expired.app && appLockEnabled { lockApplication(); return true }
+        return expired.notes && privateAccess != nil
+    }
+
+    /// The device itself locked: no delay outlives that. True when the caller closes private access.
+    func deviceDidLock() -> Bool {
+        guard lockGrace.isAway else { return false }
+        lockGrace = MobileLockGrace()
+        lockApplication()
+        return appLockEnabled || privateAccess != nil
     }
 
     func suspendVoiceForBackground() {
@@ -1388,7 +1434,7 @@ final class MobileLibrary {
 
     #if DEBUG && targetEnvironment(simulator)
     func enableAppLockForTesting() { appLockEnabled = true; publishRecentNotes() }
-    func unlockAppForTesting() { appLocked = false }
+    func unlockAppForTesting() { appLockEngaged = false }
     #endif
 
     private func authenticateDevice(reason: String) async throws {
@@ -1414,13 +1460,13 @@ final class MobileLibrary {
         }
         if enabled { watchWillRestrictAccess?(); try clearSharePublication() }
         try settings.set(.mobileAppLock, to: enabled)
-        appLockEnabled = enabled; appLocked = false
+        lockGrace = MobileLockGrace(); appLockEnabled = enabled; appLockEngaged = false
         publishRecentNotes()
     }
 
     func unlockApplication() async throws {
         try await authenticateDevice(reason: "Open your Theo Notes library")
-        appLocked = false
+        lockGrace = MobileLockGrace(); appLockEngaged = false
         voiceCaptureStorage?.retryRecoveryAfterActivation()
         Task { await drainShareInboxOnActivation() }
     }

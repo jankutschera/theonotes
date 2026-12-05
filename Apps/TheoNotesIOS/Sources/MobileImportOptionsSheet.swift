@@ -34,11 +34,14 @@ struct MobileImportOptionsSheet: View {
             .navigationTitle("Import Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) }
-                ToolbarItem(placement: .confirmationAction) { Button("Import") { onImport(options) }.buttonStyle(.glassProminent) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction) }
+                ToolbarItem(placement: .confirmationAction) { Button { onImport(options) } label: { MobileProminentLabel("Import") }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction) }
             }
         }
         .presentationDetents([.medium, .large])
+        // iPad: a sheet as tall as three rows need, not a full form sheet (large text scrolls).
+        .frame(idealHeight: 420)
+        .presentationSizing(.form.fitted(horizontal: false, vertical: true))
         .accessibilityIdentifier("import-options-sheet")
     }
 

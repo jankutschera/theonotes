@@ -202,10 +202,10 @@ import XCTest
         createNote("Menu fixture\nBody #tag", app)
         app.buttons["toolbar-dismiss-keyboard"].firstMatch.tap()
 
-        openActions(app, entry: "Export")
+        openActions(app, entry: "Export Note")
         XCTAssertTrue(app.buttons["Print"].firstMatch.waitForExistence(timeout: 30))
         // Design r3: one order of formats in every export menu, Print after them.
-        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text (RTF)", "Plain Text", "Print"]
+        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Print"]
         let tops = order.map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "export order: \(zip(order, tops).map { "\($0) \($1)" })")
         let include = toggle("Include Attachments", app), embed = toggle("Images Inside File", app)
@@ -216,7 +216,7 @@ import XCTest
         include.tap()
         XCTAssertTrue(app.buttons["Print"].firstMatch.waitForNonExistence(timeout: 15))
 
-        openActions(app, entry: "Export")
+        openActions(app, entry: "Export Note")
         XCTAssertTrue(toggle("Images Inside File", app).waitForExistence(timeout: 10))
         XCTAssertFalse(toggle("Images Inside File", app).isEnabled, "greyed while attachments are left out")
         XCTAssertTrue(app.buttons["TextBundle"].firstMatch.exists, "the TextBundle entry stops promising attachments")
@@ -275,20 +275,20 @@ import XCTest
         createNote("Export attach off\nbody", app)
         insertSketch(app)
         app.buttons["toolbar-dismiss-keyboard"].firstMatch.tap()
-        openActions(app, entry: "Export"); toggle("Include Attachments", app).tap()
-        openActions(app, entry: "Export"); choose("Markdown", app)
+        openActions(app, entry: "Export Note"); toggle("Include Attachments", app).tap()
+        openActions(app, entry: "Export Note"); choose("Markdown", app)
         try saveToLocalFiles(app, expectingName: "Export attach off")
         XCTAssertTrue(app.buttons["Note Actions"].firstMatch.waitForExistence(timeout: 30) || app.descendants(matching: .any)["Note Actions"].firstMatch.exists)
 
-        openActions(app, entry: "Export"); toggle("Include Attachments", app).tap()
+        openActions(app, entry: "Export Note"); toggle("Include Attachments", app).tap()
         showList(app)
         createNote("Export images inside\nbody", app)
         insertSketch(app)
         app.buttons["toolbar-dismiss-keyboard"].firstMatch.tap()
-        openActions(app, entry: "Export"); toggle("Images Inside File", app).tap()
-        openActions(app, entry: "Export"); choose("Markdown", app)
+        openActions(app, entry: "Export Note"); toggle("Images Inside File", app).tap()
+        openActions(app, entry: "Export Note"); choose("Markdown", app)
         try saveToLocalFiles(app, expectingName: "Export images inside")
-        openActions(app, entry: "Export"); toggle("Images Inside File", app).tap()
+        openActions(app, entry: "Export Note"); toggle("Images Inside File", app).tap()
     }
 
     // MARK: Import options
@@ -299,7 +299,7 @@ import XCTest
         let first = "Import fixture heading"
         createNote(first + "\nPlain line with #3rd and #work", app)
         app.buttons["toolbar-dismiss-keyboard"].firstMatch.tap()
-        openActions(app, entry: "Export"); choose("Markdown", app)
+        openActions(app, entry: "Export Note"); choose("Markdown", app)
         try saveToLocalFiles(app, expectingName: first)
 
         for (index, optionsOn) in [false, true].enumerated() {

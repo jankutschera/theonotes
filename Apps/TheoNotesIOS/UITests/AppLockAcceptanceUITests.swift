@@ -52,7 +52,7 @@ final class AppLockAcceptanceUITests: XCTestCase {
             XCTAssertTrue(failure.staticTexts["Access protection was not changed. Authenticate to try again."].exists)
             failure.buttons["OK"].tap()
         }
-        if !app.navigationBars["Privacy"].waitForExistence(timeout: 3) {
+        if !app.navigationBars["Lock and Password"].waitForExistence(timeout: 3) {
             openPrivacy(in: app)
         }
         // Query only app elements after cancelling: the remote service disappears.
@@ -79,8 +79,8 @@ final class AppLockAcceptanceUITests: XCTestCase {
         }
         app.buttons["Library Options"].tap()
         app.buttons["Settings"].tap()
-        app.buttons["Privacy"].tap()
-        XCTAssertTrue(app.navigationBars["Privacy"].waitForExistence(timeout: 10))
+        app.buttons["Lock and Password"].tap()
+        XCTAssertTrue(app.navigationBars["Lock and Password"].waitForExistence(timeout: 10))
     }
 
     private func attachHierarchy(_ app: XCUIApplication, name: String) {

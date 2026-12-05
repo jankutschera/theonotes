@@ -316,6 +316,12 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         webView.load(URLRequest(url: Self.indexURL))
     }
 
+    /// "Try Again" on the opening cover: a fresh page for the same session. Only while nothing the old page holds could be lost.
+    func retryOpening() {
+        guard !privacyClosed, session != nil, !ready, canDrainUnreadyNativeSession else { return }
+        replacePage(allowsExport: pageAllowsExport)
+    }
+
     func open(_ id: String) throws {
         guard !privacyClosed else { throw CocoaError(.fileReadNoPermission) }
         if session?.noteId == id, attachmentEditCommandInFlight { return }

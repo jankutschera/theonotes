@@ -491,7 +491,7 @@ struct MobileLibraryView: View {
                 Button("Focus Note Search") { focusSceneSearch() }
                     .accessibilityIdentifier("search-notes-keyboard-command")
                     .keyboardShortcut("f", modifiers: [.command, .shift])
-                    .disabled(!sceneRegistered || library.appLocked || library.sceneOperationPending)
+                    .disabled(!sceneRegistered || library.appLocked || library.sceneOperationPending || modalPresented)
                 Button("Insert Attachment") { insertFileFromKeyboard() }
                     .accessibilityIdentifier("insert-file-keyboard-command")
                     .keyboardShortcut("v", modifiers: [.command, .shift])
@@ -507,6 +507,7 @@ struct MobileLibraryView: View {
                     // A10: ⇧⌘C is Copy As ▸ Rich Text, as on the Mac. A shortcut on the item inside Note Actions never fired.
                     Button("Copy As Rich Text") { copyAs(.rtf) }.keyboardShortcut("c", modifiers: [.command, .shift])
                         .disabled(exportBusy || !editor.canExport)
+                    Button("Select All") { selectAllFromKeyboard() }.keyboardShortcut("a")
                     // The Mac's section numbering (A12): 1–6, then 9 Archive and 0 Trash.
                     ForEach(Self.sectionKeys, id: \.title) { entry in
                         Button(entry.title) { selectScope(entry.scope) }.keyboardShortcut(entry.key, modifiers: [.command, .option])
@@ -514,7 +515,7 @@ struct MobileLibraryView: View {
                     Button("Editor Only") { visibility = .detailOnly; preferredColumn = .detail }.keyboardShortcut("1", modifiers: .control)
                     Button("Notes and Editor") { visibility = .doubleColumn }.keyboardShortcut("2", modifiers: .control)
                     Button("Tags, Notes and Editor") { visibility = .all }.keyboardShortcut("3", modifiers: .control)
-                }.disabled(!sceneRegistered || library.appLocked || library.libraryOperationBusy || library.sceneOperationPending)
+                }.disabled(!sceneRegistered || library.appLocked || library.libraryOperationBusy || library.sceneOperationPending || modalPresented)
             }
             .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
         }
@@ -730,6 +731,7 @@ struct MobileLibraryView: View {
             if value != .active { MobilePrivacyShield.cover(in: sceneWindow.window) }
             if value == .background { enterBackground() }
             else if value == .active, applicationState() == .active {
+                if library.returnToForeground() { closePrivateAccess() }
                 lifecycleSuspended = false
                 library.retryMissingJournalRecovery()
                 Task { try? await library.resumeConfirmedJournalQuarantines() }
@@ -743,8 +745,12 @@ struct MobileLibraryView: View {
             _ = library.updateSceneActivity(id: sceneNavigation.id, activity: .inactive)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in enterBackground() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+            if library.deviceDidLock() { closePrivateAccess() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             guard phase == .active, applicationState() == .active else { return }
+            if library.returnToForeground() { closePrivateAccess() }
             _ = library.updateSceneActivity(id: sceneNavigation.id, activity: .active)
             lifecycleSuspended = false
             library.retryMissingJournalRecovery()
@@ -1027,6 +1033,28 @@ struct MobileLibraryView: View {
                 importNotes(pending.urls, options: options)
             } onCancel: { pendingNotesImport = nil }
         }
+    }
+
+    /// A sheet, picker or exporter of this window is up: its own keys apply, ours wait.
+    private var modalPresented: Bool {
+        showingSettings || showingQuickOpen || showingTemplates || showingInfo || showingVoice || showingNewSketch ||
+            showingAttachmentEdit || showingCamera || showingDocumentScanner || showingPhotos || importingFile || exporting ||
+            editingTag != nil || passwordAction != nil || sortInbox != nil || editor.linkRequest != nil ||
+            pendingNotesImport != nil || sharedMarkdown != nil
+    }
+
+    private func selectAllFromKeyboard() {
+        MobileShortcutRouter.selectAll(responder: keyboardResponder, editorView: editor.webView,
+            editor: { Task { await MobileShortcutRouter.selectEditor(in: editor.webView) { editor.command(.selectAll) } } },
+            library: { selecting = true; selectedNotes = Set(sceneObservation.items.map(\.id)) })
+    }
+
+    /// The in-app way to the same voice note as the Control Center and widget buttons.
+    private func startVoiceNote() {
+        guard let router = captureRouter, sceneRegistered, phase == .active, !library.appLocked else { return }
+        library.markSceneFrontmost(id: sceneNavigation.id)
+        router.enqueue(.voice)
+        Task { do { try await router.drain() } catch { library.errorMessage = error.localizedDescription } }
     }
 
     private func focusSceneSearch() {
@@ -2116,15 +2144,15 @@ struct MobileLibraryView: View {
             MobileSortInboxSheet(model: model, library: library, navigation: sceneNavigation)
         }
         .sheet(isPresented: Binding(get: { editor.linkRequest != nil }, set: { if !$0 { editor.linkRequest = nil } }), onDismiss: { handleCapturePresentation() }) {
-            MobileSheetChrome(title: "Link", leading: { Button("Cancel") { editor.linkRequest = nil } }, trailing: {
-                Button("Save") {
+            MobileSheetChrome(title: "Link", leading: { Button("Cancel") { editor.linkRequest = nil }.keyboardShortcut(.cancelAction) }, trailing: {
+                Button {
                     if let request = editor.linkRequest {
                         editor.command(.setLink, args: ["requestId": .string(request.requestId), "title": .string(linkTitle), "url": .string(linkURL)])
                     }
                     editor.linkRequest = nil
-                }
+                } label: { MobileProminentLabel("Save") }
                 // No empty link; the first empty field takes the keyboard.
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
                 .disabled(linkURL.trimmingCharacters(in: .whitespaces).isEmpty)
             }) {
                 MobileLinkFields(title: $linkTitle, url: $linkURL,
@@ -2139,6 +2167,10 @@ struct MobileLibraryView: View {
         .overlay {
             if library.appLocked { MobileAppUnlockScreen(library: library).frame(maxWidth: .infinity, maxHeight: .infinity).background(.background) }
         }
+    }
+
+    private func surface(_ part: MobileSurface) -> Color? {
+        part.color(themeID: library.preferences.theme(dark: colorScheme == .dark, increasedContrast: contrast == .increased).id)
     }
 
     private var sidebar: AnyView { AnyView(sidebarContent) }
@@ -2202,12 +2234,13 @@ struct MobileLibraryView: View {
         }
         // The floating Library Options button never sits on the last row.
         .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
+        .mobileSurface(surface(.sidebar))
         .navigationTitle("Theo Notes")
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
                 Menu {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                    Button("Recovered Sketches", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }
+                    Button("Sketch Drafts", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }
                     Button("Import Notes", systemImage: "square.and.arrow.down") { importingNotes = true; importingFile = true }.disabled(importBusy)
                 } label: { Label("Library Options", systemImage: "books.vertical") }
             }
@@ -2351,7 +2384,7 @@ struct MobileLibraryView: View {
                 .swipeActions(edge: .leading) {
                     Button(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin") {
                         library.perform { try togglePin(note) }
-                    }.tint(Color.accentColor)
+                    }.tint(MobileSurface.accentFill)
                 }
                 .contextMenu {
                     Button("Copy Link to Note", systemImage: "link") { UIPasteboard.general.string = MobileShortcutCapture.noteLink(id: note.id).absoluteString }
@@ -2373,6 +2406,7 @@ struct MobileLibraryView: View {
             }
         }
         .listStyle(.plain)
+        .mobileSurface(surface(.list))
         // The floating search and bottom-bar pill never covers the last row.
         .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
         .overlay {
@@ -2388,13 +2422,17 @@ struct MobileLibraryView: View {
                 }
             }
         }
-        .navigationTitle(sceneNavigation.scope.title)
+        .navigationTitle(selecting ? (selectedNotes.isEmpty ? "Select Notes" : "\(selectedNotes.count) Selected") : sceneNavigation.scope.title)
+        // Rows never show through the glass header.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .searchable(text: $sceneNavigation.query, prompt: "Search notes")
         .searchFocused($searchFocused)
         .onChange(of: selecting) { _, value in if value { editor.webView.endEditing(true) } }
         .onChange(of: sceneNavigation.scope) { _, _ in selectedNotes = []; selecting = false; pendingTrashDeletion = [] }
         .onChange(of: sceneNavigation.workspace) { _, _ in selectedNotes = []; selecting = false; pendingTrashDeletion = [] }
         .toolbar {
+            // Select mode offers only what acts on the selection; New Note and List Options come back with Done.
+            if !selecting {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Note", systemImage: "square.and.pencil") {
                     library.perform {
@@ -2406,10 +2444,7 @@ struct MobileLibraryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Select All") {
-                        MobileShortcutRouter.selectAll(responder: keyboardResponder, editorView: editor.webView,
-                            editor: { Task { await MobileShortcutRouter.selectEditor(in: editor.webView) { editor.command(.selectAll) } } }, library: { selecting = true; selectedNotes = Set(sceneObservation.items.map(\.id)) })
-                    }.keyboardShortcut("a")
+                    Button("Select All") { selectAllFromKeyboard() }
                     Menu("Sort Notes") {
                         Picker("Sort Notes", selection: Binding(get: { sceneObservation.snapshot.sort }, set: { value in library.perform { try library.settings.set(.noteSort, to: value) } })) {
                             ForEach(NoteSort.allCases, id: \.self) { Text($0.mobileTitle).tag($0) }
@@ -2442,6 +2477,7 @@ struct MobileLibraryView: View {
                 } label: { Label("List Options", systemImage: "line.3.horizontal.decrease") }
                 .onChange(of: library.preferences) { _, _ in library.perform { try library.savePreferences() } }
             }
+            }
             ToolbarItem(placement: .topBarLeading) {
                 if selecting {
                     Button("Done") { selecting = false; selectedNotes = [] }
@@ -2451,7 +2487,7 @@ struct MobileLibraryView: View {
             }
             ToolbarItem(placement: .bottomBar) {
                 if selecting {
-                    Menu("\(selectedNotes.count) Selected", systemImage: "ellipsis.circle") {
+                    Menu("Actions", systemImage: "ellipsis.circle") {
                         // A symbol on every entry, so the labels line up.
                         Button("Select All", systemImage: "checkmark.square") { selectedNotes = Set(sceneObservation.items.map(\.id)) }
                         Menu("Export Selected", systemImage: "square.and.arrow.up") {
@@ -2492,11 +2528,17 @@ struct MobileLibraryView: View {
                     }
                 }
             }
+            if !selecting {
+            ToolbarItem(placement: .bottomBar) {
+                Button("Voice Note", systemImage: "mic") { startVoiceNote() }.accessibilityIdentifier("list-voice-note")
+                    .disabled(captureRouter == nil || library.voiceCapture.isBusy)
+            }
             ToolbarItem(placement: .bottomBar) {
                 Button("Quick Open", systemImage: "doc.text.magnifyingglass") { showingQuickOpen = true }.accessibilityIdentifier("list-quick-open")
             }
             ToolbarItem(placement: .bottomBar) {
                 Button("From Template", systemImage: "doc.badge.plus") { showingTemplates = true }.accessibilityIdentifier("list-from-template")
+            }
             }
         }
     }
@@ -2512,7 +2554,7 @@ struct MobileLibraryView: View {
                      : "Enter your note password to read and edit this note.")
             } actions: {
                 if (try? library.store.note(id: lockedSelection))?.encryptedPayload != nil {
-                    Button("Unlock Note") { passwordAction = .unlock }.buttonStyle(.borderedProminent)
+                    Button { passwordAction = .unlock } label: { MobileProminentLabel("Unlock Note") }.buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("unlock-note")
                     if library.biometryEnabled, let label = MobileBiometricKeychain.label() {
                         Button("Unlock with " + label) {
@@ -2530,7 +2572,7 @@ struct MobileLibraryView: View {
                 .id(ObjectIdentifier(editor))
                 .modifier(PadKeyboardHandover { Task { await Task.yield(); refreshEditorKeyboardOwnership() } })
                 .privacySensitive()
-                .overlay { if !editor.ready { ProgressView("Opening note…") } }
+                .overlay { if !editor.ready { MobileOpeningNote(editor: editor) } }
                 // One background colour behind the status bar, the page and the bar's edges.
                 .background { (editor.pageBackground ?? Color(.systemBackground)).ignoresSafeArea() }
                 .navigationTitle("")
@@ -2590,13 +2632,13 @@ struct MobileLibraryView: View {
                                             Button(kind.title) { copyAs(kind.format) }
                                         }
                                     }.disabled(exportBusy || !editor.canExport)
-                                    Menu("Export", systemImage: "square.and.arrow.up") {
+                                    Menu("Export Note", systemImage: "square.and.arrow.up") {
                                         ForEach(MobileExportFormat.allCases, id: \.self) { format in
                                             Button(format.title) { export(format: format) }
                                         }
                                         Button("Print") { export(format: .pdf, printDocument: true) }
                                             .keyboardShortcut("p")
-                                        MobileExportChoices(library: library)
+                                        MobileExportChoices(library: library, showsNoteLinks: true)
                                     }.disabled(exportBusy || !editor.canExport)
                                     if exportBusy { ProgressView().accessibilityLabel("Preparing export") }
                                 }
@@ -2611,7 +2653,7 @@ struct MobileLibraryView: View {
                                 Button("Go Back", systemImage: "arrow.uturn.backward") { library.perform { try navigate(back: true) } }.disabled(!sceneNavigation.history.canGoBack).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                                 Button("Go Forward", systemImage: "arrow.uturn.forward") { library.perform { try navigate(back: false) } }.disabled(!sceneNavigation.history.canGoForward).keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                                 // Attachments, the camera and Dismiss Keyboard live on the bar;
-                                // Recovered Sketches in Library Options.
+                                // Sketch Drafts in Library Options.
                                 Button("Paste as Code", systemImage: "curlybraces") {
                                     if let text = UIPasteboard.general.string { editor.pasteAsCode(text) }
                                 }.disabled(!editor.editable)
@@ -2692,6 +2734,15 @@ struct MobileLibraryView: View {
         }
     }
 
+    /// The Mac's Format ▸ Highlight Color and Insert Date, same names and order.
+    static let highlightColors: [(title: String, color: String)] = [
+        ("Green", "green"), ("Red", "red"), ("Blue", "blue"), ("Yellow", "yellow"), ("Purple", "purple"),
+    ]
+    static let dateStyles: [(title: String, style: String)] = [
+        ("Long Date with Time", "longTime"), ("Long Date", "long"), ("Short Date", "short"), ("Time", "hours"),
+        ("ISO Date", "iso"), ("ISO Date with Time", "isoTime"),
+    ]
+
     private var formattingBar: some View {
         // Eight cells share the width evenly (no scrolling), so a 375-point phone shows the last one whole.
         HStack(spacing: 0) {
@@ -2709,6 +2760,12 @@ struct MobileLibraryView: View {
                     formatToggle("Underline", "underline", .underline)
                     formatToggle("Strikethrough", "strikethrough", .strike)
                     formatToggle("Highlight", "highlighter", .highlight)
+                    Menu {
+                        ForEach(Self.highlightColors, id: \.color) { entry in
+                            formatMenuButton(entry.title, nil, .highlight, args: ["color": .string(entry.color)])
+                        }
+                    } label: { Label("Highlight Color", systemImage: "paintpalette") }
+                    .disabled(!formatCommandEnabled(.highlight))
                     formatToggle("Inline Code", "ellipsis.curlybraces", .inlineCode)
                 } label: { Label("More Styles", systemImage: "textformat") }
                 Menu {
@@ -2716,10 +2773,17 @@ struct MobileLibraryView: View {
                     formatToggle("Quote", "text.quote", .quote)
                     formatMenuButton("Indent", "increase.indent", .indent)
                     formatMenuButton("Outdent", "decrease.indent", .outdent)
-                    formatMenuButton("Sort To-Dos", "checklist.checked", .moveCheckedToBottom)
+                    formatMenuButton("Move Line Up", "arrow.up", .moveLineUp)
+                    formatMenuButton("Move Line Down", "arrow.down", .moveLineDown)
+                    formatMenuButton("Toggle To-Do", "checkmark.square", .toggleTodo)
+                    formatMenuButton("Move Checked To-Dos to Bottom", "checklist.checked", .moveCheckedToBottom)
                 } label: { Label("Paragraph", systemImage: "text.alignleft") }
                 Menu {
-                    formatMenuButton("Date", "calendar", .insertDate, args: ["style": .string("long")])
+                    Menu {
+                        ForEach(Self.dateStyles, id: \.style) { entry in
+                            formatMenuButton(entry.title, nil, .insertDate, args: ["style": .string(entry.style)])
+                        }
+                    } label: { Label("Date", systemImage: "calendar") }
                     formatMenuButton("Wiki Link", "link.badge.plus", .wikiLink)
                     Menu {
                         formatMenuButton("Insert Table", nil, .createTable)
@@ -2780,12 +2844,7 @@ struct MobileLibraryView: View {
         .background(.bar)
     }
 
-    /// One bar cell: a 44-point symbol centred in an equal share of the bar's width.
-    private func barIcon(_ name: String, active: Bool = false) -> some View {
-        Image(systemName: name).font(.system(size: 20)).frame(width: 44, height: 44)
-            .background(active ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-    }
+    private func barIcon(_ name: String, active: Bool = false) -> some View { MobileBarIcon(name: name, active: active) }
 
     private func tableCommand(_ name: EditorCommandName, request: TableMenuRequest, direction: String? = nil) {
         var args: [String: CommandArgument] = ["menuId": .string(request.menuId)]
@@ -2918,11 +2977,12 @@ struct MobileLibraryView: View {
             // Only this scene leaves the foreground; another window keeps its key/session.
             if library.privateAccess != nil { closePrivateAccess(revokeSharedAccess: false) }
             else { suspendedSketchHosts.removeAll(); drainBackgroundEdits() }
+        } else if library.leaveForeground() {
+            closePrivateAccess()
         } else {
-            library.cancelPendingUnlock()
-            library.lockApplication()
-            if library.privateAccess != nil || library.appLockEnabled { closePrivateAccess() }
-            else { suspendedSketchHosts.removeAll(); drainBackgroundEdits() }
+            // A lock delay is running: the key stays until the window returns, edits are saved now.
+            if library.privateAccess == nil { suspendedSketchHosts.removeAll() }
+            drainBackgroundEdits()
         }
     }
 
@@ -3415,7 +3475,7 @@ private extension SidebarScope {
         case .locked: "Locked"
         case .archive: "Archive"
         case .trash: "Trash"
-        case .tag(let path): "#" + path
+        case .tag(let path): path
         }
     }
 }
@@ -3433,7 +3493,7 @@ private struct MobileInitialSyncProgress: View {
                 .multilineTextAlignment(.center)
             Text("Notes currently on this device: \(library.snapshot.counts.notes + library.snapshot.counts.archive + library.snapshot.counts.trash)")
                 .font(.footnote).foregroundStyle(.secondary)
-            Button("Pause and Use App") { Task { await sync.pauseCurrentSync() } }
+            Button { Task { await sync.pauseCurrentSync() } } label: { MobileProminentLabel("Pause and Use App") }
                 .buttonStyle(.borderedProminent).disabled(sync.paused)
             if sync.paused {
                 Text("Finishing the current safe step before editing resumes.")

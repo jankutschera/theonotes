@@ -13,6 +13,39 @@ enum MobilePasswordAction: String, Identifiable {
     }
 }
 
+/// The two lock delays of Settings. They share the Core keys and choices with the Mac, but iPhone and iPad stay on
+/// "Immediately" until the person picks a delay (the Core default for App Lock is the Mac's five minutes).
+enum MobileLockDelays {
+    static func appLock(_ settings: TheoNotesCore.Settings) -> Int {
+        let stored = (try? settings.value(SettingKey<Int>(SettingKey<Int>.appLockDelay.name, default: 0))) ?? 0
+        return TheoNotesCore.Settings.appLockDelayOptions.contains(stored) ? stored : 0
+    }
+    static func label(_ seconds: Int) -> String {
+        switch seconds {
+        case 0: "Immediately"
+        case 60: "1 minute"
+        case 3600: "1 hour"
+        default: "\(seconds / 60) minutes"
+        }
+    }
+}
+
+/// How long Theo Notes has been away. A delay of 0 is handled when it leaves, so only a positive one can run out here.
+/// `ContinuousClock` keeps counting while the device sleeps and cannot be set back by changing the date.
+struct MobileLockGrace {
+    private var leftAt: ContinuousClock.Instant?
+    var isAway: Bool { leftAt != nil }
+    mutating func leave(at now: ContinuousClock.Instant) { if leftAt == nil { leftAt = now } }
+    mutating func back(at now: ContinuousClock.Instant, appDelay: Int, noteDelay: Int) -> (app: Bool, notes: Bool) {
+        defer { leftAt = nil }
+        return (expired(now: now, delay: appDelay), expired(now: now, delay: noteDelay))
+    }
+    func expired(now: ContinuousClock.Instant, delay: Int) -> Bool {
+        guard delay > 0, let leftAt else { return false }
+        return now - leftAt >= .seconds(delay)
+    }
+}
+
 struct MobilePasswordPrompt: View {
     @Bindable var library: MobileLibrary
     let action: MobilePasswordAction
@@ -27,8 +60,8 @@ struct MobilePasswordPrompt: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        MobileSheetChrome(title: action.title, leading: { Button("Cancel") { dismiss() }.disabled(busy) }, trailing: {
-            Button(action == .unlock ? "Unlock" : "Save") { submit() }.buttonStyle(.glassProminent)
+        MobileSheetChrome(title: action.title, leading: { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy) }, trailing: {
+            Button { submit() } label: { MobileProminentLabel(action == .unlock ? "Unlock" : "Save") }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
                 .disabled(busy || password.isEmpty || (action == .change && replacement.isEmpty))
                 .accessibilityIdentifier("submit-note-password")
         }) {
@@ -140,12 +173,12 @@ struct MobileAppUnlockScreen: View {
         } description: {
             Text(failed ? "Authentication was not completed. Try again to open your library." : "Authenticate with your device to open your library.")
         } actions: {
-            Button("Unlock Theo Notes") {
+            Button {
                 Task {
                     do { try await library.unlockApplication(); failed = false }
                     catch { failed = true }
                 }
-            }.buttonStyle(.borderedProminent).disabled(library.authenticatingDevice)
+            } label: { MobileProminentLabel("Unlock Theo Notes") }.buttonStyle(.borderedProminent).disabled(library.authenticatingDevice)
         }
         .accessibilityIdentifier("app-lock-screen")
     }
