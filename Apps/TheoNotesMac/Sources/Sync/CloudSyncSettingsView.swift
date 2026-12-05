@@ -56,7 +56,7 @@ struct CloudSyncSettingsView: View {
                             .accessibilityIdentifier("cloud-sync-move-without-files")
                     }
                 } else if let problem = controller.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).textSelection(.enabled) }
+                    Section { problemLine(problem) }
                 }
             } else if !controller.isAvailable {
                 Section { Label(CloudSyncStrings.notInThisBuild, systemImage: "icloud.slash") }
@@ -78,10 +78,18 @@ struct CloudSyncSettingsView: View {
                     }
                 }
                 switchSection
+                if controller.filesNotInICloud > 0 {
+                    Section {
+                        moveMessage(CloudSyncStrings.notInICloudTitle, symbol: "icloud.slash", tint: .orange) {
+                            Text(CloudSyncStrings.notInICloud(controller.filesNotInICloud))
+                        }
+                        .accessibilityIdentifier("cloud-sync-not-in-icloud")
+                    }
+                }
                 if controller.lostSetupRace { lostRaceSection }
                 if let notice = controller.notice { Section { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.secondary) } }
                 if let problem = controller.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).textSelection(.enabled) }
+                    Section { problemLine(problem) }
                 }
                 needsYouSections
                 if controller.isOn { recoverySection; syncSection }
@@ -134,6 +142,11 @@ struct CloudSyncSettingsView: View {
             .fixedSize(horizontal: false, vertical: true)
         } icon: { Image(systemName: symbol).foregroundStyle(tint) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// A problem line, in the shape of the move's messages: the symbol tinted, the text in primary colour.
+    private func problemLine(_ text: String) -> some View {
+        Label { Text(text).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
     }
 
     // MARK: the switch and the status
