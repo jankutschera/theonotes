@@ -271,12 +271,13 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
 
     /// Portable RTF has no dependable page background across readers, so export it with
     /// the light palette even when the app is dark. PDF and HTML keep the requested palette.
-    /// A theme chosen for PDF wins over the app's look; `preferences` carries it into `document`.
+    /// With `themed`, a theme chosen for PDF wins over the app's look; pass it only when the returned
+    /// `preferences` go into `document`, or text and formulas end up in different themes.
     static func appearance(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool,
-                           defaults: UserDefaults = .standard) -> (dark: Bool, foreground: String, preferences: MobilePreferences) {
+                           themed: Bool = false, defaults: UserDefaults = .standard) -> (dark: Bool, foreground: String, preferences: MobilePreferences) {
         var preferences = preferences
         var exportDark = format != .rtf && dark
-        if format == .pdf, let theme = defaults.string(forKey: MobilePDFTheme.key).flatMap(ThemeCatalog.theme(id:)) {
+        if themed, format == .pdf, let theme = defaults.string(forKey: MobilePDFTheme.key).flatMap(ThemeCatalog.theme(id:)) {
             exportDark = theme.appearance == .dark
             preferences.appearance = exportDark ? "dark" : "light"
             if exportDark { preferences.darkThemeID = theme.id } else { preferences.lightThemeID = theme.id }

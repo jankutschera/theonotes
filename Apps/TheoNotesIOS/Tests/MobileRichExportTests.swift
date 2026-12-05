@@ -91,18 +91,21 @@ import UIKit
     @Test func aChosenPDFThemeWinsOverTheAppAppearanceForPDFOnly() throws {
         let defaults = try #require(UserDefaults(suiteName: "pdf-theme-" + UUID().uuidString))
         let preferences = MobilePreferences()
-        let follow = MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, defaults: defaults)
+        let follow = MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, themed: true, defaults: defaults)
         #expect(!follow.dark && follow.preferences == preferences)
         defaults.set(ThemeCatalog.defaultDarkId, forKey: MobilePDFTheme.key)
-        let chosen = MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, defaults: defaults)
+        // A caller that does not pass the returned preferences on gets the app's look, never half a theme.
+        let unthemed = MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, defaults: defaults)
+        #expect(!unthemed.dark && unthemed.preferences == preferences)
+        let chosen = MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, themed: true, defaults: defaults)
         let theme = try #require(ThemeCatalog.theme(id: ThemeCatalog.defaultDarkId))
         #expect(chosen.dark)
         #expect(chosen.preferences.theme(dark: chosen.dark).id == theme.id)
         #expect(chosen.foreground == theme.editor["color-text"])
-        let html = MobileRenderedExport.appearance(format: .html, preferences: preferences, dark: false, defaults: defaults)
+        let html = MobileRenderedExport.appearance(format: .html, preferences: preferences, dark: false, themed: true, defaults: defaults)
         #expect(!html.dark && html.preferences == preferences)
         // A theme that no longer exists falls back to the app's look.
         defaults.set("gone", forKey: MobilePDFTheme.key)
-        #expect(!MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, defaults: defaults).dark)
+        #expect(!MobileRenderedExport.appearance(format: .pdf, preferences: preferences, dark: false, themed: true, defaults: defaults).dark)
     }
 }

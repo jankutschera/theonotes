@@ -57,7 +57,7 @@ final class MobileExportAccess {
             wrapper = try NoteExport.textBundle(note: note, includeAttachments: preferences.exportIncludeAttachments,
                                                 attachmentURL: { try library.attachmentURL($0, noteID: note.id) })
         default:
-            let appearance = MobileRenderedExport.appearance(format: format, preferences: preferences, dark: dark)
+            let appearance = MobileRenderedExport.appearance(format: format, preferences: preferences, dark: dark, themed: true)
             let renderer = MobileBatchRenderer()
             defer { renderer.cancel(); isRendering = false }
             isRendering = true
