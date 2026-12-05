@@ -22,6 +22,7 @@ import {
   tagconURL,
   TagConWidget,
   TagIconsState,
+  typingKind,
 } from "../src/editor/features/autocomplete";
 import { BridgeClient, type EditorHandle, type LoadedDocument } from "../src/bridge/client";
 import type { Host } from "../src/bridge/hosts";
@@ -476,5 +477,17 @@ describe("read-only notes", () => {
     const readOnly = loadedState({ text: "#wo", readOnly: true });
     expect(completionQueryAt(readOnly, 3)).toBeNull();
     expect(readOnly.update(completionEdit(readOnly, q, item)).state.doc.toString()).toBe("#wo");
+  });
+});
+
+describe("what the caret is typing (completionState)", () => {
+  test("a tag, a wiki link and its heading part; nothing in prose, emoji, code, a selection or a read-only note", () => {
+    expect(typingKind(stateOf("see #wo‸"))).toBe("tag");
+    expect(typingKind(stateOf("see [[‸"))).toBe("wikiLink");
+    expect(typingKind(stateOf("see [[Plan/Ne‸]]"))).toBe("wikiLink");
+    for (const marked of ["see ‸", "#‸", "hi :ca‸", "`#wo‸`", "[[a]] ‸"]) expect(typingKind(stateOf(marked)), marked).toBeNull();
+    expect(typingKind(stateOf("see #wo‸", [], true))).toBeNull();
+    const selected = stateOf("see #work‸").update({ selection: EditorSelection.single(5, 9) }).state;
+    expect(typingKind(selected)).toBeNull();
   });
 });

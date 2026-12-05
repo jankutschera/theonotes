@@ -74,6 +74,8 @@ describe("bridge message fixtures", () => {
         "editor:attachmentsRefused",
         "editor:cutAttachments",
         "editor:copyText",
+        "editor:completionState",
+        "editor:currentHeading",
         "reply:acked",
         "reply:duplicate",
         "reply:needsFullText",
@@ -266,7 +268,7 @@ describe("sanitizeFolds", () => {
 
 describe("bridge v4", () => {
   test("the version is 4", () => {
-    expect(BRIDGE_VERSION).toBe(5);
+    expect(BRIDGE_VERSION).toBe(6);
   });
 
   test("setSettings-all carries every setting, and the v4 fixtures are setSettings messages", () => {

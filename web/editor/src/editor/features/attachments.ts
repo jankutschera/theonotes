@@ -224,6 +224,26 @@ export function resizeSpec(state: EditorState, attachment: Attachment, width: nu
   return { changes: { from: attachment.from, to: attachment.to, insert }, userEvent: "input.attachment" };
 }
 
+/** How close (CSS px) a dragged image width has to come to a snap size. */
+export const SNAP_PX = 8;
+
+/**
+ * The width a resize drag shows: the nearest snap size within `SNAP_PX` (a quarter, half, three
+ * quarters or all of the line, or the image's own size when it fits the line), else `width`.
+ * `label` names the snap, else the width in pixels.
+ */
+export function snapWidth(width: number, lineWidth: number, naturalWidth: number): { width: number; label: string } {
+  const snaps: [number, string][] = [[lineWidth / 4, "25%"], [lineWidth / 2, "50%"], [(lineWidth * 3) / 4, "75%"], [lineWidth, "Full width"]];
+  // First, so it wins a tie with a quarter of the line.
+  if (naturalWidth > 0 && naturalWidth <= lineWidth) snaps.unshift([naturalWidth, "Original size"]);
+  let best: [number, string] | null = null;
+  for (const snap of snaps) {
+    const distance = Math.abs(snap[0] - width);
+    if (distance <= SNAP_PX && (!best || distance < Math.abs(best[0] - width))) best = snap;
+  }
+  return best ? { width: best[0], label: best[1] } : { width, label: `${Math.round(width)} px` };
+}
+
 export function attachmentURL(noteId: string, filename: string, endpoint: "attachment" | "thumbnail" = "attachment"): string {
   return `baerchen-asset://${endpoint}/${encodeURIComponent(noteId)}/${encodeFilename(filename)}`;
 }
@@ -297,6 +317,12 @@ export function attachmentDecorationSpecs(state: EditorState, ranges?: readonly 
       },
     };
   });
+}
+
+/** The width text has in `el`: its client width less its padding. */
+function lineWidthOf(el: HTMLElement): number {
+  const style = getComputedStyle(el);
+  return el.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
 }
 
 function emit(view: EditorView, detail: AttachmentEventDetail): void {
@@ -449,15 +475,23 @@ export class AttachmentWidget extends WidgetType {
         .find((el) => el.getBoundingClientRect().width > 0) ?? img;
       const startX = event.clientX;
       const startWidth = media.getBoundingClientRect().width;
-      const maxWidth = view.contentDOM.clientWidth;
+      const maxWidth = lineWidthOf(root.closest<HTMLElement>(".cm-line") ?? view.contentDOM);
       let current = startWidth;
+      const size = document.createElement("span");
+      size.className = "cm-bc-attachment-size";
+      // ⌥ drags freely, without snapping.
       const move = (e: MouseEvent) => {
-        current = Math.min(maxWidth, Math.max(16, startWidth + e.clientX - startX));
+        const wanted = Math.min(maxWidth, Math.max(16, startWidth + e.clientX - startX));
+        const shown = e.altKey ? { width: wanted, label: `${Math.round(wanted)} px` } : snapWidth(wanted, maxWidth, img.naturalWidth);
+        current = shown.width;
         for (const el of root.querySelectorAll<HTMLElement>(".cm-bc-attachment-img")) el.style.width = `${current}px`;
+        size.textContent = shown.label;
+        if (!size.isConnected) root.append(size);
       };
       const up = () => {
         window.removeEventListener("mousemove", move);
         window.removeEventListener("mouseup", up);
+        size.remove();
         const a = attachmentOf(view, root);
         if (a && Math.round(current) !== Math.round(startWidth)) view.dispatch(resizeSpec(view.state, a, current));
       };
@@ -753,6 +787,23 @@ const attachmentTheme = EditorView.baseTheme({
     opacity: "0",
   },
   ".cm-bc-attachment:hover .cm-bc-attachment-resize": { opacity: "1" },
+  // The size readout while dragging, inside the image's lower left corner.
+  ".cm-content .cm-bc-attachment .cm-bc-attachment-size": {
+    position: "absolute",
+    left: "6px",
+    bottom: "6px",
+    padding: "2px 7px",
+    borderRadius: "5px",
+    backgroundColor: "var(--bc-color-popup-bg)",
+    color: "var(--bc-color-popup-text)",
+    boxShadow: "0 1px 6px var(--bc-color-shadow)",
+    fontFamily: "-apple-system, system-ui, sans-serif",
+    fontSize: "11px",
+    fontVariantNumeric: "tabular-nums",
+    lineHeight: "1.4",
+    whiteSpace: "nowrap",
+    pointerEvents: "none",
+  },
   ".cm-bc-attachment-card": {
     display: "inline-grid",
     gridTemplateColumns: "32px auto",

@@ -5,16 +5,17 @@ import { renderRichNote } from "./export/rich-note-export";
 import { redo, undo } from "@codemirror/commands";
 import { forceParsing, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { createEditor, viewHandle } from "./editor/setup";
+import { createEditor, currentHeading, viewHandle } from "./editor/setup";
 import { bearchenRed } from "./editor/theme";
 import { formatState } from "./editor/features/commands";
-import type { CompletionBridge } from "./editor/features/autocomplete";
+import { type CompletionBridge, typingKind } from "./editor/features/autocomplete";
 import { computeHiddenRanges } from "./editor/features/hiding";
 import { rememberMenuTarget } from "./editor/features/menu-targets";
 import { isFolded } from "./editor/features/folding";
 import { HEADING_MENU_EVENT, type HeadingMenuDetail } from "./editor/features/typography";
 import { CALLOUT_MENU_EVENT, type CalloutMenuDetail } from "./editor/features/callouts";
 import { TABLE_MENU_EVENT, type TableMenuDetail } from "./editor/features/tables";
+import { tableAt } from "./editor/features/table-model";
 import { ATTACHMENT_EVENT, type AttachmentEventDetail, attachmentDecorationSpecs } from "./editor/features/attachments";
 import { todoDecorations } from "./editor/features/todos";
 import { testBlockRenderer } from "./editor/features/blocks-test-renderer";
@@ -72,7 +73,7 @@ function boot(parent: HTMLElement): void {
       blockRenderers: [testBlockRenderer],
     }),
   });
-  client = new BridgeClient(host, () => viewHandle(view), { formatState });
+  client = new BridgeClient(host, () => viewHandle(view), { formatState, typingKind, currentHeading: () => currentHeading(view) });
   exposeGlobal({ preserveForPrivacy: (noteId: string) => client?.preserveForPrivacy(noteId) ?? Promise.resolve(false) });
   host.onMessage((msg) => client?.handleHostMessage(msg));
   view.scrollDOM.addEventListener("scroll", () => client?.scrollChanged(view.scrollDOM.scrollTop), { passive: true });
@@ -95,7 +96,8 @@ function boot(parent: HTMLElement): void {
     if (pos < 0 || pos > view.state.doc.length) return;
     // The target is the cell, so the menu's choice lands on it after edits; the column names a
     // padding cell's own column (its `pos` is the row's last real cell).
-    client?.tableMenu(rememberMenuTarget(view, pos, column), row, column, rows, columns, rect);
+    const alignment = tableAt(view.state, pos)?.align[column];
+    client?.tableMenu(rememberMenuTarget(view, pos, column), row, column, rows, columns, rect, alignment);
   });
   parent.addEventListener(ATTACHMENT_EVENT, (event) => {
     const detail = (event as CustomEvent<AttachmentEventDetail>).detail;

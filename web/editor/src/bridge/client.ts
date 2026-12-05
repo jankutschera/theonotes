@@ -35,6 +35,8 @@ import {
   type OpenLinkFields,
   sanitizeFolds,
   type SelectionRange,
+  type TableAlignment,
+  type TypingKind,
 } from "./protocol";
 
 /**
@@ -89,6 +91,10 @@ export interface EditorHandle {
 export type BridgeClientOptions = {
   /** Computes the Format menu state; without it no `formatState` is posted. */
   formatState?: (state: EditorState) => FormatStateFields;
+  /** What the caret is typing; without it no `completionState` is posted. */
+  typingKind?: (state: EditorState) => TypingKind | null;
+  /** The current section (it needs the viewport); without it no `currentHeading` is posted. */
+  currentHeading?: () => number | null;
   /** How long a `freezeForClose` may take, composition and drain together (default FREEZE_TIMEOUT_MS). */
   freezeTimeoutMs?: number;
 };
@@ -145,6 +151,9 @@ export class BridgeClient {
   private formatTimer: ReturnType<typeof setTimeout> | null = null;
   /** The last posted format state (JSON), so an unchanged one is not posted again. */
   private lastFormatState: string | null = null;
+  /** The last posted values; undefined: nothing posted since the last loadNote. */
+  private lastTypingKind: TypingKind | null | undefined;
+  private lastHeading: number | null | undefined;
   /** The latest completion request; answers to any other request id are stale and ignored. */
   private pendingCompletion: { requestId: string; settle(items: readonly CompletionItem[] | null): void } | null = null;
   private autocompleteEnabled = true;
@@ -217,6 +226,8 @@ export class BridgeClient {
           ...(msg.foldState && { foldState: sanitizeFolds(msg.foldState) }),
         });
         this.lastFormatState = null;
+        this.lastTypingKind = undefined;
+        this.lastHeading = undefined;
         this.scheduleFormatState();
         return;
       case "applyExternalChange":
@@ -318,6 +329,7 @@ export class BridgeClient {
     this.scrollTimers.set(noteId, setTimeout(() => {
       this.scrollTimers.delete(noteId);
       void this.post({ type: "scrollChanged", noteId, scrollTop: Math.max(0, scrollTop) });
+      if (noteId === this.noteId) this.postCurrentHeading();
     }, 100));
   }
 
@@ -334,14 +346,45 @@ export class BridgeClient {
     if (tr.docChanged || selectionMoved) this.scheduleFormatState();
   }
 
-  /** Posts the Format menu state once the selection rests for FORMAT_STATE_DELAY_MS. */
+  /** Posts what follows the selection (Format menu, typing, section) once it rests for FORMAT_STATE_DELAY_MS. */
   private scheduleFormatState(): void {
-    if (!this.options.formatState) return;
+    const { formatState, typingKind, currentHeading } = this.options;
+    if (!formatState && !typingKind && !currentHeading) return;
     if (this.formatTimer !== null) clearTimeout(this.formatTimer);
     this.formatTimer = setTimeout(() => {
       this.formatTimer = null;
       this.postFormatState();
+      this.postTypingKind();
+      this.postCurrentHeading();
     }, FORMAT_STATE_DELAY_MS);
+  }
+
+  private postTypingKind(): void {
+    const compute = this.options.typingKind;
+    if (!compute || this.noteId === null) return;
+    let kind: TypingKind | null;
+    try {
+      kind = compute(this.editor().state);
+    } catch (err) {
+      return this.reportError("typing state failed", err);
+    }
+    if (kind === this.lastTypingKind) return;
+    this.lastTypingKind = kind;
+    void this.post({ type: "completionState", noteId: this.noteId, ...(kind && { kind }) });
+  }
+
+  private postCurrentHeading(): void {
+    const compute = this.options.currentHeading;
+    if (!compute || this.noteId === null) return;
+    let index: number | null;
+    try {
+      index = compute();
+    } catch (err) {
+      return this.reportError("current heading failed", err);
+    }
+    if (index === this.lastHeading) return;
+    this.lastHeading = index;
+    void this.post({ type: "currentHeading", noteId: this.noteId, ...(index !== null && { index }) });
   }
 
   private postFormatState(): void {
@@ -376,9 +419,9 @@ export class BridgeClient {
   }
 
   /** The cell menu of a table: `row` 0 is the header. */
-  tableMenu(menuId: string, row: number, column: number, rows: number, columns: number, rect: CaretRect): void {
+  tableMenu(menuId: string, row: number, column: number, rows: number, columns: number, rect: CaretRect, alignment?: TableAlignment | null): void {
     if (this.noteId === null) return;
-    void this.post({ type: "tableMenu", noteId: this.noteId, menuId, row, column, rows, columns, rect });
+    void this.post({ type: "tableMenu", noteId: this.noteId, menuId, row, column, rows, columns, ...(alignment && { alignment }), rect });
   }
 
   /** The type menu of a callout. */

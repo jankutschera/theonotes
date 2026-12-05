@@ -887,6 +887,17 @@ final class FakeNavigationAction: WKNavigationAction {
         #expect(page.delivered.last == .selectRange(noteId: noteId, anchor: 0, head: 5))
     }
 
+    @Test func currentHeadingIsKeptForTheShownNoteOnly() throws {
+        try controller.open(noteId: noteId)
+        _ = controller.handle(.ready(version: EditorBridge.version))
+        _ = controller.handle(.currentHeading(noteId: "other", index: 1))
+        #expect(controller.status.currentHeading == nil)
+        _ = controller.handle(.currentHeading(noteId: noteId, index: 1))
+        #expect(controller.status.currentHeading == 1)
+        try controller.open(noteId: environment.store.create(text: "other").id)
+        #expect(controller.status.currentHeading == nil)
+    }
+
     @Test func formatStateIsKeptForTheShownNoteOnly() throws {
         try controller.open(noteId: noteId)
         _ = controller.handle(.ready(version: EditorBridge.version))

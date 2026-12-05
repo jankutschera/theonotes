@@ -51,6 +51,8 @@ final class EditorStatus {
     fileprivate(set) var showsNote = false
     /// The shown note's Format menu state; nil until the editor reported it.
     fileprivate(set) var formatState: FormatState?
+    /// The section being read (Contents list): an index in `scrollToHeading` order, nil before the first heading.
+    fileprivate(set) var currentHeading: Int?
     /// The shown note's selection as the editor last reported it (UTF-16 offsets; Info panel).
     fileprivate(set) var selection: SelectionRange?
     /// The locked note this editor is asked to show while the vault is locked: the pane shows
@@ -346,6 +348,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         }
         session = next
         status.formatState = nil
+        status.currentHeading = nil
         status.selection = lastSelection[noteId]
         reloadsWithoutAck = 0
         pendingHeadingScroll = nil
@@ -625,6 +628,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         status.isEditable = false
         status.showsNote = false
         status.formatState = nil
+        status.currentHeading = nil
         status.selection = nil
         headingsCache.reset()
         pendingDeliveries[shown.noteId] = nil
@@ -1038,6 +1042,14 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
 
         case let .formatState(noteId, state):
             if session?.noteId == noteId { status.formatState = state }
+            return nil
+
+        case let .currentHeading(noteId, index):
+            if session?.noteId == noteId { status.currentHeading = index }
+            return nil
+
+        // Only the iOS typing bar needs it.
+        case .completionState:
             return nil
 
         case .openLink(let request):

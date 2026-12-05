@@ -10,7 +10,8 @@ public enum EditorBridge {
     /// v4 (M7 Task 6): `setSettings` carries `appearance`, `reduceMotion`, the three font families and
     /// `paragraphIndent`; theme tokens are limited to the schema's.
     /// v5 (integration merge 2026-10-26): Baerchen's v4 plus ios-iphone-ipad's `scrollChanged`.
-    public static let version = 5
+    /// v6 (1.3): `completionState`, `currentHeading`, `tableAlignColumn` and `tableMenu.alignment`.
+    public static let version = 6
     /// Per dropped or pasted file (attachments.ts `MAX_ATTACHMENT_BYTES`); larger files go
     /// through Format ▸ File… (⇧⌘V).
     public static let maxAttachmentBytes = 50 * 1024 * 1024
@@ -46,13 +47,25 @@ public enum EditorCommandName: String, Codable, CaseIterable, Sendable {
     // menu was opened on); `tableMoveRow {direction: "up" | "down"}`, `tableMoveColumn
     // {direction: "left" | "right"}`, `copyTable {format: "csv" | "html" | "markdown", menuId?}`.
     case createTable, tableAddRow, tableAddColumn, tableDeleteRow, tableDeleteColumn
-    case tableMoveRow, tableMoveColumn, copyTable
+    /// `tableAlignColumn {alignment: "left" | "center" | "right", menuId?}`; the column's own
+    /// alignment removes it. `tableAddRow` / `tableAddColumn` take `position: "before"`.
+    case tableMoveRow, tableMoveColumn, tableAlignColumn, copyTable
     /// `callout {type?}` and `setCalloutType {type, menuId?}` (M6 Task 10).
     case callout, setCalloutType
     /// `insertMath {display: Bool}` (M6 Task 11).
     case insertMath
     /// Fold All / Unfold All (M6 Task 7); `toggleFold` takes an optional `menuId` (a heading line).
     case foldAll, unfoldAll
+}
+
+/// A table column's alignment (JS `TABLE_ALIGNMENTS`).
+public enum TableAlignment: String, Codable, CaseIterable, Sendable {
+    case left, center, right
+}
+
+/// What the caret is typing (JS `TYPING_KINDS`): a `#` tag, or a `[[` wiki link.
+public enum TypingKind: String, Codable, CaseIterable, Sendable {
+    case tag, wikiLink
 }
 
 /// Bear's callout types (JS `CALLOUT_TYPES`); the wire uses the lowercase names.
@@ -142,15 +155,21 @@ public struct TableMenuRequest: Equatable, Sendable {
     public var column: Int
     public var rows: Int
     public var columns: Int
+    /// The column's alignment; nil: none.
+    public var alignment: TableAlignment?
     public var rect: CaretRect
 
-    public init(noteId: String, menuId: String, row: Int, column: Int, rows: Int, columns: Int, rect: CaretRect) {
+    public init(
+        noteId: String, menuId: String, row: Int, column: Int, rows: Int, columns: Int, alignment: TableAlignment? = nil,
+        rect: CaretRect
+    ) {
         self.noteId = noteId
         self.menuId = menuId
         self.row = row
         self.column = column
         self.rows = rows
         self.columns = columns
+        self.alignment = alignment
         self.rect = rect
     }
 }
@@ -334,7 +353,7 @@ private enum MessageKeys: String, CodingKey {
     case noteTitle, icons, autocomplete, hideMarkdown, autoSortTodos, showHeadingLevels, typography, theme
     case menuId, folded, rect, row, column, rows, columns, calloutType, folds, foldState, html, typewriterMode
     case appearance, reduceMotion
-    case ok, editedSinceLoad, lastAckedTxId
+    case ok, editedSinceLoad, lastAckedTxId, alignment
 }
 
 /// `setSettings` typography: sizes in points (CSS px), `lineHeight` a multiple of the size,
@@ -597,6 +616,11 @@ public enum EditorToHostMessage: Decodable, Equatable, Sendable {
     case tableMenu(TableMenuRequest)
     /// The type button of a callout.
     case calloutMenu(CalloutMenuRequest)
+    /// The caret is typing a tag or wiki link (nil: neither), listed suggestions or not.
+    case completionState(noteId: String, kind: TypingKind?)
+    /// The section being read or written: `index` counts headings as `scrollToHeading` does
+    /// (nil: before the first heading).
+    case currentHeading(noteId: String, index: Int?)
     /// The note's folds changed; the host stores them (`note_ui_state.foldState`) for the next
     /// `loadNote`.
     case foldState(noteId: String, folds: [FoldEntry])
@@ -711,8 +735,19 @@ public enum EditorToHostMessage: Decodable, Equatable, Sendable {
             }
             self = .tableMenu(TableMenuRequest(
                 noteId: try c.decode(String.self, forKey: .noteId), menuId: try Self.menuId(c),
-                row: row, column: column, rows: rows, columns: columns, rect: try c.decode(CaretRect.self, forKey: .rect)
+                row: row, column: column, rows: rows, columns: columns,
+                alignment: try c.decodeIfPresent(TableAlignment.self, forKey: .alignment),
+                rect: try c.decode(CaretRect.self, forKey: .rect)
             ))
+        case "completionState":
+            self = .completionState(
+                noteId: try c.decode(String.self, forKey: .noteId), kind: try c.decodeIfPresent(TypingKind.self, forKey: .kind))
+        case "currentHeading":
+            let index = try c.decodeIfPresent(Int.self, forKey: .index)
+            guard index.map({ $0 >= 0 }) ?? true else {
+                throw DecodingError.dataCorruptedError(forKey: .index, in: c, debugDescription: "negative heading index")
+            }
+            self = .currentHeading(noteId: try c.decode(String.self, forKey: .noteId), index: index)
         case "calloutMenu":
             self = .calloutMenu(CalloutMenuRequest(
                 noteId: try c.decode(String.self, forKey: .noteId), menuId: try Self.menuId(c),

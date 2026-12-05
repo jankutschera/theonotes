@@ -356,8 +356,9 @@ import Testing
             if case .submenu("Table", let items) = entry { items.map(\.title) } else { nil }
         }.first
         #expect(table == [
-            "Create Table", "Add Row", "Add Column", "Delete Row", "Delete Column",
+            "Create Table", "Add Row", "Add Row Above", "Add Column", "Add Column Before", "Delete Row", "Delete Column",
             "Move Row Up", "Move Row Down", "Move Column Left", "Move Column Right",
+            "Align Column Left", "Align Column Center", "Align Column Right",
             "Copy Table as CSV", "Copy Table as HTML", "Copy Table as Markdown",
         ])
         // Running one sends the command with its arguments.
@@ -368,6 +369,31 @@ import Testing
             .applyCommand(name: .tableMoveColumn, args: ["direction": .string("left")]),
             .applyCommand(name: .copyTable, args: ["format": .string("html")]),
         ])
+    }
+
+    /// 1.3: rows above and columns before, column alignment, a callout of each kind and ISO date stamps.
+    @Test func tablePlacementAlignmentCalloutKindsAndISODatesSendTheirArguments() throws {
+        let env = try Env()
+        let cases: [(String, EditorCommandName, [String: CommandArgument])] = [
+            ("Add Row Above", .tableAddRow, ["position": .string("before")]),
+            ("Add Column Before", .tableAddColumn, ["position": .string("before")]),
+            ("Align Column Center", .tableAlignColumn, ["alignment": .string("center")]),
+            ("Warning Callout", .callout, ["type": .string("warning")]),
+            ("ISO Date", .insertDate, ["style": .string("iso")]),
+            ("ISO Date with Time", .insertDate, ["style": .string("isoTime")]),
+        ]
+        for (title, command, args) in cases {
+            env.state.perform(try item(title))
+            #expect(env.commands.last == .applyCommand(name: command, args: args), "\(title)")
+        }
+        let callouts = FormatMenu.entries.compactMap { entry -> [String]? in
+            if case .submenu("Callout", let items) = entry { items.map(\.menuTitle) } else { nil }
+        }.first
+        #expect(callouts == ["Note", "Tip", "Important", "Warning", "Caution"])
+        let code = EditorMenuState(enabled: true, format: FormatState(active: [.codeBlock], headingLevel: nil, inTodo: false, inCode: true, canIndent: false))
+        for title in ["Add Row Above", "Add Column Before", "Align Column Center", "Warning Callout"] {
+            #expect(try !item(title).isEnabled(in: code), "\(title) in code")
+        }
     }
 
     /// A feature the editor does not implement keeps its items disabled and its shortcut unswallowed.

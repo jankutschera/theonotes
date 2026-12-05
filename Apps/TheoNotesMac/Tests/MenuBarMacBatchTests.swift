@@ -133,6 +133,10 @@ import Testing
         #expect(!names.contains { $0.hasPrefix("Copy Table as") }, "\(names)")
         let copy = try #require(try item(FormatMenu.copyTableTitle, in: table).submenu)
         #expect(titles(copy) == ["CSV", "HTML", "Markdown"])
+        let align = try #require(try item(FormatMenu.alignColumnTitle, in: table).submenu)
+        #expect(titles(align) == ["Left", "Center", "Right"])
+        let callout = try #require(try item("Callout", in: format).submenu)
+        #expect(titles(callout) == ["Note", "Tip", "Important", "Warning", "Caution"])
     }
 
     @Test func helpMenuHoldsTheDiagnostics() throws {

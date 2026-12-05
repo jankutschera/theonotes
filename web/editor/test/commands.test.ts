@@ -556,6 +556,8 @@ describe("dates", () => {
     expect(formatDate("long", early)).toBe("3 Jan 2026");
     expect(formatDate("short", early)).toBe("03/01/2026");
     expect(formatDate("hours", early)).toBe("07:05");
+    expect(formatDate("iso", date)).toBe("2017-07-11");
+    expect(formatDate("isoTime", early)).toBe("2026-01-03 07:05");
   });
 
   test("insertDate inserts at the caret; an unknown style is rejected", () => {
@@ -563,7 +565,7 @@ describe("dates", () => {
     vi.setSystemTime(new Date(2017, 6, 11, 10, 43));
     expect(shown("insertDate", "on ‸", { style: "longTime" })).toBe("on 11 Jul 2017, 10:43‸");
     expect(shown("insertDate", "«x»", { style: "hours" })).toBe("10:43‸");
-    expect(apply("insertDate", "‸", { style: "iso" }).handled).toBe(false);
+    expect(apply("insertDate", "‸", { style: "unknown" }).handled).toBe(false);
     expect(apply("insertDate", "‸").handled).toBe(false);
   });
 });

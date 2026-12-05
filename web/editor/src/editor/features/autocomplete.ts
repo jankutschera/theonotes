@@ -16,7 +16,7 @@ import {
 import { EditorSelection, type EditorState, type Extension, Facet, type Line, Prec, RangeSetBuilder, StateEffect, type TransactionSpec } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, type KeyBinding, keymap, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import type { CompletionItem, CompletionKind } from "../../bridge/protocol";
+import type { CompletionItem, CompletionKind, TypingKind } from "../../bridge/protocol";
 import { canonicalKey, codePointAt, collapse, endsSingleWord, isSpace, opensTag, parseWikiLink, scanInline, tagName } from "../dialect-grammar";
 import { hidingUpdatePlan } from "./hiding";
 import { cssText } from "./typography";
@@ -76,6 +76,13 @@ export function completionQueryAt(state: EditorState, pos: number): CompletionQu
   const before = line.text.slice(0, col);
   const mask = scanInline(before).mask;
   return wikiQuery(line, before, col, mask) ?? tagQuery(line, before, col, mask) ?? emojiQuery(line, before, col, mask);
+}
+
+/** What the main caret is typing (bridge `completionState`); null with a selection or elsewhere. */
+export function typingKind(state: EditorState): TypingKind | null {
+  const r = state.selection.main;
+  const kind = r.empty ? completionQueryAt(state, r.head)?.kind : undefined;
+  return kind === "tag" ? "tag" : kind === "note" || kind === "heading" ? "wikiLink" : null;
 }
 
 /** The first `/` of a wiki link body that is not written `\/`, or -1. */

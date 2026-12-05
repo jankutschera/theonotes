@@ -8,7 +8,7 @@ import { BridgeClient, type BridgeClientOptions, type EditorHandle, type LoadedD
 import { MockHost, type Host } from "../src/bridge/hosts";
 import { addPendingInsert, pendingInserts } from "../src/editor/features/attachments";
 import { loadedState } from "../src/editor/setup";
-import type { ChangesReply, CommandArgs, CommandName, EditorSettings, EditorToHost, FormatStateFields, HostToEditor } from "../src/bridge/protocol";
+import { type ChangesReply, type CommandArgs, type CommandName, type EditorSettings, type EditorToHost, type FormatStateFields, type HostToEditor, isEditorToHost } from "../src/bridge/protocol";
 
 /** The host's placeholder loadNote (EditorBridgeController.placeholderLoad pins the same file). */
 const placeholderLoad = Object.values(
@@ -1185,5 +1185,35 @@ describe("BridgeClient freezeForClose", () => {
     const { host, editor } = open();
     host.deliver(external(1, "A", 0));
     expect(editor.text).toBe("A");
+  });
+});
+
+describe("typing and section state", () => {
+  const load: HostToEditor = { type: "loadNote", noteId: "n", text: "", revision: 0, readOnly: false };
+
+  test("posted after a load and on changes only; the section also after a scroll", async () => {
+    vi.useFakeTimers();
+    const host = new MockHost();
+    const editor = new FakeEditor();
+    let kind: "tag" | null = null;
+    let heading: number | null = null;
+    const client = new BridgeClient(host, () => editor, { typingKind: () => kind, currentHeading: () => heading });
+    editor.client = client;
+    const posted = () => host.sent.filter((m) => m.type === "completionState" || m.type === "currentHeading");
+    await client.handleHostMessage(load);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(posted()).toEqual([{ type: "completionState", noteId: "n" }, { type: "currentHeading", noteId: "n" }]);
+    kind = "tag";
+    editor.type("#a");
+    await vi.advanceTimersByTimeAsync(60);
+    editor.type("b");
+    await vi.advanceTimersByTimeAsync(60);
+    expect(posted().slice(2)).toEqual([{ type: "completionState", noteId: "n", kind: "tag" }]);
+    heading = 1;
+    client.scrollChanged(40);
+    await vi.advanceTimersByTimeAsync(120);
+    expect(posted().slice(3)).toEqual([{ type: "currentHeading", noteId: "n", index: 1 }]);
+    // Every posted message is on the wire protocol.
+    for (const m of posted()) expect(isEditorToHost(m)).toBe(true);
   });
 });

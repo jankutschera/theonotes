@@ -11,10 +11,11 @@
 // three font families and `paragraphIndent`, and limits the theme tokens to the schema's.
 // v5 (integration merge 2026-10-26): the union of Baerchen's v4 (M6/M8) and ios-iphone-ipad's v4,
 // which added `scrollChanged` without a bump; one number above both, so a stale bundle is refused.
+// v6 (1.3): `completionState`, `currentHeading`, `tableAlignColumn` and `tableMenu.alignment`.
 
 import { editorTokens } from "../../../../Fixtures/themes/theme-schema.json";
 
-export const BRIDGE_VERSION = 5;
+export const BRIDGE_VERSION = 6;
 
 /** Editor commands the host can run with `applyCommand` (Fixtures/bridge/command-names.json). */
 export const COMMAND_NAMES = [
@@ -54,8 +55,10 @@ export const COMMAND_NAMES = [
   "replaceRange",
   "pasteCode",
   // Tables (M6 Tasks 5-6). Row and column commands take an optional `menuId` (the cell the menu
-  // was opened on); `tableMoveRow` {direction: "up" | "down"}, `tableMoveColumn` {direction:
-  // "left" | "right"}, `copyTable` {format: "csv" | "html" | "markdown", menuId?}.
+  // was opened on); `tableAddRow` / `tableAddColumn` {position?: "before" | "after"},
+  // `tableMoveRow` {direction: "up" | "down"}, `tableMoveColumn` {direction: "left" | "right"},
+  // `tableAlignColumn` {alignment: "left" | "center" | "right"} (the column's own: back to none),
+  // `copyTable` {format: "csv" | "html" | "markdown", menuId?}.
   "createTable",
   "tableAddRow",
   "tableAddColumn",
@@ -63,6 +66,7 @@ export const COMMAND_NAMES = [
   "tableDeleteColumn",
   "tableMoveRow",
   "tableMoveColumn",
+  "tableAlignColumn",
   "copyTable",
   // Callouts (M6 Task 10): `callout` {type?}, `setCalloutType` {type, menuId?}.
   "callout",
@@ -119,6 +123,14 @@ export function sanitizeFolds(v: unknown): FoldEntry[] {
 
 /** One dropped or pasted file for `insertAttachments` (bytes base64-encoded). */
 export type AttachmentUpload = { filename: string; dataBase64: string };
+
+/** A table column's alignment in the delimiter row (`:--`, `:-:`, `--:`). */
+export const TABLE_ALIGNMENTS = ["left", "center", "right"] as const;
+export type TableAlignment = (typeof TABLE_ALIGNMENTS)[number];
+
+/** What the caret is typing: a `#` tag, or a `[[` wiki link (title or heading part). */
+export const TYPING_KINDS = ["tag", "wikiLink"] as const;
+export type TypingKind = (typeof TYPING_KINDS)[number];
 
 /** What the native Format menu shows for the main selection (checkmarks, enabled items). */
 export type FormatStateFields = {
@@ -312,13 +324,36 @@ export type EditorToHost =
    * The cell button of a table: `row` 0 is the header, `rows` / `columns` count the header row and
    * every column, so `row` < `rows` and `column` < `columns`.
    */
-  | { type: "tableMenu"; noteId: string; menuId: string; row: number; column: number; rows: number; columns: number; rect: CaretRect }
+  | {
+      type: "tableMenu";
+      noteId: string;
+      menuId: string;
+      row: number;
+      column: number;
+      rows: number;
+      columns: number;
+      /** The column's alignment; absent: none. */
+      alignment?: TableAlignment;
+      rect: CaretRect;
+    }
   /** The type button of a callout. */
   | { type: "calloutMenu"; noteId: string; menuId: string; calloutType: CalloutType; rect: CaretRect }
   /** The note's folds changed (debounced by the editor); the host stores them for the next `loadNote`. */
   | { type: "foldState"; noteId: string; folds: FoldEntry[] }
   /** Debounced (50 ms) after selection and document changes, and after every loadNote. */
   | ({ type: "formatState"; noteId: string } & FormatStateFields)
+  /**
+   * Posted with `formatState` when it changes: the caret is in a tag or wiki link being typed
+   * (`kind` absent: it is in neither), whether or not any suggestion is listed.
+   */
+  | { type: "completionState"; noteId: string; kind?: TypingKind }
+  /**
+   * The section being read or written: `index` counts the headings as `scrollToHeading` does; it
+   * is that of the heading at or above the caret while the caret is on screen, else above the top
+   * visible line (`index` absent: before the first heading). Posted when it changes, after
+   * selection, document and scroll changes and after every loadNote.
+   */
+  | { type: "currentHeading"; noteId: string; index?: number }
   /** ⌘-click on a link, wiki link or tag, the external-link icon, ⇧⌘K / ⌥⇧⌘K. */
   | ({ type: "openLink"; noteId: string } & OpenLinkFields)
   /** ⌘K: the host shows its link panel and answers with `applyCommand` `setLink`. */
@@ -431,6 +466,10 @@ const sha256Hex: Check = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v
 const freezeFailures: ReadonlySet<string> = new Set(FREEZE_FAILURES);
 const freezeFailure: Check = (v) => typeof v === "string" && freezeFailures.has(v);
 const completionKinds: ReadonlySet<string> = new Set(COMPLETION_KINDS);
+const tableAlignments: ReadonlySet<string> = new Set(TABLE_ALIGNMENTS);
+const tableAlignment: Check = (v) => typeof v === "string" && tableAlignments.has(v);
+const typingKinds: ReadonlySet<string> = new Set(TYPING_KINDS);
+const typingKind: Check = (v) => typeof v === "string" && typingKinds.has(v);
 const completionKind: Check = (v) => typeof v === "string" && completionKinds.has(v);
 const completionItem: Check = (v) => shape(v, { label: str, insert: str }, { detail: str, icon: str });
 const completionItems: Check = (v) => Array.isArray(v) && v.every(completionItem);
@@ -505,7 +544,10 @@ const editorToHost: Record<EditorToHost["type"], Spec> = {
   ],
   tableMenu: [
     { type: lit("tableMenu"), noteId: str, menuId: nonEmpty, row: uint, column: uint, rows: lineNumber, columns: lineNumber, rect: caretRect },
+    { alignment: tableAlignment },
   ],
+  completionState: [{ type: lit("completionState"), noteId: str }, { kind: typingKind }],
+  currentHeading: [{ type: lit("currentHeading"), noteId: str }, { index: uint }],
   calloutMenu: [{ type: lit("calloutMenu"), noteId: str, menuId: nonEmpty, calloutType, rect: caretRect }],
   foldState: [{ type: lit("foldState"), noteId: str, folds: foldEntries }],
   formatState: [

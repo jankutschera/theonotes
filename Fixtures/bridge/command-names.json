@@ -41,6 +41,7 @@
   "tableDeleteColumn",
   "tableMoveRow",
   "tableMoveColumn",
+  "tableAlignColumn",
   "copyTable",
   "callout",
   "setCalloutType",
