@@ -137,9 +137,11 @@ struct MobileTemplatePicker: View {
                         ForEach(recentTemplates) { template in templateRow(template) }
                     }
                 }
-                Section(query.isEmpty ? "All Templates" : "Matching Templates") {
-                    ForEach(matchingTemplates) { template in
-                        templateRow(template)
+                if !matchingTemplates.isEmpty {
+                    Section(query.isEmpty ? "All Templates" : "Matching Templates") {
+                        ForEach(matchingTemplates) { template in
+                            templateRow(template)
+                        }
                     }
                 }
                 if needsTitle { Section("New Note Title") { TextField("Title", text: $title) } }
@@ -286,9 +288,16 @@ struct MobileInfoPanel: View {
                 Section("Contents") {
                     if headings.isEmpty { Text("No headings").foregroundStyle(.secondary) }
                     ForEach(Array(headings.enumerated()), id: \.offset) { index, heading in
+                        let current = index == editor.currentHeading
                         Button { editor.scrollToHeading(index); dismiss() } label: {
-                            Text(heading.text).padding(.leading, CGFloat(max(0, heading.level - 1) * 12))
+                            HStack {
+                                Text(heading.text).fontWeight(current ? .semibold : .regular).foregroundStyle(.primary)
+                                    .padding(.leading, CGFloat(max(0, heading.level - 1) * 12))
+                                Spacer()
+                                if current { Image(systemName: "location.fill").font(.caption).foregroundStyle(Color.accentColor).accessibilityHidden(true) }
+                            }
                         }
+                        .accessibilityAddTraits(current ? [.isSelected] : [])
                     }
                 }
                 Section("Backlinks") {

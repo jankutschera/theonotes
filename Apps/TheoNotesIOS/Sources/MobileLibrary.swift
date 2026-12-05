@@ -77,6 +77,12 @@ final class MobileLibrary {
     @ObservationIgnored private var unrecordedCaptureOpens: Set<String> = []
     @ObservationIgnored private var activeCaptures: Set<String> = []
     var tagUndo: TagRewriteResult?
+    /// The last merge, until it is undone.
+    private(set) var mergeUndo: NoteMergeResult?
+    /// List settings mirrored here so every window's sidebar and list follow a change.
+    private(set) var tagSortOrder = TagSortOrder.name
+    private(set) var hideSubtagNotes = false
+    private(set) var hideAttachmentPreviews = false
     var preferences = MobilePreferences()
     private(set) var privateAccess: LockedNoteAccess?
     func acceptNotePasswordRewrap(_ password: String) async throws {
@@ -581,6 +587,7 @@ final class MobileLibrary {
             recoveryMessage = "Some recovery files need your attention. Unlock your notes or resolve the remaining files before opening the affected note."
         }
         preferences = try settings.value(.mobilePreferences)
+        loadListSettings()
         let restoration = try settings.value(.mobileRestoration)
         workspace = restoration.workspace.map(Workspace.init(path:))
         scope = restoration.scopeValue
@@ -1059,6 +1066,7 @@ final class MobileLibrary {
         defer {
             hasNotePassword = (try? NotePrivacy(store: store).hasPassword) ?? hasNotePassword
             preferences = (try? settings.value(.mobilePreferences)) ?? preferences
+            loadListSettings(); mergeUndo = nil
             libraryGeneration += 1
         }
         let result = try await Task.detached(priority: .userInitiated) {
@@ -1076,7 +1084,7 @@ final class MobileLibrary {
         }
         clearNavigationTargets(missing)
         dispatchingLegacyNavigation = true
-        workspace = nil; scope = .notes; query = ""; history = NoteHistory(); pendingCaret = [:]; tagUndo = nil
+        workspace = nil; scope = .notes; query = ""; history = NoteHistory(); pendingCaret = [:]; tagUndo = nil; mergeUndo = nil
         dispatchingLegacyNavigation = wasDispatching
         observe()
         return result
@@ -2228,9 +2236,69 @@ final class MobileLibrary {
 
     func savePreferences() throws { try settings.set(.mobilePreferences, to: preferences) }
 
+    private func loadListSettings() {
+        tagSortOrder = (try? settings.value(.tagSortOrder)) ?? .name
+        hideSubtagNotes = settings.hideSubtagNotes
+        hideAttachmentPreviews = settings.hideAttachmentPreviews
+    }
+
+    func setTagSortOrder(_ order: TagSortOrder) throws {
+        try settings.set(.tagSortOrder, to: order)
+        tagSortOrder = order
+    }
+
+    func setHideSubtagNotes(_ hidden: Bool) throws {
+        try settings.set(.hideSubtagNotes, to: hidden)
+        hideSubtagNotes = hidden
+    }
+
+    func setHideAttachmentPreviews(_ hidden: Bool) throws {
+        try settings.set(.hideAttachmentPreviews, to: hidden)
+        hideAttachmentPreviews = hidden
+    }
+
+    /// One new note of `ids`, in that order; the originals go to the Trash (`NoteStore.merge`).
+    func mergeNotesAfterDraining(_ ids: [String], in navigation: MobileSceneNavigation) async throws {
+        try await changeNotesAfterDraining(in: navigation) {
+            for id in ids { try self.sessions[id]?.flush() }
+            try self.clearSharePublication()
+            defer { self.publishRecentNotes() }
+            self.mergeUndo = try self.store.merge(ids)
+            try self.releaseMovedNotes(Set(ids), source: navigation)
+        }
+    }
+
+    func undoMergeAfterDraining(in navigation: MobileSceneNavigation) async throws {
+        guard let undo = mergeUndo else { return }
+        try await changeNotesAfterDraining(in: navigation) {
+            try self.sessions[undo.mergedID]?.flush()
+            try self.clearSharePublication()
+            defer { self.publishRecentNotes() }
+            try self.store.undoMerge(undo)
+            self.mergeUndo = nil
+            let removed = try self.store.note(id: undo.mergedID) == nil
+            if removed {
+                // The same fence as a permanent deletion: no page keeps a note that is gone.
+                for editor in self.editors.allObjects where editor.session?.noteId == undo.mergedID {
+                    editor.webView.isHidden = true
+                    try editor.closeForPrivacy()
+                }
+                self.removeSession(undo.mergedID)
+            }
+            try self.releaseMovedNotes([undo.mergedID], source: navigation)
+            for original in undo.originals { _ = try self.sessions[original.id]?.handleExternalChange() }
+        }
+    }
+
     /// User moves belong to the originating scene, never the legacy global projection.
     /// Drain every registered page before changing shared read-only/location metadata.
     func moveNotesAfterDraining(_ ids: [String], to location: NoteLocation, in navigation: MobileSceneNavigation) async throws {
+        try await changeNotesAfterDraining(in: navigation) {
+            try self.moveNotesWhileDrained(ids, to: location, source: navigation)
+        }
+    }
+
+    private func changeNotesAfterDraining(in navigation: MobileSceneNavigation, _ change: @escaping @MainActor () throws -> Void) async throws {
         try requireSceneMutation()
         let owner = sceneStates[navigation.id]
         if hasRegisteredSceneWindows, owner?.navigation !== navigation { throw MobileEditorDrainError.busy }
@@ -2239,7 +2307,7 @@ final class MobileLibrary {
             guard !self.appLocked, !self.isClosed, !self.isClosing, !self.libraryOperationBusy,
                   !self.sceneOperationPending, !self.attachmentWriteInFlight,
                   self.voiceCaptureStorage?.isBusy != true else { throw MobileEditorDrainError.busy }
-            try self.moveNotesWhileDrained(ids, to: location, source: navigation)
+            try change()
         }
         if hasRegisteredSceneWindows { try await withDrainedEditor(action) }
         else { try await withDrainedShareEditors(action) }
@@ -2264,6 +2332,11 @@ final class MobileLibrary {
         case .archive: try store.archive(ids)
         case .trash: try store.trash(ids)
         }
+        try releaseMovedNotes(moved, source: source)
+    }
+
+    /// Deselects notes that left their place in every window and lets their sessions see the change.
+    private func releaseMovedNotes(_ moved: Set<String>, source: MobileSceneNavigation?) throws {
         var navigations = sceneStates.values.compactMap(\.navigation)
         if let source, !navigations.contains(where: { $0 === source }) { navigations.append(source) }
         for navigation in navigations {
@@ -2278,7 +2351,7 @@ final class MobileLibrary {
         if let selectedID, moved.contains(selectedID) { self.selectedID = nil }
         if let callback = pendingCallbackNavigation, moved.contains(callback.noteID) { pendingCallbackNavigation = nil }
         // A refresh failure must not leave a successfully moved note selected.
-        for id in ids { _ = try sessions[id]?.handleExternalChange() }
+        for id in moved.sorted() where (try store.note(id: id)) != nil { _ = try sessions[id]?.handleExternalChange() }
     }
 
     func deletePermanently(_ id: String) throws {
