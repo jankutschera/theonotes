@@ -247,6 +247,16 @@ public enum LibraryQueries {
     /// Tags with at least one note in Notes (descendants included), or pinned. Missing ancestors
     /// of a shown tag are synthesized; labels come from each node's own row. In a `workspace`:
     /// only tags of its notes in Notes, counting those notes (pinned tags get no exception).
+    /// The note an editor loaded most recently on this device, outside the Trash. Locked notes
+    /// record no opens, so they never answer.
+    public static func lastViewedNoteId(db: Database) throws -> String? {
+        try String.fetchOne(db, sql: """
+            SELECT n.id FROM note_ui_state s JOIN note n ON n.id = s.noteId
+            WHERE s.lastOpenedAt IS NOT NULL AND n.isLocked = 0 AND n.location != 'trash' AND n.deletedAt IS NULL
+            ORDER BY s.lastOpenedAt DESC, n.id DESC LIMIT 1
+            """)
+    }
+
     public static func tagTree(workspace: Workspace? = nil, db: Database) throws -> [TagNode] {
         let inWorkspace = workspace?.predicate()
         let rows = try Row.fetchAll(db, sql: """

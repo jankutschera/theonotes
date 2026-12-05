@@ -4,7 +4,7 @@
 import Foundation
 import Testing
 import TheoNotesCore
-@testable import TheoNotes
+@testable import BaerchenIOS
 
 @Suite @MainActor struct MobilePasswordHintTests {
     @Test func theSavedHintReadsBackFromTheLibraryAndTheCopyWarns() throws {
