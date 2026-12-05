@@ -130,6 +130,22 @@ import ZIPFoundation
         #expect(document.contains(">ab &lt;&amp;&gt;&quot;</w:t>"))
     }
 
+    /// Numbers a note or a page chose (a picture width in a comment, a table span) never trap.
+    @Test func absurdSizesAreClamped() throws {
+        let png = try Self.picture(.png)
+        let runs = [1e16, 1e300, -5, .infinity, .nan].map { width in
+            var run = DocModel.Run(image: "p", alt: "p")
+            run.width = width
+            return run
+        }
+        let huge = DocModel.Cell(runs: [.init(text: "x")], colSpan: .max, rowSpan: .max)
+        let model = DocModel(blocks: [.init(kind: .paragraph, runs: runs), .init(kind: .table, rows: [[huge], [huge]])])
+        let document = Self.text(try Self.parts(DocxWriter.data(model) { _ in png }), "word/document.xml")
+        #expect(document.components(separatedBy: "<w:drawing>").count == 6)
+        #expect(document.contains("cx=\"5394960\"") && !document.contains("cx=\"-"))
+        #expect(document.contains("<w:gridSpan w:val=\"63\"/>"))
+    }
+
     #if os(macOS)
     /// Headless parse check: the system's own Word reader opens what we write.
     @Test func textutilOpensTheFile() throws {

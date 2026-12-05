@@ -49,6 +49,10 @@ public enum DocxWriter {
     private static let maxPictureWidth = 5_394_960
     private static let emuPerPixel = 9525
 
+    /// Word tables have at most 63 columns.
+    private static func columnSpan(_ cell: DocModel.Cell) -> Int { min(max(cell.colSpan ?? 1, 1), 63) }
+    private static func rowSpan(_ cell: DocModel.Cell, most: Int) -> Int { min(max(cell.rowSpan ?? 1, 1), most) }
+
     private struct Body {
         var xml = ""
         var relationships: [Relationship] = []
@@ -128,9 +132,9 @@ public enum DocxWriter {
                 var placed: [Int: DocModel.Cell] = [:]
                 for cell in cells {
                     while let span = covered[row][column] { column += span }
-                    let colSpan = max(cell.colSpan ?? 1, 1)
+                    let colSpan = DocxWriter.columnSpan(cell)
                     placed[column] = cell
-                    for below in (row + 1)..<min(row + max(cell.rowSpan ?? 1, 1), rows.count) where below > row {
+                    for below in (row + 1)..<(row + DocxWriter.rowSpan(cell, most: rows.count - row)) {
                         covered[below][column] = colSpan
                     }
                     column += colSpan
@@ -154,7 +158,7 @@ public enum DocxWriter {
                         xml += "<w:tc><w:tcPr>\(span > 1 ? "<w:gridSpan w:val=\"\(span)\"/>" : "")<w:vMerge/></w:tcPr><w:p/></w:tc>"
                         column += span
                     } else if let cell = grid[row][column] {
-                        let colSpan = max(cell.colSpan ?? 1, 1), rowSpan = max(cell.rowSpan ?? 1, 1)
+                        let colSpan = DocxWriter.columnSpan(cell), rowSpan = DocxWriter.rowSpan(cell, most: grid.count - row)
                         let merge = (colSpan > 1 ? "<w:gridSpan w:val=\"\(colSpan)\"/>" : "")
                             + (rowSpan > 1 ? "<w:vMerge w:val=\"restart\"/>" : "")
                         xml += "<w:tc>" + (merge.isEmpty ? "" : "<w:tcPr>\(merge)</w:tcPr>")
@@ -251,8 +255,9 @@ public enum DocxWriter {
                 pictureRelationships.updateValue(entry, forKey: source)
             }
             guard let found = pictureRelationships[source], let (id, image) = found else { return nil }
-            var cx = (width.map { Int($0.rounded()) } ?? image.width) * DocxWriter.emuPerPixel
-            cx = min(max(cx, DocxWriter.emuPerPixel), DocxWriter.maxPictureWidth)
+            // The width is whatever the note says: bounded as a Double, before any integer can overflow.
+            let wanted = width.flatMap { $0.isFinite ? $0.rounded() : nil } ?? Double(image.width)
+            let cx = Int(min(max(wanted, 1) * Double(DocxWriter.emuPerPixel), Double(DocxWriter.maxPictureWidth)))
             let cy = max(Int((Double(cx) * Double(image.height) / Double(image.width)).rounded()), 1)
             drawings += 1
             let number = drawings, description = DocxWriter.escape(alt)
