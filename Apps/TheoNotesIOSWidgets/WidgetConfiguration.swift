@@ -3,6 +3,9 @@
 
 import AppIntents
 import Foundation
+#if !THEONOTES_WIDGET_EXTENSION
+import TheoNotesCore
+#endif
 
 enum WidgetPublication {
     static func read(now: Date = Date()) -> WidgetSnapshot? {

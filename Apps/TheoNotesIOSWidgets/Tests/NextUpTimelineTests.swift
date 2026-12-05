@@ -3,7 +3,10 @@
 
 import Foundation
 import Testing
+import TheoNotesCore
+#if os(iOS)
 @testable import BaerchenIOS
+#endif
 
 @Suite struct NextUpTimelineTests {
     @Test func futureEntriesChangeAtTheirPublishedDatesAndExpiredTextIsNotCarriedForward() throws {

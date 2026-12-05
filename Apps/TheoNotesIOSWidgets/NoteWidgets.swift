@@ -2,6 +2,9 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import SwiftUI
+#if !THEONOTES_WIDGET_EXTENSION
+import TheoNotesCore
+#endif
 import WidgetKit
 
 struct PinnedNoteWidget: Widget {

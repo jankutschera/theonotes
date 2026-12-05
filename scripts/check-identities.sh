@@ -121,6 +121,19 @@ for target in TheoNotes TheoNotesMacShare TheoNotesCLI; do
   expect Production "$target" OTHER_CODE_SIGN_FLAGS "--timestamp"
 done
 expect Production TheoNotes ENABLE_DEBUG_DYLIB NO
+# The Mac widgets are signed like the share extension and read the app's own App Group.
+for config in Production Release; do
+  expect "$config" TheoNotesMacWidgets PRODUCT_BUNDLE_IDENTIFIER "$bundle_root.widgets"
+  expect "$config" TheoNotesMacWidgets THEONOTES_APP_GROUP "$team.com.truebrewbirdie.notes"
+  expect "$config" TheoNotesMacWidgets DEVELOPMENT_TEAM "$team"
+  expect "$config" TheoNotesMacWidgets CODE_SIGN_INJECT_BASE_ENTITLEMENTS NO
+done
+expect Debug TheoNotesMacWidgets PRODUCT_BUNDLE_IDENTIFIER "$bundle_root.dev.widgets"
+expect Debug TheoNotesMacWidgets THEONOTES_APP_GROUP "$team.com.truebrewbirdie.notes.dev"
+expect Production TheoNotesMacWidgets CODE_SIGN_STYLE Manual
+expect Production TheoNotesMacWidgets CODE_SIGN_IDENTITY "Developer ID Application"
+expect Production TheoNotesMacWidgets OTHER_CODE_SIGN_FLAGS "--timestamp"
+expect Production TheoNotesMacWidgets ENABLE_DEBUG_DYLIB NO
 expect Production TheoNotesMacShare ENABLE_DEBUG_DYLIB NO
 
 expect Debug TheoNotes PRODUCT_BUNDLE_IDENTIFIER "$bundle_root.dev"
@@ -188,6 +201,8 @@ check_file() { # <file> <key path> <expected>
 check_file Apps/TheoNotesMac/TheoNotes.entitlements ':keychain-access-groups:0' '$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)'
 check_file Apps/TheoNotesMac/TheoNotes.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_APP_GROUP)'
 check_file Apps/TheoNotesMacShare/TheoNotesMacShare.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_APP_GROUP)'
+check_file Apps/TheoNotesMacWidgets/TheoNotesMacWidgets.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_APP_GROUP)'
+check_file Apps/TheoNotesMacWidgets/Info.plist ':THEONOTES_AppGroupIdentifier' '$(THEONOTES_APP_GROUP)'
 check_file Apps/TheoNotesMac/TheoNotes.dev.entitlements ':keychain-access-groups:0' '$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)'
 check_file Apps/TheoNotesMac/TheoNotes.dev.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_APP_GROUP)'
 check_file Apps/TheoNotesMacShare/TheoNotesMacShare.dev.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_APP_GROUP)'
@@ -219,7 +234,7 @@ check_file Apps/TheoNotesMac/TheoNotes.dev.entitlements ':com.apple.developer.ic
 check_file Apps/TheoNotesMac/TheoNotes.dev.entitlements ':com.apple.developer.icloud-container-environment' 'Development'
 check_file Apps/TheoNotesMac/TheoNotes.dev.entitlements ':com.apple.developer.aps-environment' 'development'
 for file in Apps/TheoNotesMacShare/TheoNotesMacShare.entitlements Apps/TheoNotesMacShare/TheoNotesMacShare.dev.entitlements \
-            Apps/TheoNotesCLI/theonotes.entitlements; do
+            Apps/TheoNotesMacWidgets/TheoNotesMacWidgets.entitlements Apps/TheoNotesCLI/theonotes.entitlements; do
   for key in com.apple.developer.icloud-container-identifiers com.apple.developer.icloud-services \
              com.apple.developer.icloud-container-environment aps-environment com.apple.developer.aps-environment; do
     check_file "$file" ":$key" '<missing>'
