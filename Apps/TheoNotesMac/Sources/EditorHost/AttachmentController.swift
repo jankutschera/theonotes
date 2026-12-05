@@ -125,6 +125,28 @@ final class AttachmentController {
         }
     }
 
+    /// Edit ▸ Paste From ▸ Rich Text / HTML with embedded pictures: each is stored as an
+    /// attachment of `noteId` (a name already taken changes the link), then the Markdown goes over
+    /// the selection.
+    func paste(markdown: String, images: [ImportedAttachment], noteId: String) {
+        guard editableNote(noteId), let sink = sink(for: noteId) else { return }
+        run(noteId: noteId, insertId: nil) {
+            // Two passes through tokens: a new name may be another picture's old one.
+            var text = markdown
+            var links: [(token: String, link: String)] = []
+            var names: [String] = []
+            for (index, image) in images.enumerated() {
+                let token = "\u{0}\(index)\u{0}"
+                text = text.replacingOccurrences(of: AttachmentMarkdown.link(for: image.filename), with: token)
+                let name = Self.attempt(noteId) { try sink.add(data: image.data, filename: image.filename, to: noteId) }
+                if let name { names.append(name) }
+                links.append((token, name.map(AttachmentMarkdown.link(for:)) ?? ""))
+            }
+            for (token, link) in links { text = text.replacingOccurrences(of: token, with: link) }
+            return Stored(text: text, names: names)
+        }
+    }
+
     /// Attachment links pasted from another note: each file is copied into this note (unique
     /// name, staged, quarantined like its source) and the links renamed where a name was taken.
     /// A file the source no longer has keeps its link as is.
