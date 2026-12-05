@@ -77,6 +77,21 @@ import Testing
         #expect(report.warnings.contains { $0.contains("Index (Work)") })
     }
 
+    @Test func relativeLinksResolveFromTheNotesOwnFolder() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("vault-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        for (path, text) in [("Personal/Index.md", "p"), ("Work/Index.md", "w"),
+                             ("Work/Today.md", "[md](Index.md)"), ("Work/Plans/Soon.md", "[[../Index|up]] [md](../Index.md)")] {
+            let url = vault.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        #expect(try importer.importObsidianVaults([vault]).errors == [])
+        let texts = try notes().map(\.text)
+        #expect(try #require(texts.first { $0.hasPrefix("# Today") }).contains("[[Index (Work)|md]]"))
+        #expect(try #require(texts.first { $0.hasPrefix("# Soon") }).contains("[[Index (Work)|up]] [[Index (Work)|md]]"))
+    }
+
     @Test(arguments: [false, true]) func anObsidianVaultKeepsTitlesFoldersAndLinks(asZip: Bool) throws {
         let vault = fixture("obsidian-vault")
         let report = try importer.importObsidianVaults([asZip ? try zipped(vault) : vault])

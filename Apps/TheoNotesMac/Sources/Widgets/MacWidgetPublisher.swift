@@ -14,14 +14,20 @@ import WidgetKit
     private let container: URL
     private let delay: Duration
     private let reload: @MainActor () -> Void
+    private let selections: @MainActor (String) async -> MobileWidgetSelections
     private var published: WidgetSnapshot?
     private(set) var pending: Task<Void, Never>?
 
     init(container: URL, delay: Duration = .seconds(1),
-         reload: @escaping @MainActor () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
+         reload: @escaping @MainActor () -> Void = { WidgetCenter.shared.reloadAllTimelines() },
+         selections: @escaping @MainActor (String) async -> MobileWidgetSelections = {
+             // Shared with the iPhone app. A system that does not answer leaves the published windows.
+             (try? await MobileWidgetConfigurations.current(libraryID: $0)) ?? .init()
+         }) {
         self.container = container
         self.delay = delay
         self.reload = reload
+        self.selections = selections
         // What an earlier run left is checked like our own.
         published = WidgetSnapshot.read(container: container)
     }
@@ -36,11 +42,17 @@ import WidgetKit
         } else if let published, (try? WidgetSnapshotBuilder.isStillEligible(published, database: database)) != true {
             write(locked())
         }
-        pending = Task { [weak self, delay] in
+        let libraryID = WidgetSnapshotBuilder.libraryID(for: paths)
+        pending = Task { [weak self, delay, selections] in
             var wait = delay
             while (try? await Task.sleep(for: wait)) != nil {
+                // What placed widgets are set to show is published even outside the newest pins and tags.
+                let chosen = await selections(libraryID)
+                let notes = Set(chosen.notes.sorted().prefix(WidgetSnapshotBuilder.maximumConfiguredNotes))
+                let tags = Set(chosen.tags.sorted().prefix(WidgetSnapshotBuilder.maximumConfiguredTags))
                 let build = Task.detached(priority: .utility) {
-                    try WidgetSnapshotBuilder.make(store: store, database: database, paths: paths, appLockEnabled: appLockEnabled)
+                    try WidgetSnapshotBuilder.make(store: store, database: database, paths: paths, appLockEnabled: appLockEnabled,
+                                                   configuredNoteIDs: notes, configuredTagIDs: tags)
                 }
                 let result = await build.result
                 guard !Task.isCancelled, let self else { return }

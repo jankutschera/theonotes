@@ -40,11 +40,14 @@ import TheoNotesCore
         defer { try? database.pool.close() }
         let store = NoteStore(db: database, notifier: nil, paths: paths)
         let note = try store.create(text: "# Ferry\n\nBook it")
+        let tagged = try store.create(text: "# Route #travel")
         let container = root.appendingPathComponent("group")
         var reloads = 0
-        let publisher = MacWidgetPublisher(container: container, delay: .milliseconds(1)) { reloads += 1 }
+        let publisher = MacWidgetPublisher(container: container, delay: .milliseconds(1), reload: { reloads += 1 },
+            selections: { _ in MobileWidgetSelections(notes: [], tags: ["travel"]) })
         publisher.publish(store: store, database: database, paths: paths, appLockEnabled: false)
         try await wait { WidgetSnapshot.read(container: container)?.inbox.map(\.id) == [note.id] }
+        #expect(WidgetSnapshot.read(container: container)?.configuredTags.first?.notes.map(\.id) == [tagged.id])
         #expect(reloads == 1)
         // A note that leaves the readable set takes its text out of the file before the call returns.
         try store.trash([note.id])

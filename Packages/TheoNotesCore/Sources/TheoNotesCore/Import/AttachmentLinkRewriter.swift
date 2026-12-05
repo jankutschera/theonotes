@@ -219,7 +219,9 @@ struct AttachmentLinkRewriter {
             if Self.noteExtensions.contains((path as NSString).pathExtension.lowercased()) {
                 let label = String(String.UnicodeScalarView(s[opener.pos + (opener.isImage ? 2 : 1)..<close]))
                 let anchor = raw.firstIndex(of: "#").map { String(raw[$0...]).removingPercentEncoding ?? String(raw[$0...]) } ?? ""
-                if let replacement = noteLinks((path as NSString).deletingPathExtension + anchor + "|" + label, opener.isImage) {
+                // A Markdown link is relative to the note's own folder unless nothing is there.
+                let written = (path.hasPrefix(".") || path.hasPrefix("/") ? "" : "./") + (path as NSString).deletingPathExtension
+                if let replacement = noteLinks(written + anchor + "|" + label, opener.isImage) {
                     edits.append(Edit(range: opener.pos..<dest.end, replacement: replacement))
                     return
                 }

@@ -48,7 +48,7 @@ extension FileImporter {
                             noteDir: note.url.deletingLastPathComponent(), root: vault.root, searchable: true,
                             created: dates.created, modified: dates.modified, info: nil, options: options,
                             warnings: warnings, indexes: &indexes, copiedBytes: &copiedBytes, report: &report,
-                            noteLinks: vault.respell, trailingTags: tags)
+                            noteLinks: { vault.respell($0, embed: $1, from: note.folders) }, trailingTags: tags)
                     } catch {
                         report.errors.append("\(note.label): \(Self.describe(error))")
                     }
@@ -75,6 +75,8 @@ struct ObsidianVault {
     var notes: [NoteFile] = []
     /// Note titles by the ways a link names them: file name, or any trailing part of its path.
     private var names: [String: String] = [:]
+    /// Note titles by the path from the vault root, for links written relative to a note's folder.
+    private var paths: [String: String] = [:]
 
     init?(_ url: URL, work: URL, titles: inout Set<String>, report: inout FileImportReport) {
         let chosen = url.lastPathComponent
@@ -109,6 +111,7 @@ struct ObsidianVault {
                 report.warnings.append("\(note.label): another note is named \(note.name), imported as \(title)")
             }
             var parts = note.folders + [note.name]
+            paths[TitleKey.make(parts.joined(separator: "/"))] = title
             while !parts.isEmpty {
                 let key = TitleKey.make(parts.joined(separator: "/"))
                 if names[key] == nil { names[key] = title }
@@ -151,9 +154,18 @@ struct ObsidianVault {
         }
     }
 
+    private func title(relative path: String, from folders: [String]) -> String? {
+        var parts = folders
+        for part in path.split(separator: "/").map(String.init) {
+            if part == "." { continue }
+            if part != ".." { parts.append(part) } else if parts.popLast() == nil { return nil }
+        }
+        return paths[TitleKey.make(parts.joined(separator: "/"))]
+    }
+
     /// `target#heading|alias` of an Obsidian link as our `[[Title/heading|alias]]`. Nil keeps the
     /// link as written.
-    func respell(_ inner: String, embed: Bool) -> String? {
+    func respell(_ inner: String, embed: Bool, from folders: [String]) -> String? {
         var target = inner, alias: String?
         if let bar = target.firstIndex(of: "|") {
             alias = String(target[target.index(after: bar)...])
@@ -171,8 +183,11 @@ struct ObsidianVault {
         target = target.trimmingCharacters(in: .whitespaces)
         if target.lowercased().hasSuffix(".md") { target.removeLast(3) }
         var name = target
+        let relative = name.hasPrefix("../") || name.hasPrefix("./") ? title(relative: name, from: folders) : nil
         while name.hasPrefix("../") || name.hasPrefix("./") { name = String(name.drop { $0 != "/" }.dropFirst()) }
-        if !name.isEmpty {
+        if let relative {
+            name = relative
+        } else if !name.isEmpty {
             if let known = names[TitleKey.make(name)] {
                 name = known
             } else if name.contains("/") {

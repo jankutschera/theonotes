@@ -103,6 +103,9 @@ targets:
       - path: Apps/TheoNotesMac/Sources
       - path: Apps/TheoNotesMac/Assets.xcassets
       - path: Apps/TheoNotesMac/Resources
+      # The widgets' configuration types, so the app can ask what placed widgets are set to show (shared with iOS).
+      - path: Apps/TheoNotesIOSWidgets/WidgetConfiguration.swift
+      - path: Apps/TheoNotesIOS/Sources/MobileWidgetConfigurations.swift
       - path: release-notes
         type: folder
         buildPhase: resources
