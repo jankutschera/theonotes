@@ -133,9 +133,11 @@ private final class InertLogin: LoginItemControlling {
         model.setShortcutEnabled(true, for: .openApp)
         #expect(model.handle(keyCode: 45, modifiers: [.control, .option, .command], for: .openApp) == .rejected)
         #expect(model.message == "Capture Thought already uses this shortcut.")
+        #expect(model.messageSlot == .openApp)
         #expect(settings.openCombo == .defaultOpenApp && openKey.current == .defaultOpenApp)
         #expect(model.handle(keyCode: 31, modifiers: [.control, .option, .command]) == .rejected)
         #expect(model.message == "Open Theo Notes already uses this shortcut.")
+        #expect(model.messageSlot == .capture)
         #expect(captureKey.current == .defaultCapture)
     }
 
@@ -199,10 +201,10 @@ private final class InertLogin: LoginItemControlling {
     @Test func captureSettingsRender() async throws {
         let (_, model, _, _) = capture()
         for (name, appearance) in [("settings-capture-light", NSAppearance.Name.aqua), ("settings-capture-dark", .darkAqua)] {
-            try await UISnapshot.write(CaptureSettingsView(model: model), size: CGSize(width: 500, height: 420), name: name, appearance: appearance)
+            try await UISnapshot.write(CaptureSettingsView(model: model), size: CGSize(width: 500, height: 460), name: name, appearance: appearance)
         }
         model.setShortcutEnabled(true, for: .openApp)
         _ = model.handle(keyCode: 45, modifiers: [.control, .option, .command], for: .openApp)
-        try await UISnapshot.write(CaptureSettingsView(model: model), size: CGSize(width: 500, height: 500), name: "settings-capture-conflict")
+        try await UISnapshot.write(CaptureSettingsView(model: model), size: CGSize(width: 500, height: 520), name: "settings-capture-conflict")
     }
 }

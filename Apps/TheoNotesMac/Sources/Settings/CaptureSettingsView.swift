@@ -16,6 +16,8 @@ final class CaptureSettingsModel {
         // The approval button belongs to the approval message only.
         didSet { if message != Self.approvalMessage { needsLoginApproval = false } }
     }
+    /// The shortcut the message is about, shown next to it; nil for Open at login.
+    private(set) var messageSlot: HotKeySlot?
     private static let approvalMessage = "Allow Theo Notes in System Settings ▸ General ▸ Login Items."
     /// Open at login was asked for but the user still has to allow it in System Settings.
     private(set) var needsLoginApproval = false
@@ -33,6 +35,7 @@ final class CaptureSettingsModel {
     func setShortcutEnabled(_ on: Bool, for slot: HotKeySlot = .capture) {
         settings.setEnabled(on, slot)
         reapply()
+        messageSlot = slot
         message = hotKey(slot)?.lastError
     }
 
@@ -44,6 +47,7 @@ final class CaptureSettingsModel {
 
     /// Handles one key press while the recorder listens.
     func handle(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, for slot: HotKeySlot = .capture) -> RecorderOutcome {
+        messageSlot = slot
         switch keyCode {
         case 53:  // Escape
             message = nil
@@ -97,6 +101,7 @@ final class CaptureSettingsModel {
 
     func setOpenAtLogin(_ on: Bool) {
         var failed = false
+        messageSlot = nil
         do {
             try loginItem.setEnabled(on)
             message = nil
@@ -122,9 +127,11 @@ struct CaptureSettingsView: View {
         Form {
             Section {
                 shortcutRows(.capture)
-                shortcutRows(.openApp)
             } header: {
                 Text("Global Shortcuts")
+            }
+            Section {
+                shortcutRows(.openApp)
             } footer: {
                 Text("They work from any app and need no extra permission. Press Delete while recording to turn one off.")
                     .foregroundStyle(.secondary)
@@ -132,9 +139,7 @@ struct CaptureSettingsView: View {
             Section {
                 Toggle("Show in menu bar", isOn: $settings.showInMenuBar)
                 Toggle("Open at login", isOn: Binding(get: { settings.openAtLogin }, set: model.setOpenAtLogin))
-            }
-            if let message = model.message {
-                Section {
+                if model.messageSlot == nil, let message = model.message {
                     Text(message).foregroundStyle(.red)
                     if model.needsLoginApproval {
                         Button("Open Login Items Settings", action: model.openLoginItemsSettings)
@@ -155,6 +160,9 @@ struct CaptureSettingsView: View {
             ShortcutRecorder(model: model, slot: slot)
         }
         .disabled(!model.settings.isEnabled(slot))
+        if model.messageSlot == slot, let message = model.message {
+            Text(message).foregroundStyle(.red)
+        }
     }
 }
 
