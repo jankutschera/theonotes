@@ -31,7 +31,7 @@ struct FileImportSheet: View {
                     .disabled(general && model.fileOptions.titleFromFirstLine)
                     .help(general && model.fileOptions.titleFromFirstLine ? "The first line already sets the title." : "")
                 if general { Toggle("Keep #3rd and #2026-11 as text, not tags", isOn: $model.fileOptions.keepHashNumbersAsText) }
-                if general { Text("Kept ones get a backslash in the note, like \\#3rd.").font(.caption).foregroundStyle(.secondary) }
+                if general { Text(verbatim: "Kept ones get a backslash in the note, like \\#3rd.").font(.caption).foregroundStyle(.secondary) }
                 if !general { Text("The first-line title and keeping #3rd as text do not apply to Apple Notes exports.").font(.caption).foregroundStyle(.secondary) }
             }
             .disabled(model.phase != .idle)
