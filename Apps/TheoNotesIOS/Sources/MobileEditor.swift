@@ -316,6 +316,12 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         webView.load(URLRequest(url: Self.indexURL))
     }
 
+    /// "Try Again" on the opening cover: a fresh page for the same session. Only while nothing the old page holds could be lost.
+    func retryOpening() {
+        guard !privacyClosed, session != nil, !ready, canDrainUnreadyNativeSession else { return }
+        replacePage(allowsExport: pageAllowsExport)
+    }
+
     func open(_ id: String) throws {
         guard !privacyClosed else { throw CocoaError(.fileReadNoPermission) }
         if session?.noteId == id, attachmentEditCommandInFlight { return }
@@ -842,7 +848,8 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         let copy: BrowserRecoveryResult
         if (note == nil && library.privateAccess != nil) || (note?.isLocked == true && !target.wasOriginallyLocked) {
             guard let access = library.privateAccess else { throw MobileEditorDrainError.unavailable }
-            copy = try access.preserveBrowserRecovery(noteId: noteId, text: text, baseRevision: baseRevision, now: .now)
+            copy = try access.preserveBrowserRecovery(noteId: noteId, text: text,
+                baseRevision: text == target.text ? target.committedStoreRevision : baseRevision, now: .now)
         } else {
             copy = try target.preserveBrowserRecoveryResult(text: text, baseRevision: baseRevision)
         }
@@ -1103,9 +1110,8 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
                                          "expect": .string(origin.target.source), "text": .string(replacement)])
             for _ in 0..<100 {
                 if acknowledged {
-                    let frozen = try await prepareCaptureClose(origin.noteID)
-                    defer { endCaptureClose(frozen) }
-                    guard self.session === session, documentLoadGeneration == origin.binding.documentLoad else { throw MobileAttachmentError.stale }
+                    // The session journaled the edit; a refused close check must not report it as unsaved.
+                    if let frozen = try? await prepareCaptureClose(origin.noteID) { endCaptureClose(frozen) }
                     return
                 }
                 try Task.checkCancellation()
@@ -1234,9 +1240,8 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         command(.replaceRange, args: ["from": .int(from), "to": .int(to), "expect": .string(selected), "text": .string(text)])
         for _ in 0..<100 {
             if acknowledged {
-                let frozen = try await prepareCaptureClose(origin.noteID)
-                defer { endCaptureClose(frozen) }
-                guard self.session === session, documentLoadGeneration == origin.documentLoad else { throw MobileAttachmentError.stale }
+                // The session journaled the link; reporting a failure here makes a retry insert it twice.
+                if let frozen = try? await prepareCaptureClose(origin.noteID) { endCaptureClose(frozen) }
                 return
             }
             guard self.session === session, documentLoadGeneration == origin.documentLoad else { throw MobileAttachmentError.stale }

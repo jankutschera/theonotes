@@ -14,19 +14,31 @@ struct MobileSheetChrome<Leading: View, Trailing: View, Content: View>: View {
 
     var body: some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
-            // Equal side columns keep the title centred; unlike an overlay it truncates instead of
-            // running under the buttons at large Dynamic Type sizes, as a navigation bar title does.
+            // Equal side columns keep the title centred. When the buttons leave it no room (large Dynamic Type), the
+            // title takes its own line under them instead of shrinking to "…".
             // No band of its own; the sheet's background shows through, the buttons are glass
             // capsules as in a navigation bar (a call site gives its confirming button `.glassProminent`).
-            HStack {
-                leading.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                Text(title).font(.headline).lineLimit(1).layoutPriority(1).accessibilityAddTraits(.isHeader)
-                trailing.fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    leading.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                    titleText.fixedSize()
+                    trailing.fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                VStack(spacing: 8) {
+                    HStack {
+                        leading.fixedSize()
+                        Spacer(minLength: 8)
+                        trailing.fixedSize()
+                    }
+                    titleText.lineLimit(2).multilineTextAlignment(.center)
+                }
             }
             .buttonStyle(.glass)
             .padding()
         }
     }
+
+    private var titleText: some View { Text(title).font(.headline).accessibilityAddTraits(.isHeader) }
 }
 
 /// A sheet's search field in the system look (magnifier, rounded fill), not a flat band.

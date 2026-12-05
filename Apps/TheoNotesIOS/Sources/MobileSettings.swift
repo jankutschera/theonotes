@@ -31,11 +31,11 @@ struct MobileSettings: View {
                     NavigationLink { MobileTypographySettings(library: library) } label: { Label("Typography", systemImage: "textformat.size") }
                 }
                 Section {
-                    NavigationLink { privacyPage } label: { Label("Privacy", systemImage: "lock") }
+                    NavigationLink { privacyPage } label: { Label("Lock and Password", systemImage: "lock") }
                     NavigationLink { MobileThemeSettings(library: library) } label: { Label("Themes", systemImage: "paintpalette") }
                     // The private-server page is only linked, and its controller only made, in a build that offers it.
                     if let sync = MobilePrivateServerSync.controller(for: library) {
-                        NavigationLink { MobileSyncSettings(sync: sync, library: library).onAppear { save() } } label: { Label("Sync", systemImage: "icloud") }
+                        NavigationLink { MobileSyncSettings(sync: sync, library: library).onAppear { save() } } label: { Label("Server Sync", systemImage: "server.rack") }
                     }
                     if let cloud {
                         NavigationLink { MobileCloudSyncSettings(controller: cloud, library: library) } label: {
@@ -179,6 +179,14 @@ private struct MobileGeneralSettings: View {
     @Binding var tagPosition: TagPosition
     @Binding var template: String
     let templates: [TemplateInfo]
+    private var startChoice: Binding<String> {
+        Binding(get: { MobileStartChoice.value(content: library.preferences.startContent, template: template, known: templates.map(\.id)) },
+                set: { value in
+                    let chosen = MobileStartChoice.parts(value, content: library.preferences.startContent)
+                    template = chosen.template
+                    library.preferences.startContent = chosen.content
+                })
+    }
     var body: some View {
         Form {
                 // One-line switch labels; the detail goes to the footer.
@@ -188,12 +196,13 @@ private struct MobileGeneralSettings: View {
                     Toggle("Show Heading Levels", isOn: $showHeadingLevels)
                     Toggle("Typewriter Mode", isOn: $typewriterMode)
                     Toggle("Checked To-Dos at Bottom", isOn: $autoSortTodos)
-                    Picker("Start New Notes With", selection: $library.preferences.startContent) {
+                    Picker("Start New Notes With", selection: startChoice) {
                         Text("Empty").tag("empty"); Text("Heading 1").tag("heading"); Text("Date").tag("date"); Text("Date and Time").tag("datetime")
-                    }
-                    Picker("New Note Template", selection: $template) {
-                        Text("None").tag("")
-                        ForEach(templates) { Text($0.title.isEmpty ? "Untitled" : $0.title).tag($0.id) }
+                        if !templates.isEmpty {
+                            Section("Templates") {
+                                ForEach(templates) { Text($0.title.isEmpty ? "Untitled" : $0.title).tag(MobileStartChoice.templatePrefix + $0.id) }
+                            }
+                        }
                     }
                     Picker("Add Tags", selection: $tagPosition) { Text("At Bottom").tag(TagPosition.bottom); Text("At Top").tag(TagPosition.top) }
                 } header: { Text("Editor") } footer: {
@@ -248,6 +257,11 @@ private struct MobileTypographySettings: View {
                     LabeledContent("Paragraph Indent", value: library.preferences.paragraphIndent.formatted(.number.precision(.fractionLength(1))))
                     Slider(value: $library.preferences.paragraphIndent, in: 0...4, step: 0.1)
                 }
+                Section {
+                    Button("Restore Defaults") { library.preferences.restoreTypographyDefaults() }
+                        .disabled(library.preferences.hasDefaultTypography)
+                        .accessibilityIdentifier("typography-restore-defaults")
+                }
         }
         .navigationTitle("Typography")
         .onDisappear { library.perform { try library.savePreferences() } }
@@ -282,13 +296,24 @@ private struct MobilePrivacySettings: View {
     @State private var enableBiometryAfterPassword = false
     var body: some View {
         Form {
-                Section("Privacy") {
+                Section {
                     Toggle("Require Authentication to Open Theo Notes", isOn: Binding(get: { library.appLockEnabled }, set: { enabled in
                         Task {
                             do { try await library.setAppLock(enabled) }
                             catch { library.errorMessage = "Access protection was not changed. Authenticate to try again." }
                         }
                     })).disabled(library.authenticatingDevice)
+                    delayPicker("Lock App After", options: TheoNotesCore.Settings.appLockDelayOptions,
+                                value: library.appLockDelay, set: library.setAppLockDelay)
+                        .disabled(!library.appLockEnabled)
+                        .accessibilityIdentifier("app-lock-delay")
+                } header: { Text("App Lock") } footer: {
+                    Text("The time counts from when Theo Notes leaves the screen. Locking the device locks it at once.")
+                }
+                Section {
+                    delayPicker("Lock Notes Again After", options: TheoNotesCore.Settings.noteRelockDelayOptions,
+                                value: library.noteRelockDelay, set: library.setNoteRelockDelay)
+                        .accessibilityIdentifier("note-relock-delay")
                     Button(library.hasNotePassword ? "Change Note Password" : "Set Note Password") {
                         passwordAction = library.hasNotePassword ? .change : .setup
                     }
@@ -299,11 +324,11 @@ private struct MobilePrivacySettings: View {
                             else { enableBiometryAfterPassword = true; passwordAction = library.hasNotePassword ? .unlock : .setup }
                         }))
                     }
-                    Text("Locked notes close when Theo Notes becomes inactive. Titles remain visible in the library.")
-                        .foregroundStyle(.secondary)
+                } header: { Text("Locked Notes") } footer: {
+                    Text("Open locked notes close after this time away from Theo Notes, and when the device locks. Titles remain visible in the library.")
                 }
         }
-        .navigationTitle("Privacy")
+        .navigationTitle("Lock and Password")
             .sheet(item: $passwordAction, onDismiss: { enableBiometryAfterPassword = false }) { action in
                 MobilePasswordPrompt(library: library, action: action) {
                     if enableBiometryAfterPassword { library.perform { try library.enableBiometrics() } }
@@ -313,6 +338,23 @@ private struct MobilePrivacySettings: View {
                 if phase != .active { passwordAction = nil; enableBiometryAfterPassword = false }
             }
 
+    }
+    private func delayPicker(_ title: String, options: [Int], value: Int, set: @escaping (Int) -> Void) -> some View {
+        Picker(title, selection: Binding(get: { value }, set: set)) {
+            ForEach(options, id: \.self) { Text(MobileLockDelays.label($0)).tag($0) }
+        }
+    }
+}
+
+/// The one "Start New Notes With" picker: plain content, or a template (stored apart, as before).
+enum MobileStartChoice {
+    static let templatePrefix = "template:"
+    static func value(content: String, template: String, known: [String]) -> String {
+        known.contains(template) ? templatePrefix + template : content
+    }
+    /// Choosing a template keeps the stored plain content for the day the template is gone.
+    static func parts(_ value: String, content: String) -> (content: String, template: String) {
+        value.hasPrefix(templatePrefix) ? (content, String(value.dropFirst(templatePrefix.count))) : (value, "")
     }
 }
 
