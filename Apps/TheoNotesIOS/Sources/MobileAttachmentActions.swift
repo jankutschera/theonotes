@@ -7,6 +7,7 @@ import TheoNotesCore
 import QuickLook
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Header-only routing hint after an explicit guarded attachment read. It never decodes
 /// pixels or drawing archives; actual crop/sketch decoders still validate the full input.
@@ -32,6 +33,107 @@ enum MobileAttachmentImagePresentation {
             }
         }
         return Inspection(isRaster: png || jpeg || gif || bmp || tiff || webp || heif, hasSketchMetadata: marker)
+    }
+}
+
+/// Copy Image and Markup on a picture attachment.
+enum MobileAttachmentPicture {
+    private static func type(_ filename: String) -> UTType? {
+        UTType(filenameExtension: (filename as NSString).pathExtension.lowercased()).flatMap { $0.conforms(to: .image) ? $0 : nil }
+    }
+    static func isPicture(_ filename: String) -> Bool { type(filename) != nil }
+    /// Quick Look draws on still bitmaps: not on SVG, and a GIF would lose its animation.
+    static func canMarkUp(_ filename: String) -> Bool {
+        guard let type = type(filename) else { return false }
+        return type != .svg && type != .gif
+    }
+    /// Puts the file's own bytes on the pasteboard under its image type.
+    @MainActor static func copy(_ url: URL, to pasteboard: UIPasteboard = .general) throws {
+        guard let type = type(url.lastPathComponent) else { throw MobileAttachmentError.unavailable }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        pasteboard.setData(data, forPasteboardType: type.identifier)
+    }
+    /// A marked-up file as the editor's writer takes it: PNG and JPEG as they are, others as PNG.
+    @MainActor static func savable(_ data: Data) throws -> Data {
+        if data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) || data.starts(with: [255, 216, 255]) { return data }
+        guard let image = UIImage(data: data) else { throw MobileAttachmentError.unavailable }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        // Redrawn, so the orientation is in the pixels.
+        return UIGraphicsImageRenderer(size: image.size, format: format).pngData { _ in image.draw(at: .zero) }
+    }
+}
+
+/// One Markup run: a protected temporary copy of the picture, and where its edit is saved.
+private struct MobileMarkupRequest: Identifiable {
+    let id = UUID()
+    let origin: MobileAttachmentEditOrigin
+    let directory: URL
+    let url: URL
+
+    init(inspection: MobileAttachmentEditInspection, filename: String) throws {
+        origin = inspection.origin
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("Markup-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        url = directory.appendingPathComponent((filename as NSString).lastPathComponent)
+        try inspection.bytes.write(to: url, options: .completeFileProtection)
+    }
+}
+
+/// Presents Quick Look with Markup. It must be presented by UIKit itself, or it has neither its
+/// Done button nor the Markup tool. `onFinish` gets the edited picture, nil without an edit.
+private struct MobileMarkupPreview: UIViewControllerRepresentable {
+    let url: URL
+    let onFinish: @MainActor (Data?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(url: url, onFinish: onFinish) }
+    func makeUIViewController(context: Context) -> Host {
+        let host = Host()
+        host.coordinator = context.coordinator
+        return host
+    }
+    func updateUIViewController(_ controller: Host, context: Context) {}
+    /// The temporary copy goes only when the cover itself does, not while Quick Look hides it.
+    static func dismantleUIViewController(_ controller: Host, coordinator: Coordinator) {
+        try? FileManager.default.removeItem(at: coordinator.url.deletingLastPathComponent())
+    }
+
+    final class Host: UIViewController {
+        var coordinator: Coordinator?
+        private var shown = false
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard !shown, let coordinator else { return }
+            shown = true
+            let preview = QLPreviewController()
+            preview.dataSource = coordinator
+            preview.delegate = coordinator
+            present(preview, animated: true)
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
+        let url: URL
+        private let onFinish: @MainActor (Data?) -> Void
+        private var edited: Data?
+        init(url: URL, onFinish: @escaping @MainActor (Data?) -> Void) { self.url = url; self.onFinish = onFinish }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { url as NSURL }
+        func previewController(_ controller: QLPreviewController, editingModeFor previewItem: any QLPreviewItem) -> QLPreviewItemEditingMode {
+            .createCopy
+        }
+        func previewController(_ controller: QLPreviewController, didSaveEditedCopyOf previewItem: any QLPreviewItem, at modifiedContentsURL: URL) {
+            // Read at once: Quick Look owns the file.
+            edited = try? Data(contentsOf: modifiedContentsURL)
+            try? FileManager.default.removeItem(at: modifiedContentsURL)
+        }
+        func previewControllerDidDismiss(_ controller: QLPreviewController) {
+            // The save callback may still be on its way.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                onFinish(edited)
+            }
+        }
     }
 }
 
@@ -249,6 +351,9 @@ struct MobileAttachmentActions: View {
     @State private var error: String?
     @State private var preview: URL?
     @State private var share: MobileAttachmentShareItem?
+    @State private var markup: MobileMarkupRequest?
+    @State private var markupBusy = false
+    @State private var copied = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -264,12 +369,25 @@ struct MobileAttachmentActions: View {
                     Button("Save or Share File", systemImage: "square.and.arrow.up") {
                         perform { share = MobileAttachmentShareItem(url: try editor.attachmentFile(target)) }
                     }.disabled(!editor.canExport)
+                    if MobileAttachmentPicture.isPicture(target.filename) {
+                        Button(copied ? "Image Copied" : "Copy Image", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            perform {
+                                try MobileAttachmentPicture.copy(try editor.attachmentFile(target))
+                                copied = true
+                                UIAccessibility.post(notification: .announcement, argument: "Image copied")
+                            }
+                        }.disabled(!editor.canExport)
+                    }
                 }
                 if editor.canEditAttachment(target) {
                     Section("Edit Attachment") {
                         Button("Rename", systemImage: "pencil") { name = target.filename; rename = true }
                         if AttachmentMarkdown.isImage(target.filename) || target.source.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("![") {
-                            Button("Edit Sketch", systemImage: "pencil.tip") { onEdit(target, .sketch) }
+                            if MobileAttachmentPicture.canMarkUp(target.filename) {
+                                Button("Markup", systemImage: "pencil.tip.crop.circle") { startMarkup() }
+                                    .disabled(!editor.canExport || markupBusy)
+                            }
+                            Button("Edit Sketch", systemImage: "scribble.variable") { onEdit(target, .sketch) }
                             Button("Crop Image", systemImage: "crop") { onEdit(target, .crop) }
                             Button("Resize Image", systemImage: "arrow.up.left.and.arrow.down.right") { resize = true }
                             TextField("Width in points", text: $width).keyboardType(.numberPad)
@@ -283,7 +401,7 @@ struct MobileAttachmentActions: View {
                                 perform { try editor.setAttachmentPreview(target, shown: !shown); dismiss() }
                             }
                         }
-                        Button("Remove from Note", systemImage: "trash", role: .destructive) { remove = true }
+                        Button("Remove from Note", systemImage: "trash", role: .destructive) { remove = true }.listItemTint(.red)
                     }
                 } else {
                     Section { Text(editor.canExport ? "This note is read-only. You can preview or save the file." : "This note is read-only. Protected attachments cannot be exported.").foregroundStyle(.secondary) }
@@ -298,6 +416,11 @@ struct MobileAttachmentActions: View {
                 }
             }
             .sheet(item: $share) { item in MobileAttachmentShare(url: item.url) }
+            .fullScreenCover(item: $markup) { request in
+                MobileMarkupPreview(url: request.url) { finishMarkup(request, edited: $0) }
+                    .ignoresSafeArea()
+                    .presentationBackground(.clear)
+            }
             .alert("Rename Attachment", isPresented: $rename) {
                 TextField("Filename", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Cancel", role: .cancel) {}
@@ -320,6 +443,34 @@ struct MobileAttachmentActions: View {
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { self.error = error.localizedDescription }
+    }
+
+    private func startMarkup() {
+        markupBusy = true
+        Task {
+            do {
+                // The same refusals as Share: nothing of a locked note is written to a file.
+                _ = try editor.attachmentFile(target)
+                let inspection = try await editor.inspectAttachmentForEditing(target)
+                if inspection.isEditableSketch { throw MobileAttachmentEditFailure.editableSketchCannotBeCropped }
+                markup = try MobileMarkupRequest(inspection: inspection, filename: target.filename)
+            } catch { self.error = error.localizedDescription }
+            markupBusy = false
+        }
+    }
+
+    /// The edit replaces the link; the original file stays for Undo, as with Crop.
+    private func finishMarkup(_ request: MobileMarkupRequest, edited: Data?) {
+        markup = nil
+        guard let edited else { return }
+        markupBusy = true
+        Task {
+            do {
+                try await editor.saveEditedAttachment(png: MobileAttachmentPicture.savable(edited), origin: request.origin, mode: .crop)
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+            markupBusy = false
+        }
     }
 }
 

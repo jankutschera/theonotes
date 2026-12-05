@@ -209,7 +209,7 @@ const GRID_CSS = `
   border-bottom: 1px solid var(--bc-color-table-border);
   cursor: text;
 }
-@media (pointer:coarse) { .bc-cell-menu { opacity:1;width:32px;height:40px; } .bc-cell { min-height:44px;padding-right:36px; } }
+@media (pointer:coarse) { .bc-cell > .bc-cell-menu { display:block;opacity:1;width:32px;height:40px;line-height:26px;background-color:transparent; } .bc-cell { min-height:44px;padding-right:36px; } .bc-cell[style*="text-align: right"] { padding-left:36px;padding-right:10px; } }
 .bc-head { font-weight: 700; background-color: var(--bc-color-table-header-bg); }
 .bc-cell-menu {
   position: absolute;
