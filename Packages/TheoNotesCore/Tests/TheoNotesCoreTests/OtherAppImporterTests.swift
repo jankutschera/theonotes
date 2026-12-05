@@ -57,6 +57,26 @@ import Testing
 
     // MARK: - Obsidian
 
+    @Test func notesSharingAFileNameGetDistinctTitlesAndTheirLinksFollow() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("vault-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        for (path, text) in [("Work/Index.md", "work body"), ("Personal/Index.md", "personal body"),
+                             ("Home.md", "[[Work/Index]] and [[Personal/Index|mine]]")] {
+            let url = vault.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let report = try importer.importObsidianVaults([vault])
+        #expect(report.created == 3)
+        let texts = try notes().map(\.text)
+        let home = try #require(texts.first { $0.hasPrefix("# Home") })
+        // Personal sorts before Work and keeps the plain name.
+        #expect(home.contains("[[Index (Work)]] and [[Index|mine]]"))
+        #expect(texts.contains { $0.hasPrefix("# Index (Work)\n") && $0.contains("work body") })
+        #expect(texts.contains { $0.hasPrefix("# Index\n") && $0.contains("personal body") })
+        #expect(report.warnings.contains { $0.contains("Index (Work)") })
+    }
+
     @Test(arguments: [false, true]) func anObsidianVaultKeepsTitlesFoldersAndLinks(asZip: Bool) throws {
         let vault = fixture("obsidian-vault")
         let report = try importer.importObsidianVaults([asZip ? try zipped(vault) : vault])
