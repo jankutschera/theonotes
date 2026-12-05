@@ -33,6 +33,7 @@ import {
 } from "@codemirror/search";
 import type { CommandTarget } from "./commands";
 import type { CommandArgs } from "../../bridge/protocol";
+import { revealEffects } from "./folding";
 import { isSearchHighlightActive, searchHighlightTransaction, stepCommand } from "./search-highlight";
 
 export type FindMode = "find" | "replace";
@@ -271,13 +272,43 @@ export function openFind(mode: FindMode) {
   };
 }
 
-/** Find Next / Previous (R32): the panel's match (selected) while it is open, else the highlight marker. */
+/**
+ * Find Next / Previous (R32): the panel's match (selected) while it is open, else the highlight
+ * marker; with neither, the next match of the last query (Use Selection for Find).
+ */
 export function findStep(direction: 1 | -1) {
   const marker = stepCommand(direction);
+  const step = direction === 1 ? cmFindNext : cmFindPrevious;
   return (target: CommandTarget): boolean => {
-    if (isView(target) && searchPanelOpen(target.state)) return (direction === 1 ? cmFindNext : cmFindPrevious)(target);
-    return marker(target);
+    if (!isView(target)) return marker(target);
+    if (searchPanelOpen(target.state)) return step(target);
+    if (isSearchHighlightActive(target.state) || !getSearchQuery(target.state).valid) return marker(target);
+    return step(target);
   };
+}
+
+/** The selected text becomes the find query; the panel stays as it is. Nothing without a selection. */
+export function useSelectionForFind(target: CommandTarget): boolean {
+  const { from, to } = target.state.selection.main;
+  if (!isView(target) || from === to) return false;
+  const effects: StateEffect<unknown>[] = [
+    setSearchQuery.of(new SearchQuery({ search: target.state.sliceDoc(from, to), literal: true })),
+  ];
+  // The note-list search highlight would otherwise keep Find Next.
+  if (isSearchHighlightActive(target.state)) {
+    const clear = searchHighlightTransaction(target.state, []).effects;
+    effects.push(...(Array.isArray(clear) ? clear : clear ? [clear] : []));
+  }
+  target.dispatch({ effects });
+  return true;
+}
+
+/** Scrolls the selection (or the caret) to the middle of the editor, unfolding and revealing it. */
+export function jumpToSelection(target: CommandTarget): boolean {
+  if (!isView(target)) return false;
+  const range = target.state.selection.main;
+  target.dispatch({ effects: [...revealEffects(target.state, range.from, range.to), EditorView.scrollIntoView(range, { y: "center" })] });
+  return true;
 }
 
 /** Escape in the text closes an open panel (the search highlight stays until the next search). */

@@ -47,5 +47,8 @@
   "setCalloutType",
   "insertMath",
   "foldAll",
-  "unfoldAll"
+  "unfoldAll",
+  "useSelectionForFind",
+  "jumpToSelection",
+  "insertFrontMatter"
 ]

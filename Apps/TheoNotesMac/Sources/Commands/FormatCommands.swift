@@ -6,16 +6,21 @@ import TheoNotesCore
 import SwiftUI
 
 extension EditorCommandName {
-    /// Edit ▸ Find ▸ Find… / Find and Replace… / Find Next / Find Previous: they also run in
-    /// read-only notes (the editor refuses replacing there).
-    var isFind: Bool { self == .find || self == .findAndReplace || self == .findNext || self == .findPrevious }
+    /// Edit ▸ Find ▸ …: they also run in read-only notes (the editor refuses replacing there).
+    var isFind: Bool {
+        switch self {
+        case .find, .findAndReplace, .findNext, .findPrevious, .useSelectionForFind, .jumpToSelection: true
+        default: false
+        }
+    }
 
     /// Commands that also run in read-only notes: the Find commands, Open Link (⇧⌘K / ⌥⇧⌘K:
     /// opening a link is not an edit, R36), and the ones that only fold or copy (Copy Table As,
     /// ⌘' Toggle Fold, Fold All, Unfold All).
     var runsInReadOnly: Bool {
         switch self {
-        case .find, .findAndReplace, .findNext, .findPrevious, .openLink, .copyTable, .toggleFold, .foldAll, .unfoldAll: true
+        case .find, .findAndReplace, .findNext, .findPrevious, .useSelectionForFind, .jumpToSelection,
+             .openLink, .copyTable, .toggleFold, .foldAll, .unfoldAll: true
         default: false
         }
     }
@@ -56,6 +61,8 @@ enum FindMenu {
         FormatMenuItem("Find and Replace…", .findAndReplace, KeyboardShortcut("f", modifiers: [.command, .option])),
         FormatMenuItem("Find Next", .findNext, KeyboardShortcut("g", modifiers: .command)),
         FormatMenuItem("Find Previous", .findPrevious, KeyboardShortcut("g", modifiers: [.command, .shift])),
+        FormatMenuItem("Use Selection for Find", .useSelectionForFind, KeyboardShortcut("e", modifiers: .command)),
+        FormatMenuItem("Jump to Selection", .jumpToSelection, KeyboardShortcut("j", modifiers: .command)),
     ]
 }
 
@@ -298,6 +305,7 @@ enum FormatMenu {
             // ⇧⌘0 is Dismiss Workspace (spec §4.2).
             FormatMenuItem("Time", .insertDate, args: ["style": .string("hours")], key("0", [.command, .shift, .control])),
         ]),
+        .item(FormatMenuItem("Insert Front Matter", .insertFrontMatter)),
     ]
 
     static var items: [FormatMenuItem] {
@@ -376,9 +384,9 @@ extension FormatTarget {
         editor.copyHeadingLinkAtCaret()
     }
 
-    /// Edit ▸ Paste From ▸ Code.
-    func pasteAsCode() {
-        editor.pasteAsCode()
+    /// Edit ▸ Paste From ▸ Code / Rich Text / HTML.
+    func paste(from source: PasteFrom) {
+        editor.paste(from: source)
     }
 
     /// A Format shortcut typed in the editor runs the menu's command right here, before the web view
@@ -433,12 +441,14 @@ struct FormatCommands: Commands {
     private var window: (any FormatTarget)? { FormatRouting.target(mainWindow: mainWindow, noteWindow: noteWindow) }
 
     var body: some Commands {
-        // Bear's Paste From ▸ Code (inventory §2.2.1), right after the pasteboard group; off like
-        // Format without an editable editor.
+        // Paste From (inventory §2.2.1), right after the pasteboard group; off like Format without
+        // an editable editor.
         CommandGroup(after: .pasteboard) {
-            Menu("Paste From") {
-                Button("Code") { window?.pasteAsCode() }
-                    .disabled(!state.enabled)
+            Menu(PasteFrom.menuTitle) {
+                ForEach(PasteFrom.allCases) { source in
+                    Button(source.title) { window?.paste(from: source) }
+                }
+                .disabled(!state.enabled)
             }
         }
         CommandMenu("Format") {

@@ -218,3 +218,27 @@ test("host callback query replaces the panel query literally without editing sou
   await expect(replaceField(page)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __baerchen: Hooks }).__baerchen.debugText())).toBe("alpha [a+b] and ALPHA [a+b]");
 });
+
+test("Use Selection for Find sets the query for ⌘G without opening the panel; Jump to Selection scrolls to it", async ({ page }) => {
+  await openWith(page, "needle");
+  // Added after the check above: a long document is only partly drawn.
+  await page.evaluate(() => (window as unknown as { __baerchen: Hooks }).__baerchen.mock.externalEdit({ from: 6, insert: `${"\nfiller".repeat(200)}\nneedle` }));
+  await page.evaluate(() => (window as unknown as { __baerchen: Hooks }).__baerchen.debugView().dispatch({ selection: { anchor: 0, head: 6 } }));
+  await command(page, "useSelectionForFind");
+  await expect(panel(page)).toHaveCount(0);
+  await command(page, "findNext");
+  await expect.poll(async () => (await selection(page)).anchor).toBeGreaterThan(6);
+  expect(await selectedText(page)).toBe("needle");
+  const scroller = page.locator(".cm-scroller");
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await command(page, "jumpToSelection");
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+});
+
+test("Use Selection for Find and Jump to Selection also run in a read-only note", async ({ page }) => {
+  await openWith(page, "two and two", true);
+  await page.evaluate(() => (window as unknown as { __baerchen: Hooks }).__baerchen.debugView().dispatch({ selection: { anchor: 0, head: 3 } }));
+  await command(page, "useSelectionForFind");
+  await command(page, "findNext");
+  await expect.poll(async () => (await selection(page)).anchor).toBe(8);
+});
