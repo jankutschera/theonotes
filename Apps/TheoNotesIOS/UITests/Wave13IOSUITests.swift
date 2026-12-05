@@ -44,17 +44,23 @@ import XCTest
         XCTAssertTrue(settings.waitForExistence(timeout: 30)); settings.tap()
     }
 
-    func testCommandFFocusesSearchAndEscapeClosesQuickOpen() {
+    func testCommandFFocusesSearch() {
         let app = launch()
         createNote("Keyboard fixture\nBody", app)
         app.typeKey("f", modifierFlags: .command)
-        let field = app.searchFields.firstMatch
-        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: app.searchFields.firstMatch)
         XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 30), .completed, "⌘F must focus the search field")
-        field.typeText("Keyb")
+    }
+
+    func testEscapeClosesQuickOpenWhileItsFieldHasTheKeyboard() {
+        let app = launch()
+        createNote("Escape fixture\nBody", app)
         app.typeKey("o", modifierFlags: .command)
         let title = app.staticTexts["Quick Open"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 30), "⌘O opens Quick Open")
+        let field = app.textFields["quick-open-query"].firstMatch
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 30), .completed)
         shot("Quick Open", app)
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(title.waitForNonExistence(timeout: 30), "Escape closes Quick Open")
@@ -115,7 +121,7 @@ import XCTest
         XCTAssertFalse(app.buttons["list-voice-note"].exists || app.buttons["new-note"].exists)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Voice fixture")).firstMatch.tap()
         shot("Select mode", app)
-        app.buttons["select-notes"].firstMatch.tap()
+        app.navigationBars.buttons["Done"].firstMatch.tap()
         let voice = app.buttons["list-voice-note"].firstMatch
         XCTAssertTrue(voice.waitForExistence(timeout: 30)); voice.tap()
         XCTAssertTrue(app.staticTexts["Voice Note"].firstMatch.waitForExistence(timeout: 60), app.debugDescription)

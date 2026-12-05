@@ -63,6 +63,10 @@ enum MobileSurface {
 }
 
 extension View {
+    /// Escape inside a focused text field never reaches the sheet's Cancel button shortcut.
+    func escapeCloses(_ close: @escaping () -> Void) -> some View {
+        onKeyPress(.escape) { close(); return .handled }
+    }
     /// No identity change between themes, so lists keep their scroll position.
     func mobileSurface(_ color: Color?) -> some View {
         scrollContentBackground(color == nil ? .automatic : .hidden).background { (color ?? .clear).ignoresSafeArea() }

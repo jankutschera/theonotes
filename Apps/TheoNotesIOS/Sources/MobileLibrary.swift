@@ -907,10 +907,10 @@ final class MobileLibrary {
                 if let access = privateAccess, note == nil || note?.isLocked == true || session.wasOriginallyLocked {
                     if session.wasOriginallyLocked {
                         recovered = try access.preserveProtectedBrowserRecovery(noteId: session.noteId, text: session.text,
-                                                                               baseRevision: session.revision, now: .now)
+                                                                               baseRevision: session.committedStoreRevision, now: .now)
                     } else {
                         recovered = try access.preserveBrowserRecovery(noteId: session.noteId, text: session.text,
-                                                                      baseRevision: session.revision, now: .now)
+                                                                      baseRevision: session.committedStoreRevision, now: .now)
                     }
                 } else {
                     recovered = try session.preserveBrowserRecoveryResult(text: session.text, baseRevision: session.revision)
