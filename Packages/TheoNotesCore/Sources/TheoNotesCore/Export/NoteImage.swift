@@ -54,9 +54,18 @@ public enum NoteImage {
         }
     }
 
-    /// `<stem>.jpg`, or `<stem> 1.jpg` … for a note in several parts.
-    public static func fileNames(stem: String, count: Int) -> [String] {
-        count == 1 ? [stem + ".jpg"] : (1...max(count, 1)).map { "\(stem) \($0).jpg" }
+    /// `<stem>.jpg`, or `<stem> 1.jpg` … for a note in several parts. `taken` holds the names other
+    /// notes of the export use (`AttachmentFiles.fileSystemKey`); numbered parts that would meet one
+    /// of them move to `<stem> (2) 1.jpg` ….
+    public static func fileNames(stem: String, count: Int, taken: Set<String> = []) -> [String] {
+        guard count > 1 else { return [stem + ".jpg"] }
+        var base = stem, attempt = 1
+        while true {
+            let names = (1...count).map { "\(base) \($0).jpg" }
+            if !names.contains(where: { taken.contains(AttachmentFiles.fileSystemKey($0)) }) { return names }
+            attempt += 1
+            base = "\(stem) (\(attempt))"
+        }
     }
 
     /// The first page of `pdf` at `scale` pixels per point, on white where the page paints nothing.

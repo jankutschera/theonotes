@@ -146,7 +146,8 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
     }
 
     private static func add(_ parts: [Data], stem: String, to directory: FileWrapper) {
-        for (name, data) in zip(NoteImage.fileNames(stem: stem, count: parts.count), parts) {
+        let taken = Set((directory.fileWrappers ?? [:]).keys.map(AttachmentFiles.fileSystemKey))
+        for (name, data) in zip(NoteImage.fileNames(stem: stem, count: parts.count, taken: taken), parts) {
             directory.addRegularFile(withContents: data, preferredFilename: name)
         }
     }

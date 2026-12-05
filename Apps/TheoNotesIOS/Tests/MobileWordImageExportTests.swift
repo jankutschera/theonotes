@@ -112,6 +112,16 @@ import UIKit
         #expect(jpegs.count == found.count)
     }
 
+    @Test func numberedPicturesInABatchLeaveAnotherNotesFileAlone() throws {
+        let folder = FileWrapper(directoryWithFileWrappers: [:])
+        let placeholder = folder.addRegularFile(withContents: Data(), preferredFilename: "Trip.jpg")
+        folder.addRegularFile(withContents: Data("other".utf8), preferredFilename: "Trip 1.jpg")
+        let tall = try #require(folder.fileWrappers?[placeholder])
+        MobileRenderedExport.addJPEG([Data("one".utf8), Data("two".utf8)], replacing: tall, named: "Trip.jpg", in: folder)
+        #expect(Set((folder.fileWrappers ?? [:]).keys) == ["Trip 1.jpg", "Trip (2) 1.jpg", "Trip (2) 2.jpg"])
+        #expect(folder.fileWrappers?["Trip 1.jpg"]?.regularFileContents == Data("other".utf8))
+    }
+
     @Test func mergedNotesBecomeOneFileInTheOrderGiven() async throws {
         let library = try makeLibrary()
         defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }

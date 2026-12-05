@@ -166,6 +166,16 @@ import Testing
         UISnapshot.copy(out.appendingPathComponent("Tall 2.jpg"), name: "note-jpg-tall-part-2.jpg")
     }
 
+    @Test func aTallNotesPartsLeaveAnotherNotesPictureAlone() async throws {
+        let tall = try add("Trip\n\n" + (1...300).map { "Paragraph \($0) of a long note." }.joined(separator: "\n\n"))
+        let short = try add("Trip 1\n\nShort.")
+        let report = await run(try selection([tall, short]), ExportSettings(format: .jpeg, keepTags: true))
+        #expect(report.errors == [])
+        #expect(report.exported == 2)
+        let names = contents(out)
+        #expect(names.contains("Trip 1.jpg") && names.contains("Trip (2) 1.jpg") && names.contains("Trip (2) 2.jpg"))
+    }
+
     @Test(arguments: [false, true])
     func thePictureHasTheChosenThemesBackgroundAndText(_ dark: Bool) async throws {
         let theme = try #require(ThemeCatalog.themes(dark ? .dark : .light).first)

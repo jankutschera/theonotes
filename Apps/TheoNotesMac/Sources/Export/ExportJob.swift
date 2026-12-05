@@ -163,6 +163,9 @@ struct ExportJob {
         let exporter = NoteExporter(store: store, paths: paths)
         let hrefs = settings.format == .html && settings.htmlLinksBetweenNotes ? Self.htmlTargets(plan.items) : [:]
         var staged: [Staged] = []
+        // The picture names each folder's notes own, so a tall note's numbered parts stay clear of them.
+        var pictureNames = Dictionary(grouping: plan.items, by: \.folder)
+            .mapValues { Set($0.map { AttachmentFiles.fileSystemKey($0.stem + ".jpg") }) }
         var cancelled = false
         for (index, item) in plan.items.enumerated() {
             if isCancelled() || Task.isCancelled {
@@ -175,7 +178,7 @@ struct ExportJob {
                 if sourceIDs.isEmpty { try environment.existingSession(for: item.noteId)?.flush() }
                 staged.append(try await build(
                     item, settings: settings, exporter: exporter, stage: stage, hrefs: hrefs,
-                    mayWrite: { !isCancelled() && !Task.isCancelled }))
+                    pictureNames: &pictureNames[item.folder, default: []], mayWrite: { !isCancelled() && !Task.isCancelled }))
             } catch is CancellationError {
                 cancelled = true
                 break
@@ -279,7 +282,7 @@ struct ExportJob {
 
     private func build(
         _ item: ExportItem, settings: ExportSettings, exporter: NoteExporter, stage: URL, hrefs: [String: [ExportItem]],
-        mayWrite: @MainActor () -> Bool
+        pictureNames: inout Set<String>, mayWrite: @MainActor () -> Bool
     ) async throws -> Staged {
         /// Rendering is asynchronous and can finish after the lock engaged: every write into the
         /// stage asks again right before it happens. A stale run stops as cancelled.
@@ -354,7 +357,9 @@ struct ExportJob {
                 for: note, mode: .document, theme: look.theme, appearance: look.appearance, typography: look.typography,
                 attachments: .assetURLs, wikiLinks: WikiLinkTargets.none, keepTags: settings.keepTags)
             let parts = try await renderer.jpegParts(request)
-            for (name, data) in zip(NoteImage.fileNames(stem: item.stem, count: parts.count), parts) {
+            let names = NoteImage.fileNames(stem: item.stem, count: parts.count, taken: pictureNames)
+            pictureNames.formUnion(names.map(AttachmentFiles.fileSystemKey))
+            for (name, data) in zip(names, parts) {
                 let file = folder.appendingPathComponent(name)
                 try checkpoint(file)
                 try data.write(to: file)

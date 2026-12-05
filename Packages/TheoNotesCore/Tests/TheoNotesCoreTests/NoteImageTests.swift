@@ -29,6 +29,12 @@ import Testing
         #expect(NoteImage.fileNames(stem: "Trip", count: 3) == ["Trip 1.jpg", "Trip 2.jpg", "Trip 3.jpg"])
     }
 
+    @Test func numberedPartsNeverTakeAnotherNotesName() {
+        let taken: Set = [AttachmentFiles.fileSystemKey("trip 1.jpg"), AttachmentFiles.fileSystemKey("Trip (2) 2.jpg")]
+        #expect(NoteImage.fileNames(stem: "Trip", count: 2, taken: taken) == ["Trip (3) 1.jpg", "Trip (3) 2.jpg"])
+        #expect(NoteImage.fileNames(stem: "Walk", count: 2, taken: taken) == ["Walk 1.jpg", "Walk 2.jpg"])
+    }
+
     @Test func aMeasuredPageIsReadAndAnEmptyAnswerRefused() throws {
         let layout = try NoteImage.Layout(measured: ["width": 816.0, "height": 1200.0, "breaks": [10.0, 20.0]])
         #expect(layout == NoteImage.Layout(width: 816, height: 1200, breaks: [10, 20]))
