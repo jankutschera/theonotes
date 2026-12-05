@@ -28,11 +28,18 @@ public struct NoteMergePlan: Equatable, Sendable {
     public init(notes: [Note], attachmentNames: (Note) -> [String]) {
         var parts: [String] = []
         var files: [File] = []
-        var used: Set<String> = []
-        for note in notes {
+        let present = notes.map(attachmentNames)
+        // A link whose file is missing keeps its name to itself, so no other note's file is shown there.
+        var used = Set(zip(notes, present).flatMap { note, names in
+            let found = Set(names.map(AttachmentFiles.fileSystemKey))
+            return NoteParser.attachmentOccurrences(in: TextNormalization.normalizeLineEndings(note.text))
+                .map { AttachmentFiles.fileSystemKey($0.filename) }
+                .filter { !found.contains($0) }
+        })
+        for (note, names) in zip(notes, present) {
             let references = AttachmentReferences(text: note.text)
             var renamed: [String: String] = [:]
-            for source in attachmentNames(note).sorted() where references.references(source) {
+            for source in names.sorted() where references.references(source) {
                 guard let name = AttachmentFiles.uniqueCandidates(source).first(where: {
                     !used.contains(AttachmentFiles.fileSystemKey($0))
                 }) else { continue }

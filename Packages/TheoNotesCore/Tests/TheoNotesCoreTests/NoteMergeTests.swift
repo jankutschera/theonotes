@@ -72,6 +72,20 @@ import GRDB
         #expect(attachments.url(for: "pic.png", noteId: b.id) != nil)
     }
 
+    /// A link whose file is missing must not start showing another note's file of the same name.
+    @Test(arguments: [false, true]) func aMissingFileKeepsItsNameToItself(missingFirst: Bool) throws {
+        let a = try store.create(text: "A\n![](pic.png)", now: t0)
+        let b = try store.create(text: "B", now: t0)
+        _ = try attachments.add(data: Data("two".utf8), filename: "pic.png", to: b.id)
+        _ = try store.updateText(id: b.id, text: "B\n![](pic.png)", expectedRevision: b.revision, now: t0)
+        let result = try store.merge(missingFirst ? [a.id, b.id] : [b.id, a.id], now: t1)
+        let merged = try #require(try reload(result.mergedID))
+        let parts = ["A\n![](pic.png)", "B\n![](pic%202.png)"]
+        #expect(merged.text == (missingFirst ? parts : parts.reversed()).joined(separator: "\n\n"))
+        #expect(attachments.url(for: "pic.png", noteId: merged.id) == nil)
+        #expect(attachments.url(for: "pic 2.png", noteId: merged.id) != nil)
+    }
+
     @Test func pinsCarryOverAndAnAllArchivedMergeStaysArchived() throws {
         let a = try store.create(text: "A #work", now: t0)
         let b = try store.create(text: "B", now: t0)
