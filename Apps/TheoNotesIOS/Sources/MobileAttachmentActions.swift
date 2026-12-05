@@ -543,7 +543,7 @@ private struct MobileAttachmentQuickLook: UIViewControllerRepresentable {
     static func copyFailureMessage(targetMayRemain: Bool, detail: String) -> String {
         "The draft was kept. " + detail + (targetMayRemain
             ? " A new empty note may have been left behind. You can delete that note after checking it; your original recovery draft is unchanged."
-            : " If the original changed or is unavailable, choose Recovered Sketches and restore in a new note.")
+            : " If the original changed or is unavailable, choose Sketch Drafts and restore in a new note.")
     }
     static func createNewTarget(library: MobileLibrary, protected: Bool) throws -> String {
         guard !library.appLocked, !library.isClosed, !library.isClosing, !library.libraryOperationBusy else { throw MobileSketchDraftHost.Failure.stale }
