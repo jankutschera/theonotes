@@ -90,7 +90,7 @@ extension MainWindowState {
     /// Export Note ▸ <format> (Note menu and ⋯): the format is chosen, the folder panel follows.
     func exportNote(_ id: String, as format: ExportFormat) {
         guard !isExportBlocked else { return }
-        exporter.exportSelection([id])
+        exporter.exportNote(id, as: format)
     }
 
     /// Share ▸ <format> (Note menu and ⋯).
