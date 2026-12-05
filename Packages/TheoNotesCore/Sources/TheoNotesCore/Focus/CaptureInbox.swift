@@ -15,11 +15,15 @@ public struct CaptureRequest: Codable, Equatable, Sendable {
     public let targetNoteId: String?
     public let text: String
     public let files: [String]
+    /// Tags a note made from this item gets.
+    public let tags: [String]?
 
-    public enum Mode: String, Codable, Sendable { case save, append }
+    /// `append` adds at the end of the target, `prepend` below its title.
+    public enum Mode: String, Codable, Sendable { case save, append, prepend }
 
     public init(
-        version: Int = 1, itemId: String, mode: Mode, targetNoteId: String? = nil, text: String, files: [String] = []
+        version: Int = 1, itemId: String, mode: Mode, targetNoteId: String? = nil, text: String, files: [String] = [],
+        tags: [String]? = nil
     ) {
         self.version = version
         self.itemId = itemId
@@ -27,6 +31,7 @@ public struct CaptureRequest: Codable, Equatable, Sendable {
         self.targetNoteId = targetNoteId
         self.text = text
         self.files = files
+        self.tags = tags
     }
 }
 
@@ -44,6 +49,8 @@ public struct CaptureInbox: Sendable {
     static let maxTextBytes = 2 * 1024 * 1024
     static let maxRequestBytes = 8 * 1024 * 1024
     static let maxFiles = 10
+    public static let maxTags = 20
+    public static let maxTagBytes = 200
     static let maxFileBytes = 25 * 1024 * 1024
     static let maxTotalBytes = 50 * 1024 * 1024
     /// A `.tmp` folder untouched for this long was abandoned.
@@ -106,7 +113,7 @@ public struct CaptureInbox: Sendable {
         return Set(names.filter { $0.hasSuffix(".capture") }.compactMap { name in
             let request = try? Self.readRequest(
                 in: directory.appendingPathComponent(name), itemId: String(name.dropLast(".capture".count)))
-            return request?.mode == .append ? request?.targetNoteId : nil
+            return request?.mode != .save ? request?.targetNoteId : nil
         })
     }
 
@@ -147,7 +154,7 @@ public struct CaptureInbox: Sendable {
                 let itemId = String(name.dropLast(".capture".count))
                 do {
                     let request = try Self.readRequest(in: url, itemId: itemId)
-                    if request.mode == .append, let target = request.targetNoteId, held.contains(target) { continue }
+                    if request.mode != .save, let target = request.targetNoteId, held.contains(target) { continue }
                     let noteId = try apply(
                         request, from: url, store: store, attachments: attachments, now: now,
                         afterNoteWrite: afterNoteWrite)
@@ -185,12 +192,14 @@ public struct CaptureInbox: Sendable {
             }
             return noteId
         }
-        if request.mode == .append, let target = request.targetNoteId,
+        if request.mode != .save, let target = request.targetNoteId,
            let appended = try append(request, to: target, from: item, store: store, now: now, afterNoteWrite: afterNoteWrite) {
             return appended
         }
         let names = Self.plannedNames(request.files)
-        let text = Self.join(request.text, names.map(AttachmentMarkdown.link(for:)))
+        let text = try Self.tagged(
+            Self.join(request.text, names.map(AttachmentMarkdown.link(for:))), with: request.tags ?? [],
+            position: Settings(db: store.db).tagPosition)
         try store.write { db in
             if try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM capture_receipt WHERE itemId = ?)", arguments: [request.itemId]) == true {
                 return
@@ -243,8 +252,9 @@ public struct CaptureInbox: Sendable {
                 try AttachmentFiles.record(batch, in: db)
                 let payload = Self.join(request.text, imported.map { AttachmentMarkdown.link(for: $0.filename) })
                 if !payload.isEmpty {
-                    _ = try NoteStore.writeText(
-                        id: target, text: Self.appended(payload, to: note.text), expectedRevision: note.revision, now: now, in: db)
+                    let text = request.mode == .prepend
+                        ? Self.prepended(payload, to: note.text) : Self.appended(payload, to: note.text)
+                    _ = try NoteStore.writeText(id: target, text: text, expectedRevision: note.revision, now: now, in: db)
                 }
                 try Self.writeReceipt(itemId: request.itemId, noteId: target, now: now, in: db)
                 return target
@@ -304,7 +314,10 @@ public struct CaptureInbox: Sendable {
         if request.version != 1 { return "unsupported version" }
         if !isValidId(request.itemId) { return "bad item id" }
         if let target = request.targetNoteId, !isValidId(target) { return "bad target note id" }
-        if request.mode == .append, request.targetNoteId == nil { return "append without a target" }
+        if request.mode != .save, request.targetNoteId == nil { return "append without a target" }
+        if let tags = request.tags, tags.count > maxTags || tags.contains(where: { $0.utf8.count > maxTagBytes }) {
+            return "too many or too long tags"
+        }
         if request.text.utf8.count > maxTextBytes { return "text too long" }
         if request.files.count > maxFiles { return "too many files" }
         if !request.files.allSatisfy(isValidFileName) { return "bad file name" }
@@ -346,6 +359,31 @@ public struct CaptureInbox: Sendable {
         if existing.isEmpty { return payload }
         let trailing = existing.reversed().prefix { $0 == "\n" }.count
         return existing + String(repeating: "\n", count: max(0, 2 - trailing)) + payload
+    }
+
+    /// `payload` below the title line and the tag lines under it, a blank line on both sides.
+    static func prepended(_ payload: String, to existing: String) -> String {
+        if existing.isEmpty { return payload }
+        let lines = existing.components(separatedBy: "\n")
+        var top = NoteParser.bodyStartLine(in: existing)
+        guard top < lines.count else { return appended(payload, to: existing) }
+        let tagLines = Set(NoteParser.tagOnlyLines(in: existing))
+        while tagLines.contains(top + 1) { top += 1 }
+        let head = lines[...top].joined(separator: "\n") + "\n\n" + payload
+        let rest = lines[(top + 1)...].drop { $0.allSatisfy(\.isWhitespace) }
+        // Only blank lines followed: a final line break stays a final line break.
+        if rest.isEmpty { return top + 1 < lines.count ? head + "\n" : head }
+        return head + "\n\n" + rest.joined(separator: "\n")
+    }
+
+    /// `text` with a line of the usable `tags` it does not carry yet.
+    static func tagged(_ text: String, with tags: [String], position: TagPosition) throws -> String {
+        let usable = tags.filter { (try? NoteStore.tagToken($0)) != nil }
+        let tokens = try NoteStore.newNoteTagTokens(
+            carrying: NoteParser.metadata(for: text).tags, extraTags: usable, workspace: nil)
+        guard !tokens.isEmpty else { return text }
+        let line = tokens.joined(separator: " ")
+        return text.isEmpty ? line : NoteStore.addingTagLine(line, to: text, position: position)
     }
 
     static func canTakeText(_ note: Note?) -> Bool {
