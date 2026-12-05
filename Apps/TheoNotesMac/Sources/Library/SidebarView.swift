@@ -60,9 +60,6 @@ extension NoteType {
 }
 
 extension TagNode {
-    /// `OutlineGroup` children: nil for a leaf, so it gets no disclosure triangle.
-    var childNodes: [TagNode]? { children.isEmpty ? nil : children }
-
     /// The tag's own icon when it names an SF Symbol, else its default TagCon (keyword match on
     /// the last path component, else `number`).
     var symbolName: String {
@@ -163,6 +160,8 @@ struct SidebarView: View {
     var exportTag: ((String) -> Void)?
     /// The Trash row's Empty Trash…: asks first, like File ▸ Empty Trash…
     var emptyTrash: (() -> Void)?
+    /// The tag list's order and its header menu; nil (previews, tests) keeps name order without the menu.
+    var settings: SettingsModel?
 
     @State private var dropTargetTag: String?
     @State private var editing: TagEditRequest?
@@ -215,10 +214,10 @@ struct SidebarView: View {
                 }
             }
             if !model.tagTree.isEmpty {
-                Section("Tags") {
-                    OutlineGroup(orderedTags, children: \.childNodes) { tag in
-                        tagRow(tag)
-                    }
+                Section {
+                    ForEach(orderedTags) { TagBranch(tag: $0, model: model, row: tagRow) }
+                } header: {
+                    tagsHeader
                 }
             }
         }
@@ -311,7 +310,26 @@ struct SidebarView: View {
     }
 
     private var orderedTags: [TagNode] {
-        model.tagTree.filter(\.isPinned) + model.tagTree.filter { !$0.isPinned }
+        (settings?.tagSortOrder ?? .name).sorted(model.tagTree)
+    }
+
+    private var tagsHeader: some View {
+        HStack {
+            Text("Tags")
+            Spacer(minLength: 4)
+            if let settings {
+                Menu {
+                    TagListMenuItems(settings: settings, model: model)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Tag List Options")
+                .accessibilityLabel("Tag List Options")
+            }
+        }
     }
 
     /// The Notes row in a workspace: the tag's name and icon, and the ⇅ menu with

@@ -155,7 +155,7 @@ import UniformTypeIdentifiers
         let name = BackupModel.defaultFileName(Date(timeIntervalSince1970: 1_792_000_000))
         #expect(name.hasPrefix("Theo Notes Backup 20"))
         #expect(name.hasSuffix(".theonotes-backup"))
-        #expect(!name.contains("Bear") && !name.contains("Theo Notes"))
+        #expect(!name.contains("Bear"))
     }
 
     // MARK: - Restore: Replace All

@@ -297,6 +297,12 @@ final class AppModel {
         NSApp.activate()
     }
 
+    /// The Open Theo Notes global shortcut and menu bar item: the main window in front, from any app.
+    func showMainWindowFromAnywhere() {
+        showMainWindow()
+        NSApp.activate()
+    }
+
     /// File ▸ New Note (⌘N) from a note window: in the frontmost main window.
     func newNoteInMainWindow() {
         guard !isLocked else { return }

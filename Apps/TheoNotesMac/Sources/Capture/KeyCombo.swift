@@ -13,6 +13,11 @@ struct KeyCombo: Codable, Equatable, Sendable {
         keyCode: 45,
         modifiers: NSEvent.ModifierFlags([.control, .option, .command]).rawValue)
 
+    /// Control + Option + Command + O (`kVK_ANSI_O` = 31).
+    static let defaultOpenApp = KeyCombo(
+        keyCode: 31,
+        modifiers: NSEvent.ModifierFlags([.control, .option, .command]).rawValue)
+
     // shortcut: fixed ANSI table (letters and digits), other keys have no character; extend when the recorder allows them.
     private static let characters: [UInt32: String] = [
         0: "a", 11: "b", 8: "c", 2: "d", 14: "e", 3: "f", 5: "g", 4: "h", 34: "i", 38: "j", 40: "k", 37: "l", 46: "m",
