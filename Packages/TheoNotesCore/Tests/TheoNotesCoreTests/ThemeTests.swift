@@ -300,7 +300,7 @@ import Testing
         #expect(all.map(\.order) == all.map(\.order).sorted())
         #expect(Set(all.map(\.id)).count == all.count)
         #expect(ThemeCatalog.themes(.light).allSatisfy { $0.appearance == .light })
-        #expect(ThemeCatalog.theme(id: "baerchen-red")?.name == "Theo Red")
+        #expect(ThemeCatalog.theme(id: "baerchen-red")?.name == "Theo Teal")
         #expect(ThemeCatalog.theme(id: "nope") == nil)
     }
 

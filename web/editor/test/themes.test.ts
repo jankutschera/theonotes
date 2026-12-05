@@ -168,7 +168,7 @@ describe("schema consistency", () => {
 });
 
 describe("theme files", () => {
-  test("at least Theo Red exists", () => {
+  test("at least Theo Teal exists", () => {
     expect(themes.map((t) => t.id)).toContain("baerchen-red");
   });
 
@@ -254,7 +254,7 @@ describe("own themes", () => {
     }
   });
 
-  test("only Theo Red records deviations (the others have no upstream palette)", () => {
+  test("only Theo Teal records deviations (the others have no upstream palette)", () => {
     for (const id of ["baerchen-dark", "high-contrast", "oled-black"]) expect(byId(id).deviations, id).toEqual([]);
   });
 
@@ -400,7 +400,7 @@ describe("public palette tints (M7-R13)", () => {
     "color-callout-caution-bg",
   ];
   const shellTints = ["search-highlight", "selection"];
-  // All 18 themes, the app's own four included (the call-out note background of Theo Red and High
+  // All 18 themes, the app's own four included (the call-out note background of Theo Teal and High
   // Contrast was ΔE 5.7 and is raised; no theme is exempt from the visibility floor).
   const covered = themes;
 
