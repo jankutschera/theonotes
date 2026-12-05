@@ -689,7 +689,8 @@ class Renderer {
     const size = typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? formatBytes(bytes) : null;
     const name = escapeHTML(a.filename);
     if (this.rich) {
-      if (a.kind === "image") this.emit(`[${name}]`);
+      // An image with a source is an `<img>` the host packs into an RTFD; without one, its name.
+      if (a.kind === "image") this.emit(src === undefined ? `[${name}]` : `<img src="${escapeHTML(src)}" alt="${name}">`);
       else this.emit(src === undefined ? name : `<a href="${escapeHTML(src)}">${name}</a>`);
       return a.to;
     }

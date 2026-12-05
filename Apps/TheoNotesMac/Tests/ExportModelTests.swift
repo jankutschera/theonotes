@@ -67,7 +67,14 @@ final class FakeExportService: ExportService {
     }
 
     /// The panel is a test seam: it records what it was shown and lets the test answer it.
+    /// `shown` holds the folder panels; the format chooser of a single note records into `formats`
+    /// and answers itself at once unless `holdsFormat`.
     final class PanelProbe {
+        var formats: [(title: String, settings: ExportSettings)] = []
+        var holdsFormat = false
+        var chooseFormat: ((ExportSettings) -> Void)?
+        var cancelFormat: (() -> Void)?
+        var folderOnly: [Bool] = []
         var shown: [(title: String, settings: ExportSettings)] = []
         var answer: ((URL, ExportSettings) -> Void)?
         var cancel: (() -> Void)?
@@ -76,13 +83,85 @@ final class FakeExportService: ExportService {
     private func model(
         _ service: FakeExportService, probe: PanelProbe = PanelProbe(), keepTags: Bool = true
     ) -> ExportModel {
-        ExportModel(
-            service: service, defaults: defaults, keepTags: { keepTags },
-            panel: { title, settings, completion, cancelled in
+        func folder(_ only: Bool) -> ExportModel.PanelPresenter {
+            { title, settings, completion, cancelled in
+                probe.folderOnly.append(only)
                 probe.shown.append((title, settings))
                 probe.answer = completion
                 probe.cancel = cancelled
-            })
+            }
+        }
+        return ExportModel(
+            service: service, defaults: defaults, keepTags: { keepTags }, panel: folder(false),
+            formatChooser: { title, settings, _, completion, cancelled in
+                probe.formats.append((title, settings))
+                probe.chooseFormat = completion
+                probe.cancelFormat = cancelled
+                if !probe.holdsFormat { completion(settings) }
+            },
+            folderPanel: folder(true))
+    }
+
+    // MARK: - One note: the format first, then the folder (W1)
+
+    @Test func oneNoteAsksForTheFormatFirstAndThenForTheFolder() async {
+        let service = FakeExportService()
+        let probe = PanelProbe()
+        probe.holdsFormat = true
+        let model = model(service, probe: probe)
+        model.exportSelection(["a"])
+        #expect(probe.formats.map(\.title) == ["Export Note"])
+        #expect(probe.shown.isEmpty)
+        #expect(model.isChoosing)
+        var chosen = probe.formats[0].settings
+        chosen.format = .pdf
+        probe.chooseFormat?(chosen)
+        #expect(probe.shown.map(\.title) == ["Export Note"])
+        #expect(probe.shown[0].settings.format == .pdf)
+        #expect(probe.folderOnly == [true])
+        #expect(model.isChoosing)
+        probe.answer?(destination, probe.shown[0].settings)
+        await settled(model)
+        #expect(service.runs.first?.settings.format == .pdf)
+        #expect(model.lastSettings.format == .pdf)
+    }
+
+    @Test func severalNotesAndTagTreesKeepTheOnePanel() {
+        let probe = PanelProbe()
+        let first = model(FakeExportService(), probe: probe)
+        first.exportSelection(["a", "b"])
+        probe.cancel?()
+        first.exportTagTree("work")
+        #expect(probe.formats.isEmpty)
+        #expect(probe.folderOnly == [false, false])
+    }
+
+    @Test(arguments: [true, false])
+    func cancellingEitherStepStartsNothing(_ atFormat: Bool) {
+        let service = FakeExportService()
+        let probe = PanelProbe()
+        probe.holdsFormat = atFormat
+        let model = model(service, probe: probe)
+        model.exportSelection(["a"])
+        if atFormat { probe.cancelFormat?() } else { probe.cancel?() }
+        #expect(!model.isChoosing && model.phase == .idle && service.runs.isEmpty)
+        #expect(probe.shown.count == (atFormat ? 0 : 1))
+    }
+
+    @Test func aFormatChosenAfterTheWindowClosedShowsNoFolderPanel() {
+        let probe = PanelProbe()
+        probe.holdsFormat = true
+        let model = model(FakeExportService(), probe: probe)
+        model.exportSelection(["a"])
+        model.close()
+        probe.chooseFormat?(probe.formats[0].settings)
+        #expect(probe.shown.isEmpty && !model.isChoosing)
+    }
+
+    @Test func theMenuSaysWhetherOneNoteIsExported() {
+        #expect(ExportTarget.selection(["a"]).menuTitle == "Export Note…")
+        #expect(ExportTarget.selection(["a", "b"]).menuTitle == "Export Notes…")
+        #expect(ExportTarget.tagTree("work").menuTitle == "Export Notes…")
     }
 
     private func settled(_ model: ExportModel) async {
@@ -315,7 +394,7 @@ final class FakeExportService: ExportService {
             exported: 3, skippedLocked: 2, missingAttachments: ["n1/photo.jpg", "n2/scan.pdf"],
             errors: ["Plan: disk full"], destination: destination)
         let summary = ExportReportSummary(report, wasCancelled: false)
-        #expect(summary.headline == "3 notes exported.")
+        #expect(summary.headline == "3 notes exported to out.")
         #expect(summary.lockedLine == "2 locked notes were not exported")
         #expect(summary.missingAttachments == ["n1/photo.jpg", "n2/scan.pdf"])
         #expect(summary.errors == ["Plan: disk full"])
@@ -323,7 +402,7 @@ final class FakeExportService: ExportService {
 
         let one = ExportReportSummary(
             ExportJobReport(exported: 1, skippedLocked: 1, destination: destination), wasCancelled: false)
-        #expect(one.headline == "1 note exported.")
+        #expect(one.headline == "1 note exported to out.")
         #expect(one.lockedLine == "1 locked note was not exported")
         #expect(one.missingAttachments.isEmpty)
 

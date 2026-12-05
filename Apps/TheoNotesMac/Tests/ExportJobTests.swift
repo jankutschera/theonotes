@@ -59,6 +59,11 @@ import Testing
         try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// An RTFD package's `TXT.rtf`: AppKit marks a picture with a raw 0xAC byte, so it is not UTF-8.
+    private func packageText(_ package: URL) throws -> String {
+        String(decoding: try Data(contentsOf: package.appendingPathComponent("TXT.rtf")), as: UTF8.self)
+    }
+
     private func dates(_ url: URL) throws -> (created: Date, modified: Date) {
         let values = try url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         return (try #require(values.creationDate), try #require(values.contentModificationDate))
@@ -97,7 +102,8 @@ import Testing
         #expect(report.missingAttachments == [])
         #expect(report.destination == out)
 
-        let file = out.appendingPathComponent("Export Me." + format.fileExtension)
+        // The note has a picture, so rich text is a package.
+        let file = out.appendingPathComponent("Export Me." + (format == .rtf ? "rtfd" : format.fileExtension))
         try expectDates(file, note)
         switch format {
         case .markdown:
@@ -124,8 +130,8 @@ import Testing
             #expect((document.string ?? "").contains("bold words"))
             #expect(contents(out) == ["Export Me.pdf"])
         case .rtf:
-            #expect(try text(file).hasPrefix("{\\rtf1"))
-            #expect(contents(out) == ["Export Me.rtf"])
+            #expect(try packageText(file).hasPrefix("{\\rtf1"))
+            #expect(contents(out) == ["Export Me.rtfd"])
         case .docx:
             #expect(Array(try Data(contentsOf: file).prefix(4)) == [0x50, 0x4B, 0x03, 0x04])
             #expect(contents(out) == ["Export Me.docx"])
@@ -205,6 +211,36 @@ import Testing
         #expect(contents(out.appendingPathComponent("Export Me")) == ["a.pdf"])
     }
 
+    @Test func htmlWithoutAttachmentsKeepsTheNamesAndInlinesNothing() async throws {
+        let note = try add(Self.everything, files: [("photo.png", Self.png), ("a.pdf", Data("%PDF-1.4".utf8))])
+        let report = await run(
+            try selection([note]), ExportSettings(format: .html, keepTags: true, htmlEmbedImages: true, includeAttachments: false))
+        #expect(report.errors == [])
+        let html = try text(out.appendingPathComponent("Export Me.html"))
+        #expect(html.contains("photo.png") && html.contains("a.pdf"))
+        #expect(!html.contains("data:image/png") && !html.contains("<img"))
+        #expect(html.range(of: #"class="bc-file[^"]* bc-missing""#, options: .regularExpression) == nil)
+        #expect(contents(out) == ["Export Me.html"])
+    }
+
+    @Test(arguments: [ExportFormat.markdown, .html])
+    func aNoteLockedWhileItsFileIsBuiltOffTheMainActorIsNotPlaced(_ format: ExportFormat) async throws {
+        let note = try add("Soon Locked\n\nSecret.\n", 1)
+        let plan = try selection([note])
+        var job = ExportJob(environment: environment, renderer: NoteRenderer(environment: environment))
+        job.afterBackgroundWork = { [environment] in
+            try? environment.database.pool.write { db in
+                try db.execute(
+                    sql: "UPDATE note SET isLocked = 1, text = '', encryptedPayload = x'0102' WHERE id = ?", arguments: [note.id])
+            }
+        }
+        let report = await job.run(
+            plan, settings: ExportSettings(format: format, keepTags: true), destination: out,
+            progress: { _, _ in }, isCancelled: { false })
+        #expect(report.exported == 0 && report.skippedLocked == 1 && report.errors == [])
+        #expect(!FileManager.default.fileExists(atPath: out.path))
+    }
+
     @Test func htmlReportsAMissingAttachmentFile() async throws {
         let note = try add("Gone\n\n[a.pdf](a.pdf)<!-- {\"embed\":\"true\"} -->\n", files: [("a.pdf", Data("%PDF-1.4".utf8))])
         try FileManager.default.removeItem(at: environment.paths.attachments.appendingPathComponent("\(note.id)/a.pdf"))
@@ -248,10 +284,30 @@ import Testing
 
     // MARK: - RTF
 
-    @Test func rtfHasBoldAndAListAndNoImageData() async throws {
+    @Test func rtfWithPicturesIsAnRTFDPackageThatHoldsThem() async throws {
+        let note = try add(
+            "Rich\n\nSome **bold** text.\n\n![](red%20square.png)\n\n[a.pdf](a.pdf)<!-- {\"embed\":\"true\"} -->\n",
+            files: [("red square.png", Self.png), ("a.pdf", Data("%PDF-1.4".utf8))])
+        let report = await run(try selection([note]), ExportSettings(format: .rtf, keepTags: true))
+        #expect(report.errors == [])
+        #expect(report.missingAttachments == [])
+        #expect(contents(out) == ["Rich.rtfd"])
+        let package = out.appendingPathComponent("Rich.rtfd")
+        #expect(contents(package) == ["TXT.rtf", "red square.png"])
+        #expect(try Data(contentsOf: package.appendingPathComponent("red square.png")) == Self.png)
+        let rtf = try packageText(package)
+        #expect(rtf.contains("\\NeXTGraphic red square.png"))
+        #expect(rtf.contains("bold") && rtf.contains("a.pdf"))
+        try expectDates(package, note)
+        // Nothing existing is replaced.
+        let again = await run(try selection([note]), ExportSettings(format: .rtf, keepTags: true))
+        #expect(again.exported == 0 && again.errors.count == 1)
+    }
+
+    @Test func rtfHasBoldAndAListAndNoImageDataWithAttachmentsOff() async throws {
         let note = try add(
             "Rich\n\nSome **bold** text.\n\n- apples\n- pears\n\n![](photo.jpg)\n", files: [("photo.jpg", Self.png)])
-        let report = await run(try selection([note]), ExportSettings(format: .rtf, keepTags: true))
+        let report = await run(try selection([note]), ExportSettings(format: .rtf, keepTags: true, includeAttachments: false))
         #expect(report.errors == [])
         let rtf = try text(out.appendingPathComponent("Rich.rtf"))
         #expect(rtf.hasPrefix("{\\rtf1"))
@@ -475,7 +531,7 @@ import Testing
     }
 
     @Test func formatsHaveTitlesAndExtensions() {
-        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text (RTF)", "Plain Text", "Word (DOCX)"])
+        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Word (DOCX)"])
         #expect(ExportFormat.allCases.map(\.fileExtension) == ["md", "textbundle", "html", "pdf", "rtf", "txt", "docx"])
         #expect(ExportFormat.allCases.map(\.id) == ExportFormat.allCases.map(\.rawValue))
     }

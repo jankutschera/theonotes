@@ -32,12 +32,38 @@ enum GettingStartedMenu {
     }
 }
 
-/// The item sits at the end of the Help menu, after the items the system puts there.
+/// Help ▸ Theo Notes Support and Website. They open in the browser and show nothing of the library,
+/// so App Lock does not turn them off.
+enum HelpLink: CaseIterable, Identifiable {
+    case support, website
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .support: "Theo Notes Support"
+        case .website: "Website"
+        }
+    }
+
+    var url: URL {
+        switch self {
+        case .support: ProjectLinks.support
+        case .website: ProjectLinks.website
+        }
+    }
+}
+
+/// The items sit at the end of the Help menu, after the items the system puts there.
 struct GettingStartedCommands: Commands {
     let app: AppModel?
 
     var body: some Commands {
         CommandGroup(after: .help) {
+            ForEach(HelpLink.allCases) { link in
+                Button(link.title) { NSWorkspace.shared.open(link.url) }
+            }
+            Divider()
             Button(GettingStartedMenu.title) { app?.restoreGettingStartedNotes() }
                 .disabled(GettingStartedMenu.isDisabled(app: app))
         }

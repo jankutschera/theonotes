@@ -95,9 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Nil in unit-test runs and without a library.
     private(set) var captureFromAnywhere: CaptureFromAnywhere?
     private(set) var captureHotKey: CaptureHotKeyController?
+    private(set) var openAppHotKey: CaptureHotKeyController?
     /// Settings ▸ Capture; reads the hot key controller when it is used, not when it is made.
     private(set) lazy var captureSettingsModel = CaptureSettingsModel(
-        settings: captureSettings, hotKey: { [unowned self] in captureHotKey }, loginItem: SystemLoginItem())
+        settings: captureSettings, hotKey: { [unowned self] in $0 == .capture ? captureHotKey : openAppHotKey },
+        loginItem: SystemLoginItem())
     /// The first delegate, the one SwiftUI made; lets tests reach the live settings.
     static private(set) weak var live: AppDelegate?
 
@@ -214,6 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             captureHotKey = CaptureHotKeyController(
                 settings: captureSettings, registrar: GlobalHotKey(), onPress: { captureFromAnywhere.capture() })
             captureHotKey?.apply()
+            openAppHotKey = CaptureHotKeyController(
+                slot: .openApp, settings: captureSettings, registrar: GlobalHotKey(id: 2),
+                onPress: { [weak self] in self?.app?.showMainWindowFromAnywhere() })
+            openAppHotKey?.apply()
         }
         app?.environment.startOCR()
         startAutomationSocket()

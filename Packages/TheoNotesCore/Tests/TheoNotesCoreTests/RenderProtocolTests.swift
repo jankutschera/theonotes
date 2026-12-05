@@ -142,6 +142,11 @@ import GRDB
         #expect(assets.attachmentSources[image] == "baerchen-asset://attachment/\(note.id)/photo%202.png")
         #expect(assets.attachmentSources[sheet] == "baerchen-asset://attachment/\(note.id)/Q1%20%28final%29.pdf")
 
+        // Rich text with pictures: images only, so other files stay plain names.
+        let pictures = try request(saved, attachments: .images)
+        #expect(Set(pictures.attachmentSources.keys) == [image, vector])
+        #expect(pictures.attachmentSources[image] == "baerchen-asset://attachment/\(note.id)/photo%202.png")
+
         let none = try request(saved, attachments: .none)
         #expect(none.attachmentSources.isEmpty)
         #expect(none.attachmentSizes == [image: 7, sheet: 2048, vector: 6])

@@ -11,15 +11,23 @@ import Observation
 protocol ExportService {
     func plan(ids: [String]) throws -> ExportPlan.Result
     func plan(tagTree: String) throws -> ExportPlan.Result
+    /// The theme the PDF popup's default item names.
+    var lightThemeName: String { get }
     func run(
         _ plan: ExportPlan.Result, settings: ExportSettings, destination: URL,
         progress: (Int, Int) -> Void, isCancelled: () -> Bool
     ) async -> ExportJobReport
 }
 
+extension ExportService {
+    var lightThemeName: String { "Default" }
+}
+
 @MainActor
 struct LiveExportService: ExportService {
     let environment: AppEnvironment
+
+    var lightThemeName: String { ExportPanel.lightThemeName(environment.appearance.snapshot) }
 
     func plan(ids: [String]) throws -> ExportPlan.Result {
         ExportPlan.selection(try environment.store.exportCandidates(ids: ids))
@@ -50,6 +58,14 @@ enum ExportTarget: Equatable {
     }
 }
 
+extension ExportTarget {
+    /// The menu item for this target: it says when exactly one note is exported (W1).
+    var menuTitle: String {
+        if case .selection(let ids) = self, ids.count == 1 { return "Export Note…" }
+        return "Export Notes…"
+    }
+}
+
 /// When File ▸ Export Notes… is enabled: not while an import, an export or a restore runs, and
 /// only with something to export.
 enum ExportCommandAvailability {
@@ -77,7 +93,7 @@ struct ExportReportSummary: Equatable {
         } else if report.exported == 0 {
             headline = "Nothing was exported."
         } else {
-            headline = "\(report.exported) \(report.exported == 1 ? "note" : "notes") exported."
+            headline = "\(report.exported) \(report.exported == 1 ? "note" : "notes") exported to \(report.destination.lastPathComponent)."
         }
         lockedLine = report.skippedLocked == 0
             ? nil
@@ -90,8 +106,9 @@ struct ExportReportSummary: Equatable {
 }
 
 /// File ▸ Export Notes…, the note list's Export… and a tag's Export Notes…. One run at a time per
-/// window. Each start shows the folder panel first; the run then goes through `ExportJob`, which
-/// copies attachments on the main actor, so a progress sheet with Cancel stays up.
+/// window. Each start shows the folder panel first, for exactly one note after the format chooser
+/// (W1); the run then goes through `ExportJob`, which copies attachments on the main actor, so a
+/// progress sheet with Cancel stays up.
 @MainActor
 @Observable
 final class ExportModel {
@@ -110,6 +127,13 @@ final class ExportModel {
         _ completion: @escaping @MainActor (URL, ExportSettings) -> Void, _ cancelled: @escaping @MainActor () -> Void
     ) -> Void
 
+    /// Asks for the format of a one-note export before any folder panel. Exactly one of `completion`
+    /// or `cancelled` is called.
+    typealias FormatPresenter = @MainActor (
+        _ title: String, _ settings: ExportSettings, _ lightThemeName: String,
+        _ completion: @escaping @MainActor (ExportSettings) -> Void, _ cancelled: @escaping @MainActor () -> Void
+    ) -> Void
+
     static let defaultsKey = "Export.settings"
 
     private(set) var phase: Phase = .idle
@@ -122,21 +146,27 @@ final class ExportModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let keepTags: @MainActor () -> Bool
     @ObservationIgnored private let panel: PanelPresenter
+    @ObservationIgnored private let formatChooser: FormatPresenter
+    @ObservationIgnored private let folderPanel: PanelPresenter
     @ObservationIgnored private var cancelRequested = false
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private(set) var runTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - keepTags: Settings ▸ General "Keep tags when exporting", read when a run starts.
-    ///   - panel: `ExportPanel.choose` in the app.
+    ///   - panel: `ExportPanel.choose` in the app: folder and format in one (several notes, tag trees).
+    ///   - formatChooser, folderPanel: the two steps of a one-note export.
     init(
         service: any ExportService, defaults: UserDefaults = .standard, keepTags: @escaping @MainActor () -> Bool,
-        panel: @escaping PanelPresenter
+        panel: @escaping PanelPresenter, formatChooser: @escaping FormatPresenter = ExportPanel.chooseFormat,
+        folderPanel: @escaping PanelPresenter = ExportPanel.chooseFolder
     ) {
         self.service = service
         self.defaults = defaults
         self.keepTags = keepTags
         self.panel = panel
+        self.formatChooser = formatChooser
+        self.folderPanel = folderPanel
     }
 
     var isRunning: Bool {
@@ -184,7 +214,9 @@ final class ExportModel {
     /// Export the notes `ids` (in list order) flat into the chosen folder.
     func exportSelection(_ ids: [String]) {
         guard !ids.isEmpty else { return }
-        begin(title: ids.count == 1 ? "Export Note" : "Export \(ids.count) Notes") { try $0.plan(ids: ids) }
+        let plan: (any ExportService) throws -> ExportPlan.Result = { try $0.plan(ids: ids) }
+        guard ids.count == 1 else { return begin(title: "Export \(ids.count) Notes", plan: plan) }
+        beginOne(title: "Export Note", plan: plan)
     }
 
     /// Export the tag `path` with its sub-tags as nested folders.
@@ -192,11 +224,30 @@ final class ExportModel {
         begin(title: "Export #\(path)") { try $0.plan(tagTree: path) }
     }
 
-    private func begin(title: String, plan: @escaping (any ExportService) throws -> ExportPlan.Result) {
-        guard !isClosed, !isRunning, !isChoosing, phase == .idle else { return }
+    private var canBegin: Bool { !isClosed && !isRunning && !isChoosing && phase == .idle }
+
+    private func beginOne(title: String, plan: @escaping (any ExportService) throws -> ExportPlan.Result) {
+        guard canBegin else { return }
         isChoosing = true
-        panel(
-            title, lastSettings,
+        formatChooser(
+            title, lastSettings, service.lightThemeName,
+            { [weak self] chosen in
+                guard let self else { return }
+                self.isChoosing = false
+                guard !self.isClosed else { return }
+                self.begin(title: title, plan: plan, settings: chosen, panel: self.folderPanel)
+            },
+            { [weak self] in self?.isChoosing = false })
+    }
+
+    private func begin(
+        title: String, plan: @escaping (any ExportService) throws -> ExportPlan.Result,
+        settings: ExportSettings? = nil, panel: PanelPresenter? = nil
+    ) {
+        guard canBegin else { return }
+        isChoosing = true
+        (panel ?? self.panel)(
+            title, settings ?? lastSettings,
             { [weak self] destination, chosen in
                 guard let self else { return }
                 self.isChoosing = false

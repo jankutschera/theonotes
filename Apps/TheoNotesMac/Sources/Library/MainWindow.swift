@@ -508,7 +508,7 @@ struct MainWindow: View {
             SidebarView(
                 model: state.model, showNoteCounts: state.settings.snapshot.showNoteCounts, pane: $pane,
                 exportTag: state.isExportBlocked ? nil : { state.exporter.exportTagTree($0) },
-                emptyTrash: { state.confirm(.emptyTrash) })
+                emptyTrash: { state.confirm(.emptyTrash) }, settings: state.settings)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         } content: {
             NoteListView(state: state, pane: $pane)
@@ -525,6 +525,7 @@ struct MainWindow: View {
         .focusedSceneValue(\.noteListFocused, state.bridge.isNoteListFocused)
         .focusedSceneValue(\.windowCommandState, windowCommandState)
         .focusedSceneValue(\.editorMenuState, state.editorMenuState)
+        .modifier(SelectionCommandState(editor: state.editor))
         .focusedSceneValue(\.infoPanel, state.info)
         .onChange(of: state.model.scope) { state.saveSelection() }
         .modifier(WorkspaceTracking(state: state))

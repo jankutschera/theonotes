@@ -12,6 +12,8 @@ import SwiftUI
 @Observable
 final class SettingsModel {
     private(set) var snapshot: TheoNotesCore.Settings.Snapshot
+    /// Not part of the snapshot; only this model writes it.
+    private(set) var tagSortOrder: TagSortOrder
 
     @ObservationIgnored private let settings: TheoNotesCore.Settings
     @ObservationIgnored private var observation: Task<Void, Never>?
@@ -20,6 +22,7 @@ final class SettingsModel {
         let settings = TheoNotesCore.Settings(db: database)
         self.settings = settings
         snapshot = (try? settings.snapshot()) ?? TheoNotesCore.Settings.Snapshot()
+        tagSortOrder = (try? settings.value(.tagSortOrder)) ?? .name
         observation = Task { [weak self] in
             do {
                 for try await snapshot in settings.observe() {
@@ -42,6 +45,11 @@ final class SettingsModel {
         } catch {
             appLogger.error("setting \(key.name, privacy: .public) not saved: \(error)")
         }
+    }
+
+    func setTagSortOrder(_ order: TagSortOrder) {
+        set(.tagSortOrder, order)
+        tagSortOrder = (try? settings.value(.tagSortOrder)) ?? tagSortOrder
     }
 
     func binding<Value>(_ key: SettingKey<Value>, _ path: KeyPath<TheoNotesCore.Settings.Snapshot, Value>) -> Binding<Value> {

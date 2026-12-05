@@ -196,6 +196,8 @@ extension FocusedValues {
     @Entry var windowCommandState: WindowCommandState?
     /// The Format menu's enabled state and checkmarks (`MainWindowState.editorMenuState`).
     @Entry var editorMenuState: EditorMenuState?
+    /// Note ▸ New Note from Selection: the window's editor has a selection (`SelectionCommandState`).
+    @Entry var hasEditorSelection: Bool?
 }
 
 /// Menu bar commands (inventory §2.17.1): File ▸ New Note / New Window / Empty Trash, Note ▸ …,
@@ -209,6 +211,7 @@ struct TheoNotesCommands: Commands {
     @FocusedValue(\.noteWindow) private var noteWindow
     @FocusedValue(\.windowCommandState) private var windowCommandState
     @FocusedValue(\.editorMenuState) private var editorMenuState
+    @FocusedValue(\.hasEditorSelection) private var hasEditorSelection
     @AppStorage(FormattingBar.shownKey) private var showsFormattingBar = true
 
     private var state: NoteCommandState { focusedState ?? .unavailable }
@@ -246,6 +249,12 @@ struct TheoNotesCommands: Commands {
             Button("Empty Trash…") { window?.confirm(.emptyTrash) }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
                 .disabled(!state.canEmptyTrash)
+        }
+        CommandGroup(after: .appSettings) {
+            if AppLockMenu.isShown(app: app) {
+                Button(AppLockMenu.lockNowTitle) { app?.environment.appLock.lockNow() }
+                    .disabled(app?.isLocked == true)
+            }
         }
         // No system Show/Hide Toolbar (⌥⌘T) or Customize Toolbar, so ⌥⌘T has one owner,
         // Format ▸ Table ▸ Create Table, as in Bear.
@@ -296,6 +305,9 @@ struct TheoNotesCommands: Commands {
             Divider()
             Button("Duplicate") { window?.model.duplicateSelected() }
                 .disabled(!state.canDuplicate)
+            Button(NewNoteFromSelection.title) { app?.newNoteFromSelection(main: window, noteWindow: noteWindow) }
+                .keyboardShortcut(NewNoteFromSelection.shortcut)
+                .disabled(NewNoteFromSelection.isDisabled(app: app, hasSelection: hasEditorSelection == true))
             Button(state.readOnlyTitle) { window?.model.toggleReadOnlySelected() }
                 .disabled(!state.canSetReadOnly)
             Button(NoteCommandMenu.copyLink) { window?.model.copyLinkSelected() }
@@ -379,6 +391,10 @@ struct TheoNotesCommands: Commands {
                 if let settings = app?.settings { NoteSortMenuItems(settings: settings) }
             }
             .disabled(app == nil)
+            Menu(TagListMenu.submenu) {
+                if let app { TagListMenuItems(settings: app.settings, model: window?.model) }
+            }
+            .disabled(app == nil || app?.isLocked == true)
             // No keyboard shortcut: its buttons use single keys inside the sheet.
             Button("Sort Inbox") { window?.showSortInbox() }
                 .disabled(window == nil || !state.canSortInbox)
