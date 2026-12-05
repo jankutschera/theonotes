@@ -9,6 +9,14 @@ import Testing
 /// `THEONOTES_SNAPSHOT_DIR` (CI sets it and uploads the folder). Without it the view is only rendered.
 @MainActor
 enum UISnapshot {
+    /// An exported file as a review sample, next to the screens; nothing without the folder.
+    static func copy(_ file: URL, name: String) {
+        guard let path = ProcessInfo.processInfo.environment["THEONOTES_SNAPSHOT_DIR"], !path.isEmpty else { return }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? FileManager.default.copyItem(at: file, to: directory.appendingPathComponent(name))
+    }
+
     static func write(
         _ view: some View, size: CGSize, name: String, appearance: NSAppearance.Name = .aqua
     ) async throws {

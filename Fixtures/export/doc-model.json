@@ -1,0 +1,238 @@
+{
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "heading": 1,
+      "runs": [
+        {
+          "text": "Heading "
+        },
+        {
+          "bold": true,
+          "text": "one"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "runs": [
+        {
+          "text": "Plain "
+        },
+        {
+          "italic": true,
+          "text": "it"
+        },
+        {
+          "text": " "
+        },
+        {
+          "strike": true,
+          "text": "gone"
+        },
+        {
+          "text": " "
+        },
+        {
+          "underline": true,
+          "text": "under"
+        },
+        {
+          "text": " "
+        },
+        {
+          "code": true,
+          "text": "x < y"
+        },
+        {
+          "text": " "
+        },
+        {
+          "highlight": "#ffeaa0",
+          "text": "marked"
+        },
+        {
+          "text": " and a "
+        },
+        {
+          "href": "https://example.com/?a=1&b=2",
+          "text": "link"
+        },
+        {
+          "text": "."
+        },
+        {
+          "br": true
+        },
+        {
+          "text": "second line"
+        },
+        {
+          "superscript": true,
+          "text": "1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 1,
+        "level": 0,
+        "kind": "bullet"
+      },
+      "runs": [
+        {
+          "text": "fruit"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 2,
+        "level": 1,
+        "kind": "bullet"
+      },
+      "runs": [
+        {
+          "text": "apples"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 1,
+        "level": 0,
+        "kind": "task"
+      },
+      "runs": [
+        {
+          "text": "☑ done"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 3,
+        "level": 0,
+        "kind": "ordered",
+        "start": 3
+      },
+      "runs": [
+        {
+          "text": "three"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 3,
+        "level": 0,
+        "kind": "ordered",
+        "start": 3
+      },
+      "runs": [
+        {
+          "text": "four"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "quote": 1,
+      "runs": [
+        {
+          "text": "quoted"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          {
+            "runs": [
+              {
+                "text": "Name"
+              }
+            ],
+            "header": true,
+            "align": "left"
+          },
+          {
+            "runs": [
+              {
+                "text": "Qty"
+              }
+            ],
+            "header": true,
+            "align": "right"
+          }
+        ],
+        [
+          {
+            "runs": [
+              {
+                "text": "Tea"
+              }
+            ],
+            "align": "left"
+          },
+          {
+            "runs": [
+              {
+                "text": "2"
+              },
+              {
+                "br": true
+              },
+              {
+                "text": "3"
+              }
+            ],
+            "align": "right"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "code",
+      "text": "let x  = 1\n  y"
+    },
+    {
+      "kind": "rule"
+    },
+    {
+      "kind": "paragraph",
+      "runs": [
+        {
+          "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGO4GewPRwzEcQBw0hex4MqUMAAAAABJRU5ErkJggg==",
+          "alt": "p.png",
+          "width": 120
+        },
+        {
+          "text": " [gone.png]"
+        }
+      ]
+    },
+    {
+      "kind": "rule"
+    },
+    {
+      "kind": "paragraph",
+      "list": {
+        "id": 4,
+        "level": 0,
+        "kind": "ordered"
+      },
+      "runs": [
+        {
+          "text": "foot"
+        }
+      ]
+    }
+  ]
+}

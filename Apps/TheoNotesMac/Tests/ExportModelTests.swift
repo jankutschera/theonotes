@@ -158,6 +158,40 @@ final class FakeExportService: ExportService {
         #expect(probe.shown.isEmpty && !model.isChoosing)
     }
 
+    @Test func mergingIsOfferedForSeveralNotesAndTagTreesAndRemembered() async {
+        let service = FakeExportService()
+        let probe = PanelProbe()
+        let model = model(service, probe: probe)
+        model.exportSelection(["a", "b"])
+        var chosen = probe.shown[0].settings
+        #expect(chosen.offersMerge && !chosen.mergeIntoOneFile)
+        chosen.mergeIntoOneFile = true
+        probe.answer?(destination, chosen)
+        await settled(model)
+        #expect(service.runs.last?.settings.mergeIntoOneFile == true)
+        model.dismiss()
+        model.exportTagTree("work")
+        #expect(probe.shown.last?.settings.offersMerge == true && probe.shown.last?.settings.mergeIntoOneFile == true)
+        probe.answer?(destination, probe.shown.last!.settings)
+        await settled(model)
+        model.dismiss()
+        // One note has nothing to merge with, and the stored choice stays.
+        model.exportNote("a", as: .html)
+        #expect(probe.shown.last?.settings.offersMerge == false)
+        #expect(probe.shown.last?.settings.format == .html)
+        probe.answer?(destination, probe.shown.last!.settings)
+        await settled(model)
+        #expect(service.runs.last?.settings.mergeIntoOneFile == false)
+        #expect(model.lastSettings.mergeIntoOneFile)
+    }
+
+    @Test func aMergedReportSaysItIsOneFile() {
+        var report = ExportJobReport(destination: URL(fileURLWithPath: "/tmp/out"))
+        report.exported = 1
+        report.merged = 3
+        #expect(ExportReportSummary(report, wasCancelled: false).headline == "3 notes exported as one file to out.")
+    }
+
     @Test func theMenuSaysWhetherOneNoteIsExported() {
         #expect(ExportTarget.selection(["a"]).menuTitle == "Export Note…")
         #expect(ExportTarget.selection(["a", "b"]).menuTitle == "Export Notes…")

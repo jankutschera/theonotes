@@ -19,7 +19,7 @@ extension NoteExport {
     public static func batch(notes: [Note], format: BatchFormat, tagRoot: String? = nil, fileExtension: String? = nil,
                              options: ExportOptions = ExportOptions(), paths: inout [String: String],
                              attachmentURL: (String, String) throws -> URL?) throws -> FileWrapper {
-        guard fileExtension == nil || ["md", "txt", "html", "pdf", "rtf"].contains(fileExtension!) else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard fileExtension == nil || ["md", "txt", "html", "pdf", "rtf", "docx", "jpg"].contains(fileExtension!) else { throw CocoaError(.fileWriteInvalidFileName) }
         paths = [:]
         let root = FileWrapper(directoryWithFileWrappers: [:])
         var directories: [String: FileWrapper] = ["": root]

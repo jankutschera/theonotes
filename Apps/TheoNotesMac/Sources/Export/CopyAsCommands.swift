@@ -146,6 +146,7 @@ struct CopyAsCommands: Commands {
                     Button(format.title) { copy(format) }
                         .keyboardShortcut(format.shortcut)
                 }
+                CopyHighlightsButton(app: app)
                 Divider()
                 CopyAsKeepTags(settings: app?.settings)
             }
