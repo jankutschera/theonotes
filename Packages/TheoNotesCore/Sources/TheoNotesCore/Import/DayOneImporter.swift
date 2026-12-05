@@ -137,19 +137,22 @@ struct DayOneEntry {
     }
 
     /// Day One writes ordinary punctuation with a backslash (`done\.`). The backslash goes, except
-    /// where dropping it would make a list item, and inside fenced code.
+    /// where dropping it would make a list item, and in code or math (as the app's parser reads them).
     static func unescaping(_ text: String) -> String {
-        var fenced = false
-        return text.components(separatedBy: "\n").map { line in
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                fenced.toggle()
-                return line
-            }
-            if fenced { return line }
+        var lines = text.components(separatedBy: "\n")
+        for prose in NoteParser.proseScan(text).lines {
+            var scalars = Array(lines[prose.index].unicodeScalars)
             // `\- x`, `1\. x`: keep what is at the start of a line.
-            let head = line.range(of: #"^\s*\d*\\[-+.)]"#, options: .regularExpression)?.upperBound ?? line.startIndex
-            return String(line[..<head]) + String(line[head...])
-                .replacingOccurrences(of: #"\\([.!(){}\-+])"#, with: "$1", options: .regularExpression)
-        }.joined(separator: "\n")
+            let line = lines[prose.index]
+            let head = line.range(of: #"^\s*\d*\\[-+.)]"#, options: .regularExpression)
+                .map { line[..<$0.upperBound].unicodeScalars.count } ?? 0
+            let spans = InlineScanner.scan(prose.scalars, startsInComment: false, commentMayContinue: false).spans
+            for span in spans.reversed() where span.kind == .escape && span.range.lowerBound >= head
+                && ".!(){}-+".unicodeScalars.contains(scalars[span.range.lowerBound + 1]) {
+                scalars.remove(at: span.range.lowerBound)
+            }
+            lines[prose.index] = String(String.UnicodeScalarView(scalars))
+        }
+        return lines.joined(separator: "\n")
     }
 }

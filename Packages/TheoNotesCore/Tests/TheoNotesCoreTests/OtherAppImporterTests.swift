@@ -141,6 +141,13 @@ import Testing
 
     // MARK: - Day One
 
+    @Test func dayOneEscapesGoOnlyFromProse() {
+        #expect(DayOneEntry.unescaping(#"Use `a\.b` here\."#) == #"Use `a\.b` here."#)
+        #expect(DayOneEntry.unescaping("~~~\nkeep\\.this\n~~~\ndone\\.") == "~~~\nkeep\\.this\n~~~\ndone.")
+        #expect(DayOneEntry.unescaping(#"1\. not a list \(really\)"#) == #"1\. not a list (really)"#)
+        #expect(DayOneEntry.unescaping(#"a literal \\. stays"#) == #"a literal \\. stays"#)
+    }
+
     @Test(arguments: [false, true]) func aDayOneExportBringsTextTagsAndMedia(asZip: Bool) throws {
         let folder = fixture("day-one")
         let report = try importer.importDayOne([asZip ? try zipped(folder) : folder])
