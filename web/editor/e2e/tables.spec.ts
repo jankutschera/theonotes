@@ -589,6 +589,24 @@ test("the cell ⋯ button shows on hover, is aria-hidden and posts tableMenu wit
   expect(await hooks(page).text()).toBe(grid.replace("| e | f |", "| e | f |\n|  |  |"));
 });
 
+test.describe("touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("every cell shows its ⋯ button and a tap posts tableMenu without leaving the grid", async ({ page }) => {
+    await openWith(page, grid, grid.length);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const button = cell(page, 2, 1).locator(".bc-cell-menu");
+    await expect(button).toBeVisible();
+    const before = await hooks(page).selection();
+    await button.tap();
+    await expect.poll(async () => (await hooks(page).sent("tableMenu")).length).toBe(1);
+    expect((await hooks(page).sent("tableMenu"))[0]).toMatchObject({ row: 2, column: 1 });
+    expect(await hooks(page).selection()).toEqual(before);
+    await expect(rendered(page)).toHaveCount(1);
+    expect(await hooks(page).text()).toBe(grid);
+  });
+});
+
 test("a ⋯ button on a padded cell of a ragged row names that column", async ({ page }) => {
   await openWith(page, doc, 0);
   await cell(page, 3, 2).hover();
