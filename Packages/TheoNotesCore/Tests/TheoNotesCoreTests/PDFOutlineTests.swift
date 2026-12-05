@@ -48,4 +48,12 @@ import Testing
         PDFOutline.add([], to: document)
         #expect(document.outlineRoot == nil)
     }
+
+    @Test func aRebuiltDocumentKeepsItsOutlineWhenWritten() throws {
+        let document = PDFDocument.rebuilt(try textPDF(["Alpha"]))
+        PDFOutline.add([RenderedHeading(level: 1, text: "Alpha", anchor: "h-1")], to: document)
+        let data = try #require(document.dataRepresentation())
+        let written = try #require(PDFDocument(data: data))
+        #expect(written.outlineRoot?.child(at: 0)?.label == "Alpha")
+    }
 }

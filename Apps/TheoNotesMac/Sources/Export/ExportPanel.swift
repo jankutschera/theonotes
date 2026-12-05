@@ -6,30 +6,92 @@ import TheoNotesCore
 
 /// The folder panel of an export: an open panel for directories with an accessory view for the
 /// format and its options ("Convert note links to HTML links" and "Embed images" for HTML
-/// only, a theme for PDF only; A9: "Include attachments" for Markdown, TextBundle and HTML, "Put
-/// images inside the file" for Markdown only).
+/// only, a theme for PDF only; A9: "Include attachments" for Markdown, TextBundle, HTML and Rich
+/// Text (pictures make an RTFD package), "Put images inside the file" for Markdown only).
+///
+/// One note asks the other way round (W1): the same options in a small chooser first, then a
+/// plain folder panel.
 @MainActor
 enum ExportPanel {
     static func choose(
         title: String, settings: ExportSettings, lightThemeName: String = "Default",
         completion: @escaping @MainActor (URL, ExportSettings) -> Void, cancelled: @escaping @MainActor () -> Void = {}
     ) {
+        let (panel, accessory) = folderPanel(
+            title: title, settings: settings, lightThemeName: lightThemeName, formatChosen: false)
+        run(panel, settings: { accessory?.settings ?? settings }, completion: completion, cancelled: cancelled)
+    }
+
+    /// The folder of a one-note export; `settings` already carry the chosen format.
+    static func chooseFolder(
+        title: String, settings: ExportSettings,
+        completion: @escaping @MainActor (URL, ExportSettings) -> Void, cancelled: @escaping @MainActor () -> Void
+    ) {
+        let (panel, _) = folderPanel(title: title, settings: settings, lightThemeName: "Default", formatChosen: true)
+        run(panel, settings: { settings }, completion: completion, cancelled: cancelled)
+    }
+
+    static func folderPanel(
+        title: String, settings: ExportSettings, lightThemeName: String, formatChosen: Bool
+    ) -> (NSOpenPanel, ExportPanelAccessory?) {
         let panel = NSOpenPanel()
         panel.title = title
         panel.prompt = "Export"
-        panel.message = "Choose the folder to export into."
+        panel.message = formatChosen
+            ? "Choose the folder for the \(settings.format.title) export." : "Choose the folder to export into."
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
+        guard !formatChosen else { return (panel, nil) }
         let accessory = ExportPanelAccessory(settings: settings, lightThemeName: lightThemeName)
         panel.accessoryView = accessory.view
+        return (panel, accessory)
+    }
+
+    /// The chooser of a one-note export: format and that format's options.
+    static func formatAlert(title: String, settings: ExportSettings, lightThemeName: String) -> (NSAlert, ExportPanelAccessory) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = "Choose a format. You pick the folder next."
+        // The alert has its own margin: a small inset lines the options up with its text.
+        let accessory = ExportPanelAccessory(settings: settings, lightThemeName: lightThemeName, sideInset: 6)
+        alert.accessoryView = accessory.view
+        alert.addButton(withTitle: "Choose Folder…")
+        alert.addButton(withTitle: "Cancel")
+        return (alert, accessory)
+    }
+
+    static func chooseFormat(
+        title: String, settings: ExportSettings, lightThemeName: String,
+        completion: @escaping @MainActor (ExportSettings) -> Void, cancelled: @escaping @MainActor () -> Void
+    ) {
+        let (alert, accessory) = formatAlert(title: title, settings: settings, lightThemeName: lightThemeName)
         let handler: (NSApplication.ModalResponse) -> Void = { response in
-            // The accessory is read before the panel goes away.
-            let chosen = accessory.settings
-            let url = panel.url
             MainActor.assumeIsolated {
-                if response == .OK, let url { completion(url, chosen) } else { cancelled() }
+                let chosen = accessory.settings
+                // The next turn: this sheet is gone before the folder panel asks for the window.
+                Task { @MainActor in
+                    if response == .alertFirstButtonReturn { completion(chosen) } else { cancelled() }
+                }
+            }
+        }
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window, completionHandler: handler)
+        } else {
+            handler(alert.runModal())
+        }
+    }
+
+    private static func run(
+        _ panel: NSOpenPanel, settings: @escaping @MainActor () -> ExportSettings,
+        completion: @escaping @MainActor (URL, ExportSettings) -> Void, cancelled: @escaping @MainActor () -> Void
+    ) {
+        let handler: (NSApplication.ModalResponse) -> Void = { response in
+            MainActor.assumeIsolated {
+                // The accessory is read before the panel goes away.
+                let chosen = settings()
+                if response == .OK, let url = panel.url { completion(url, chosen) } else { cancelled() }
             }
         }
         if let window = NSApp.keyWindow {
@@ -67,9 +129,11 @@ final class ExportPanelAccessory: NSObject {
     private let optionsStack = NSStackView()
 
     /// The popup's first item: the light-slot theme, which is also what a nil id means.
-    static func defaultThemeTitle(_ lightThemeName: String) -> String { "Light theme (\(lightThemeName))" }
+    static func defaultThemeTitle(_ lightThemeName: String) -> String {
+        lightThemeName == "Default" ? "Same as Light mode" : "Same as Light mode (\(lightThemeName))"
+    }
 
-    init(settings: ExportSettings, lightThemeName: String) {
+    init(settings: ExportSettings, lightThemeName: String, sideInset: CGFloat = 20) {
         self.settings = settings
         super.init()
 
@@ -80,7 +144,6 @@ final class ExportPanelAccessory: NSObject {
         formatPopup.selectItem(at: ExportFormat.allCases.firstIndex(of: settings.format) ?? 0)
         formatPopup.target = self
         formatPopup.action = #selector(changed(_:))
-        formatPopup.setAccessibilityLabel("Format")
 
         themePopup.addItem(withTitle: Self.defaultThemeTitle(lightThemeName))
         themePopup.lastItem?.representedObject = nil
@@ -96,7 +159,6 @@ final class ExportPanelAccessory: NSObject {
         }
         themePopup.target = self
         themePopup.action = #selector(changed(_:))
-        themePopup.setAccessibilityLabel("Theme")
 
         for box in [linksCheckbox, embedCheckbox, attachmentsCheckbox, markdownEmbedCheckbox] {
             box.target = self
@@ -109,6 +171,16 @@ final class ExportPanelAccessory: NSObject {
         attachmentsCheckbox.setAccessibilityLabel("Include attachments")
 
         let formatLabel = NSTextField(labelWithString: "Format:")
+        // VoiceOver reads the visible label as the popup's name.
+        formatPopup.setAccessibilityTitleUIElement(formatLabel)
+        themePopup.setAccessibilityTitleUIElement(themeLabel)
+        // One label column and one popup column for Format and Theme.
+        for views in [[formatLabel, themeLabel], [formatPopup, themePopup]] {
+            let width = views.map(\.intrinsicContentSize.width).max() ?? 0
+            for view in views { view.widthAnchor.constraint(equalToConstant: ceil(width)).isActive = true }
+        }
+        formatLabel.alignment = .right
+        themeLabel.alignment = .right
         let formatRow = NSStackView(views: [formatLabel, formatPopup])
         formatRow.spacing = 8
         let themeRow = NSStackView(views: [themeLabel, themePopup])
@@ -123,7 +195,7 @@ final class ExportPanelAccessory: NSObject {
         markdownEmbedRow.identifier = NSUserInterfaceItemIdentifier("markdownEmbedRow")
         embedRow.identifier = NSUserInterfaceItemIdentifier("embedRow")
         optionsStack.setViews([formatRow, attachmentsCheckbox, markdownEmbedRow, linksCheckbox, embedRow, themeRow], in: .top)
-        optionsStack.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
+        optionsStack.edgeInsets = NSEdgeInsets(top: 10, left: sideInset, bottom: 10, right: sideInset)
         optionsStack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(optionsStack)
         // Top and sides only: the height is fixed below, so hidden rows leave their space empty.
@@ -151,7 +223,7 @@ final class ExportPanelAccessory: NSObject {
     private func refresh() {
         let format = selectedFormat
         linksCheckbox.isHidden = format != .html
-        attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html].contains(format)
+        attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html, .rtf].contains(format)
         markdownEmbedCheckbox.superview?.isHidden = format != .markdown
         embedCheckbox.superview?.isHidden = format != .html
         // Nothing to put inside the file while attachments are left out.

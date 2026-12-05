@@ -2,6 +2,7 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import TheoNotesCore
+import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -30,6 +31,14 @@ enum MobileExportFormat: String, CaseIterable {
     var contentType: UTType {
         switch self { case .markdown, .plainText: .plainText; case .textBundle: .textBundle; case .html: .html; case .pdf: .pdf; case .rtf: .rtf }
     }
+    /// Rich text with pictures is an RTFD package (a folder), so its name and type follow the wrapper.
+    func fileExtension(for wrapper: FileWrapper) -> String { self == .rtf && wrapper.isDirectory ? "rtfd" : fileExtension }
+    func contentType(for wrapper: FileWrapper) -> UTType { self == .rtf && wrapper.isDirectory ? .rtfd : contentType }
+}
+
+/// The theme of an exported or printed PDF; empty means it looks like the app does now.
+enum MobilePDFTheme {
+    static let key = "export.pdfThemeId"
 }
 
 @MainActor
@@ -37,6 +46,7 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     private var continuation: CheckedContinuation<Void, Error>?
     private var timeout: Task<Void, Never>?
+    private var headings: [RenderedHeading] = []
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -48,6 +58,7 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
     }
 
     func load(_ html: String) async throws {
+        headings = Self.headings(in: html)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 self.continuation = continuation
@@ -79,10 +90,30 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
         guard renderer.numberOfPages > 0 else { throw CocoaError(.fileWriteUnknown) }
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: title, kCGPDFContextCreator as String: "Theo Notes"]
-        return UIGraphicsPDFRenderer(bounds: renderer.paperRect, format: format).pdfData { context in
+        let printed = UIGraphicsPDFRenderer(bounds: renderer.paperRect, format: format).pdfData { context in
             for page in 0..<renderer.numberOfPages {
                 context.beginPage(); renderer.drawPage(at: page, in: renderer.paperRect)
             }
+        }
+        guard !headings.isEmpty, let loaded = PDFDocument(data: printed) else { return printed }
+        let document = PDFDocument.rebuilt(loaded)
+        PDFOutline.add(headings, to: document)
+        return document.dataRepresentation() ?? printed
+    }
+
+    /// The headings of an exported page, for the PDF outline. Note text is escaped in it, so every
+    /// `<hN>` is a real heading.
+    private static func headings(in html: String) -> [RenderedHeading] {
+        guard let expression = try? NSRegularExpression(
+            pattern: #"<h([1-6])\b[^>]*>(.*?)</h\1>"#, options: [.dotMatchesLineSeparators]) else { return [] }
+        return expression.matches(in: html, range: NSRange(html.startIndex..., in: html)).enumerated().compactMap { index, match in
+            guard let level = Range(match.range(at: 1), in: html).flatMap({ Int(html[$0]) }),
+                  let body = Range(match.range(at: 2), in: html) else { return nil }
+            let text = String(html[body]).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&quot;", with: "\"")
+                .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&lt;", with: "<")
+                .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+            return RenderedHeading(level: level, text: text, anchor: "h-\(index + 1)")
         }
     }
 
@@ -145,45 +176,78 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
         var rasterizer: MobileRenderedExport?
         for picture in pictures {
             try Task.checkCancellation()
-            let raster: RTFPicture
-            if let comma = picture.source.firstIndex(of: ","), picture.source[..<comma].contains(";base64"),
-               let data = Data(base64Encoded: String(picture.source[picture.source.index(after: comma)...])),
-               let image = UIImage(data: data), let png = image.pngData() {
-                // Keep PNG bytes exactly, rather than discarding color profiles and metadata.
-                let bytes = picture.source.hasPrefix("data:image/png;") ? data : png
-                raster = RTFPicture(png: bytes, pixelWidth: image.cgImage?.width ?? Int(image.size.width),
-                    pixelHeight: image.cgImage?.height ?? Int(image.size.height), size: image.size)
-            } else {
-                if rasterizer == nil {
-                    let page = MobileRenderedExport()
-                    try await page.load("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:\"><body></body>")
-                    rasterizer = page
-                }
-                guard let page = rasterizer else { throw CocoaError(.fileReadUnknown) }
-                // An SVG remains an inert image. Canvas rasterizes its decoded pixels; no note
-                // controlled SVG, script, URL or foreignObject enters a live document.
-                let result = try await page.webView.callAsyncJavaScript("""
-                    const image = new Image(); image.src = source; await image.decode();
-                    const width = Math.max(1, image.naturalWidth), height = Math.max(1, image.naturalHeight);
-                    const scale = Math.min(3, 4096 / width, 4096 / height);
-                    const canvas = document.createElement('canvas');
-                    canvas.width = Math.max(1, Math.ceil(width * scale)); canvas.height = Math.max(1, Math.ceil(height * scale));
-                    const context = canvas.getContext('2d'); if (!context) throw new Error('Image rasterization unavailable');
-                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-                    return { png: canvas.toDataURL('image/png'), width, height, pixelWidth: canvas.width, pixelHeight: canvas.height };
-                    """, arguments: ["source": picture.source], in: nil, contentWorld: .page)
-                guard let value = result as? [String: Any], let encoded = value["png"] as? String,
-                      let comma = encoded.firstIndex(of: ","), let png = Data(base64Encoded: String(encoded[encoded.index(after: comma)...])),
-                      let width = value["width"] as? Double, let height = value["height"] as? Double,
-                      let pixelWidth = value["pixelWidth"] as? Int, let pixelHeight = value["pixelHeight"] as? Int,
-                      UIImage(data: png) != nil else { throw CocoaError(.fileReadCorruptFile) }
-                raster = RTFPicture(png: png, pixelWidth: pixelWidth, pixelHeight: pixelHeight, size: CGSize(width: width, height: height))
-            }
+            let raster = try await rasterize(picture.source, using: &rasterizer)
             guard output.contains(picture.token) else { throw CocoaError(.fileWriteUnknown) }
             output = output.replacingOccurrences(of: picture.token, with: raster.group)
         }
         guard let data = output.data(using: .isoLatin1) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
         return data
+    }
+
+    /// The rendered page as an RTFD package, nil when it has no picture. `images` names the note's
+    /// own pictures (path or filename → `data:` URI); formulas and diagrams are numbered.
+    static func rtfd(_ html: String, images: [String: String]) async throws -> FileWrapper? {
+        try Task.checkCancellation()
+        let expression = try NSRegularExpression(pattern: #"<img\b[^>]*?\bsrc\s*=\s*["'](data:image/[^"']*)["']"#, options: [.caseInsensitive])
+        let sources = expression.matches(in: html, range: NSRange(html.startIndex..., in: html))
+            .compactMap { Range($0.range(at: 1), in: html).map { String(html[$0]) } }
+        guard !sources.isEmpty else { return nil }
+        let names = Dictionary(images.map { ($0.value, ($0.key as NSString).lastPathComponent) }, uniquingKeysWith: { first, _ in first })
+        var pictures: [String: RichTextPackage.Picture] = [:]
+        var rasterizer: MobileRenderedExport?
+        var generated = 0
+        for source in sources where pictures[source] == nil {
+            try Task.checkCancellation()
+            let png = try await rasterize(source, using: &rasterizer).png
+            if let name = names[source] {
+                // Converted to PNG on the way in (HEIC and the like): the name says what the bytes are.
+                let kept = source.hasPrefix("data:image/png;") && (name as NSString).pathExtension.lowercased() != "png"
+                    ? (name as NSString).deletingPathExtension + ".png" : name
+                let original = source.hasPrefix("data:image/svg") ? nil
+                    : source.firstIndex(of: ",").flatMap { Data(base64Encoded: String(source[source.index(after: $0)...])) }
+                pictures[source] = .init(filename: original == nil ? (name as NSString).deletingPathExtension + ".png" : kept, data: original ?? png)
+            } else {
+                generated += 1
+                pictures[source] = .init(filename: "Picture \(generated).png", data: png)
+            }
+        }
+        return try RichTextPackage.wrapper(html: html) { pictures[$0] }
+    }
+
+    private static func rasterize(_ source: String, using rasterizer: inout MobileRenderedExport?) async throws -> RTFPicture {
+        if let comma = source.firstIndex(of: ","), source[..<comma].contains(";base64"),
+           let data = Data(base64Encoded: String(source[source.index(after: comma)...])),
+           let image = UIImage(data: data), let png = image.pngData() {
+            // Keep PNG bytes exactly, rather than discarding color profiles and metadata.
+            let bytes = source.hasPrefix("data:image/png;") ? data : png
+            return RTFPicture(png: bytes, pixelWidth: image.cgImage?.width ?? Int(image.size.width),
+                pixelHeight: image.cgImage?.height ?? Int(image.size.height), size: image.size)
+        } else {
+            if rasterizer == nil {
+                let page = MobileRenderedExport()
+                try await page.load("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:\"><body></body>")
+                rasterizer = page
+            }
+            guard let page = rasterizer else { throw CocoaError(.fileReadUnknown) }
+            // An SVG remains an inert image. Canvas rasterizes its decoded pixels; no note
+            // controlled SVG, script, URL or foreignObject enters a live document.
+            let result = try await page.webView.callAsyncJavaScript("""
+                const image = new Image(); image.src = source; await image.decode();
+                const width = Math.max(1, image.naturalWidth), height = Math.max(1, image.naturalHeight);
+                const scale = Math.min(3, 4096 / width, 4096 / height);
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.ceil(width * scale)); canvas.height = Math.max(1, Math.ceil(height * scale));
+                const context = canvas.getContext('2d'); if (!context) throw new Error('Image rasterization unavailable');
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                return { png: canvas.toDataURL('image/png'), width, height, pixelWidth: canvas.width, pixelHeight: canvas.height };
+                """, arguments: ["source": source], in: nil, contentWorld: .page)
+            guard let value = result as? [String: Any], let encoded = value["png"] as? String,
+                  let comma = encoded.firstIndex(of: ","), let png = Data(base64Encoded: String(encoded[encoded.index(after: comma)...])),
+                  let width = value["width"] as? Double, let height = value["height"] as? Double,
+                  let pixelWidth = value["pixelWidth"] as? Int, let pixelHeight = value["pixelHeight"] as? Int,
+                  UIImage(data: png) != nil else { throw CocoaError(.fileReadCorruptFile) }
+            return RTFPicture(png: png, pixelWidth: pixelWidth, pixelHeight: pixelHeight, size: CGSize(width: width, height: height))
+        }
     }
 
     private struct RTFPicture {
@@ -207,9 +271,17 @@ final class MobileRenderedExport: NSObject, WKNavigationDelegate {
 
     /// Portable RTF has no dependable page background across readers, so export it with
     /// the light palette even when the app is dark. PDF and HTML keep the requested palette.
-    static func appearance(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool) -> (dark: Bool, foreground: String) {
-        let exportDark = format != .rtf && dark
-        return (exportDark, preferences.theme(dark: exportDark).editor["color-text"] ?? "#000000")
+    /// A theme chosen for PDF wins over the app's look; `preferences` carries it into `document`.
+    static func appearance(format: MobileExportFormat, preferences: MobilePreferences, dark: Bool,
+                           defaults: UserDefaults = .standard) -> (dark: Bool, foreground: String, preferences: MobilePreferences) {
+        var preferences = preferences
+        var exportDark = format != .rtf && dark
+        if format == .pdf, let theme = defaults.string(forKey: MobilePDFTheme.key).flatMap(ThemeCatalog.theme(id:)) {
+            exportDark = theme.appearance == .dark
+            preferences.appearance = exportDark ? "dark" : "light"
+            if exportDark { preferences.darkThemeID = theme.id } else { preferences.lightThemeID = theme.id }
+        }
+        return (exportDark, preferences.theme(dark: exportDark).editor["color-text"] ?? "#000000", preferences)
     }
 
     static func document(body: String, title: String, preferences: MobilePreferences, dark: Bool) -> String {

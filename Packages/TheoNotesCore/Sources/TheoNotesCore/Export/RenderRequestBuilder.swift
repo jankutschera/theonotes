@@ -11,8 +11,10 @@ public enum AttachmentSources: Sendable {
     /// `<enc(folder)>/<enc(file)>`: the folder next to a Markdown or HTML export.
     case relative(folder: String)
     /// `data:<mime>;base64,…` for raster images the page accepts inline (PNG, JPEG, GIF, WebP,
-    /// HEIC); every other file, images of other types included, is relative to `folder`.
+    /// HEIC) up to `ImageEmbedding.limit`; every other file is relative to `folder`.
     case inlineImages(folder: String)
+    /// Asset URLs for image files only: rich text that packs its pictures into an RTFD.
+    case images
     /// No sources: attachments render as placeholder cards (rich text).
     case none
 }
@@ -52,7 +54,9 @@ public struct RenderRequestBuilder: Sendable {
             noteId: note.id, title: note.title, text: text, mode: mode,
             theme: ThemeSchema.sanitize(variables: theme), appearance: appearance,
             typography: typography.withoutInvalidFonts,
-            attachmentSources: sources(of: files, noteId: note.id, attachments),
+            attachmentSources: sources(
+                of: files, noteId: note.id, attachments,
+                images: Set(metadata.attachments.filter(\.isImage).map(\.filename))),
             attachmentSizes: files.compactMap { file in file.size.map { (file.name, $0) } }
                 .reduce(into: [:]) { $0[$1.0] = $1.1 },
             wikiLinks: try self.wikiLinks(of: metadata.wikiLinks, in: note, wikiLinks))
@@ -115,20 +119,21 @@ public struct RenderRequestBuilder: Sendable {
         "heic": "image/heic",
     ]
 
-    private func sources(of files: [LinkedFile], noteId: String, _ mode: AttachmentSources) -> [String: String] {
+    private func sources(of files: [LinkedFile], noteId: String, _ mode: AttachmentSources, images: Set<String>) -> [String: String] {
         var result: [String: String] = [:]
         for file in files {
             let name = AttachmentLinkRewriter.encode(file.name)
             switch mode {
             case .none:
                 continue
-            case .assetURLs:
+            case .assetURLs, .images:
+                if case .images = mode, !images.contains(file.name) { continue }
                 result[file.name] = "baerchen-asset://attachment/\(AttachmentLinkRewriter.encode(noteId))/\(name)"
             case .relative(let folder):
                 result[file.name] = "\(AttachmentLinkRewriter.encode(folder))/\(name)"
             case .inlineImages(let folder):
                 let ext = (file.name as NSString).pathExtension.lowercased()
-                if let mime = Self.inlineTypes[ext] {
+                if let mime = Self.inlineTypes[ext], (file.size ?? 0) <= ImageEmbedding.limit {
                     // A file that cannot be read has no source: the page shows a missing-file card.
                     guard let url = file.url, let data = try? Data(contentsOf: url) else { continue }
                     result[file.name] = "data:\(mime);base64,\(data.base64EncodedString())"

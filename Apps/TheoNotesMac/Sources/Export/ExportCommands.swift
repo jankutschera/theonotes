@@ -35,8 +35,9 @@ extension MainWindowState {
     }
 }
 
-/// File ▸ Export Notes… (⇧⌘S), after Import From. Exports the tag tree when neither the note list
-/// nor the editor is focused and the scope is a tag, otherwise the selected notes.
+/// File ▸ Export Notes… (⇧⌘S), after Import From; "Export Note…" while exactly one note is the
+/// target. Exports the tag tree when neither the note list nor the editor is focused and the scope
+/// is a tag, otherwise the selected notes.
 struct ExportCommands: Commands {
     @FocusedValue(\.mainWindow) private var window
     // Read so the item re-validates when scope or selection change.
@@ -49,7 +50,7 @@ struct ExportCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Export Notes…") {
+            Button(target?.menuTitle ?? "Export Notes…") {
                 guard let window, let target else { return }
                 window.startExport(target)
             }
