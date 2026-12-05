@@ -3334,7 +3334,7 @@ struct MobileLibraryView: View {
     }
 
     private func renderBatch(notes: [Note], wrapper: FileWrapper, paths: [String: String], format: MobileExportFormat, generation: Int) async throws {
-        let appearance = MobileRenderedExport.appearance(format: format, preferences: library.preferences, dark: colorScheme == .dark)
+        let appearance = MobileRenderedExport.appearance(format: format, preferences: library.preferences, dark: colorScheme == .dark, themed: true)
         let renderer = MobileBatchRenderer()
         defer { renderer.cancel() }
         for note in notes {
@@ -3380,7 +3380,12 @@ struct MobileLibraryView: View {
             try Task.checkCancellation()
             guard generation == exportGeneration, !library.appLocked,
                   try notes.allSatisfy({ try library.store.note(id: $0.id)?.isLocked == false }) else { throw CancellationError() }
-            let html = MobileRenderedExport.document(body: rendered.html, title: note.title, preferences: library.preferences, dark: appearance.dark)
+            let html = MobileRenderedExport.document(body: rendered.html, title: note.title, preferences: appearance.preferences, dark: appearance.dark)
+            if format == .rtf, library.preferences.exportIncludeAttachments, !mappedImages.isEmpty,
+               let package = try await MobileRenderedExport.rtfd(html, images: mappedImages) {
+                package.preferredFilename = (filename as NSString).deletingPathExtension + ".rtfd"
+                directory.removeFileWrapper(sourceFile); directory.addFileWrapper(package); continue
+            }
             let data: Data
             switch format {
             case .html: data = Data(html.utf8)
@@ -3413,7 +3418,7 @@ struct MobileLibraryView: View {
                 let access = try MobileExportAccess(library: library, ids: [id])
                 guard let note = access.notes.first else { return }
                 let wrapper = try await access.document(format: format, preferences: library.preferences, dark: colorScheme == .dark,
-                                                        selection: selection, copy: copyDocument)
+                                                        selection: selection, copy: copyDocument, packages: !copyDocument && !printDocument)
                 guard generation == exportGeneration else { return }
                 try access.publish {
                     if printDocument, let bytes = wrapper.regularFileContents {
@@ -3424,8 +3429,8 @@ struct MobileLibraryView: View {
                         MobileCopyAs.write(format, bytes: bytes, plainText: access.plainText)
                     } else {
                         exportDocument = try MobileExportDocument(wrapper: wrapper)
-                        exportType = format.contentType
-                        exportName = NoteExport.filename(title: note.title) + "." + format.fileExtension
+                        exportType = format.contentType(for: wrapper)
+                        exportName = NoteExport.filename(title: note.title) + "." + format.fileExtension(for: wrapper)
                         exporting = true
                     }
                 }
