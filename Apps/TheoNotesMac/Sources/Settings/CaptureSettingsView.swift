@@ -39,10 +39,11 @@ final class CaptureSettingsModel {
         message = hotKey(slot)?.lastError
     }
 
-    /// Both slots again, Open Theo Notes first so it lets go of a combo Capture Thought needs.
+    /// Both slots again, the one that lets go of a shared combo first: Open Theo Notes while Capture
+    /// Thought is on, Capture Thought once it is off.
     private func reapply() {
-        hotKey(.openApp)?.apply()
-        hotKey(.capture)?.apply()
+        let order: [HotKeySlot] = settings.isEnabled(.capture) ? [.openApp, .capture] : [.capture, .openApp]
+        for slot in order { hotKey(slot)?.apply() }
     }
 
     /// Handles one key press while the recorder listens.

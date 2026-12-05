@@ -8,9 +8,21 @@ import Testing
 import TheoNotesCore
 @testable import TheoNotes
 
+/// Like Carbon, a combo another registrar of the same `system` holds cannot be registered.
+@MainActor
+private final class FakeSystem { var registrars: [FakeRegistrar] = [] }
+
 private final class FakeRegistrar: HotKeyRegistering {
     var current: KeyCombo?
-    func register(_ combo: KeyCombo, handler: @escaping @MainActor () -> Void) throws { current = combo }
+    private let system: FakeSystem
+    init(_ system: FakeSystem) {
+        self.system = system
+        system.registrars.append(self)
+    }
+    func register(_ combo: KeyCombo, handler: @escaping @MainActor () -> Void) throws {
+        guard !system.registrars.contains(where: { $0 !== self && $0.current == combo }) else { throw GlobalHotKeyError.taken }
+        current = combo
+    }
     func unregister() { current = nil }
 }
 
@@ -110,7 +122,8 @@ private final class InertLogin: LoginItemControlling {
 
     private func capture() -> (CaptureSettings, CaptureSettingsModel, FakeRegistrar, FakeRegistrar) {
         let settings = CaptureSettings(defaults: UserDefaults(suiteName: "w1-\(UUID())")!, identity: .production)
-        let captureKey = FakeRegistrar(), openKey = FakeRegistrar()
+        let system = FakeSystem()
+        let captureKey = FakeRegistrar(system), openKey = FakeRegistrar(system)
         let first = CaptureHotKeyController(settings: settings, registrar: captureKey, onPress: {})
         let second = CaptureHotKeyController(slot: .openApp, settings: settings, registrar: openKey, onPress: {})
         first.apply()
