@@ -189,6 +189,192 @@ struct OpenBaerchenShortcut: AppIntent {
     func perform() async throws -> some IntentResult { .result() }
 }
 
+struct TrashShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Trash Note"
+    static let description = IntentDescription("Move an unprotected note to the Trash. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Note") var note: ShortcutNote
+    static var parameterSummary: some ParameterSummary { Summary("Move \(\.$note) to the Trash") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        let changed = try MobileShortcutRuntime.requireService().trash(id: note.id)
+        return .result(value: ShortcutNote(changed))
+    }
+}
+
+struct ArchiveShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Archive Note"
+    static let description = IntentDescription("Move an unprotected note to the Archive. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Note") var note: ShortcutNote
+    static var parameterSummary: some ParameterSummary { Summary("Archive \(\.$note)") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        let changed = try MobileShortcutRuntime.requireService().archive(id: note.id)
+        return .result(value: ShortcutNote(changed))
+    }
+}
+
+struct PinShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Pin Note"
+    static let description = IntentDescription("Pin an unprotected note to the top of the note list, or unpin it. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Note") var note: ShortcutNote
+    @Parameter(title: "Pinned", default: true) var pinned: Bool
+    static var parameterSummary: some ParameterSummary { Summary("Set pinned of \(\.$note) to \(\.$pinned)") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        let changed = try MobileShortcutRuntime.requireService().setPinned(pinned, id: note.id)
+        return .result(value: ShortcutNote(changed))
+    }
+}
+
+struct AddTagsToShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Add Tags to Note"
+    static let description = IntentDescription("Add tags to an editable note. Tags the note already has are left as they are. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Tags") var tags: [String]
+    @Parameter(title: "Note") var note: ShortcutNote
+    static var parameterSummary: some ParameterSummary { Summary("Add \(\.$tags) to \(\.$note)") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        let changed = try MobileShortcutRuntime.requireService().addTags(tags, to: note.id)
+        return .result(value: ShortcutNote(changed))
+    }
+}
+
+struct AppendFileToShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Append File to Note"
+    static let description = IntentDescription("Attach a file to an editable note and add its link at the end. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "File", supportedContentTypes: [.item], inputConnectionBehavior: .connectToPreviousIntentResult) var file: IntentFile
+    @Parameter(title: "Note") var note: ShortcutNote
+    static var parameterSummary: some ParameterSummary { Summary("Append \(\.$file) to \(\.$note)") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        let data = file.data
+        guard data.count <= MobileShortcutCapture.maximumBytes else { throw MobileShortcutCapture.Failure.tooLarge }
+        let changed = try MobileShortcutRuntime.requireService().appendFile(data: data, filename: file.filename, to: note.id)
+        return .result(value: ShortcutNote(changed))
+    }
+}
+
+struct OpenShortcutTag: AppIntent {
+    static let title: LocalizedStringResource = "Open Tag"
+    static let description = IntentDescription("Show the notes of a tag in Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Tag") var tag: String
+    static var parameterSummary: some ParameterSummary { Summary("Open the tag \(\.$tag)") }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try MobileShortcutRuntime.requireService().openTag(tag)
+        return .result()
+    }
+}
+
+struct OpenShortcutWorkspace: AppIntent {
+    static let title: LocalizedStringResource = "Open Workspace"
+    static let description = IntentDescription("Narrow Theo Notes to one tag and its subtags.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Tag") var tag: String
+    static var parameterSummary: some ParameterSummary { Summary("Open the workspace \(\.$tag)") }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try MobileShortcutRuntime.requireService().openWorkspace(tag)
+        return .result()
+    }
+}
+
+struct CloseShortcutWorkspace: AppIntent {
+    static let title: LocalizedStringResource = "Close Workspace"
+    static let description = IntentDescription("Show the whole library again.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    static var parameterSummary: some ParameterSummary { Summary("Close the workspace") }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        try MobileShortcutRuntime.requireService().closeWorkspace()
+        return .result()
+    }
+}
+
+struct LastViewedShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Get Last Viewed Note"
+    static let description = IntentDescription("Return the unprotected note you viewed most recently on this device. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    static var parameterSummary: some ParameterSummary { Summary("Get the last viewed note") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<ShortcutNote> {
+        return .result(value: ShortcutNote(try MobileShortcutRuntime.requireService().lastViewedNote()))
+    }
+}
+
+struct ExportShortcutNote: AppIntent {
+    static let title: LocalizedStringResource = "Export Note"
+    static let description = IntentDescription("Return an unprotected note as a Markdown, HTML, PDF, rich text or plain text file. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Note") var note: ShortcutNote
+    @Parameter(title: "Format", default: .markdown) var format: ShortcutExportFormat
+    static var parameterSummary: some ParameterSummary { Summary("Export \(\.$note) as \(\.$format)") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let file = try await MobileShortcutRuntime.requireService().export(id: note.id, format: format.format)
+        return .result(value: IntentFile(data: file.data, filename: file.filename, type: file.type))
+    }
+}
+
+struct BackUpShortcutLibrary: AppIntent {
+    static let title: LocalizedStringResource = "Back Up Library"
+    static let description = IntentDescription("Make a backup of the whole library and return it as a file. Opens Theo Notes.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    static var parameterSummary: some ParameterSummary { Summary("Back up the library") }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let copy = try await MobileShortcutRuntime.requireService().backup()
+        defer { MobileBackupExportFile.discard(copy) }
+        let data = try Data(contentsOf: copy, options: .mappedIfSafe)
+        return .result(value: IntentFile(data: data, filename: copy.lastPathComponent))
+    }
+}
+
+enum ShortcutExportFormat: String, CaseIterable, AppEnum {
+    case markdown, html, pdf, rtf, plainText
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Export Format")
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .markdown: "Markdown", .html: "HTML", .pdf: "PDF", .rtf: "Rich Text", .plainText: "Plain Text",
+    ]
+    var format: MobileExportFormat {
+        switch self {
+        case .markdown: .markdown
+        case .html: .html
+        case .pdf: .pdf
+        case .rtf: .rtf
+        case .plainText: .plainText
+        }
+    }
+}
+
 struct BaerchenAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SaveToBaerchen(), phrases: ["Save content to \(.applicationName)"],

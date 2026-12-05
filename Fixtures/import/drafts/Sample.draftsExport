@@ -1,0 +1,41 @@
+[
+  {
+    "uuid": "SYNTHETIC-0001",
+    "content": "Call the bakery\n\nAsk about rye bread.",
+    "created_at": "2026-03-01T08:15:00Z",
+    "modified_at": "2026-03-02T09:00:00Z",
+    "accessed_at": "2026-03-02T09:00:00Z",
+    "tags": [
+      "errands",
+      "to buy"
+    ],
+    "flagged": true,
+    "folder": 0,
+    "languageGrammar": "Markdown",
+    "created_latitude": 0,
+    "created_longitude": 0,
+    "modified_latitude": 0,
+    "modified_longitude": 0
+  },
+  {
+    "uuid": "SYNTHETIC-0002",
+    "content": "# Old list\n\n- [x] done",
+    "created_at": "2025-01-05T10:00:00Z",
+    "modified_at": "2025-01-05T10:00:00Z",
+    "tags": [],
+    "flagged": false,
+    "folder": 1,
+    "languageGrammar": "Markdown"
+  },
+  {
+    "uuid": "SYNTHETIC-0003",
+    "content": "",
+    "created_at": "2025-01-05T10:00:00Z",
+    "modified_at": "2025-01-05T10:00:00Z",
+    "tags": [
+      "empty"
+    ],
+    "flagged": false,
+    "folder": 0
+  }
+]

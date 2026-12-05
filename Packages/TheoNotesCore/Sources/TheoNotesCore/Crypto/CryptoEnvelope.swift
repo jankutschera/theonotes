@@ -28,9 +28,27 @@ public struct CryptoEnvelope: Codable, Sendable, Equatable {
     public var salt: Data
     public var iterations: Int
     public var wrappedVaultKey: Data
+    /// The person's own reminder, stored in clear beside the wrapped key so it syncs and backs up
+    /// with it. It is never derived from the password, checked against it or used for the key.
+    /// Read it through `shownHint`.
+    public var hint: String?
 
-    public static func create(password: String) throws -> (CryptoEnvelope, SymmetricKey) {
-        try create(password: password, iterations: defaultIterations)
+    public static let maxHintLength = 200
+
+    /// One line of at most `maxHintLength` characters, nil when nothing is left.
+    public static func cleanedHint(_ hint: String?) -> String? {
+        let line = (hint ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let capped = String(line.prefix(maxHintLength)).trimmingCharacters(in: .whitespaces)
+        return capped.isEmpty ? nil : capped
+    }
+
+    /// The hint to show: also cleaned on the way out, since a synced envelope is another device's.
+    public var shownHint: String? { Self.cleanedHint(hint) }
+
+    public static func create(password: String, hint: String? = nil) throws -> (CryptoEnvelope, SymmetricKey) {
+        var (envelope, key) = try create(password: password, iterations: defaultIterations)
+        envelope.hint = cleanedHint(hint)
+        return (envelope, key)
     }
 
     /// `iterations` is internal so tests can run with a cheap KDF.
@@ -65,10 +83,13 @@ public struct CryptoEnvelope: Codable, Sendable, Equatable {
         }
     }
 
-    public func rewrapped(oldPassword: String, newPassword: String) throws -> CryptoEnvelope {
-        try rewrapped(
+    /// The new envelope carries only the hint given now: an old one belongs to the old password.
+    public func rewrapped(oldPassword: String, newPassword: String, hint: String? = nil) throws -> CryptoEnvelope {
+        var envelope = try rewrapped(
             oldPassword: oldPassword, newPassword: newPassword, iterations: Self.defaultIterations,
             allowedIterations: Self.publicIterationRange)
+        envelope.hint = Self.cleanedHint(hint)
+        return envelope
     }
 
     func rewrapped(
