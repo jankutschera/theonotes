@@ -323,10 +323,7 @@ struct SidebarView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-                // `.borderlessButton` draws the icon at full strength, louder than the header it sits in.
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Tag List Options")
