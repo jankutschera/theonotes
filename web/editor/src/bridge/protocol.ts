@@ -76,6 +76,11 @@ export const COMMAND_NAMES = [
   // Folding (M6 Task 7): Fold All / Unfold All. `toggleFold` takes an optional `menuId` (a heading line).
   "foldAll",
   "unfoldAll",
+  // Edit ▸ Find ▸ Use Selection for Find / Jump to Selection (also in read-only notes), and
+  // Format ▸ Insert Front Matter.
+  "useSelectionForFind",
+  "jumpToSelection",
+  "insertFrontMatter",
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];

@@ -5,7 +5,7 @@ import { type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 // Theme tokens as CSS variables on `.cm-editor` (spec §4.7: a theme is a set of tokens shared
-// with the native shell). Default: "Theo Red", our own light palette with red accents.
+// with the native shell). Default: "Theo Teal", our own light palette with teal accents.
 // Other themes override these variables; typography.ts consumes them.
 // The values mirror `theme-baerchen-red.json` (pinned by test/themes.test.ts); the token names
 // are the schema in `Fixtures/themes/theme-schema.json`.

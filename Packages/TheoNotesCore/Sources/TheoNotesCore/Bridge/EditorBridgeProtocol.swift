@@ -56,6 +56,10 @@ public enum EditorCommandName: String, Codable, CaseIterable, Sendable {
     case insertMath
     /// Fold All / Unfold All (M6 Task 7); `toggleFold` takes an optional `menuId` (a heading line).
     case foldAll, unfoldAll
+    /// Edit ▸ Find ▸ Use Selection for Find / Jump to Selection (also in read-only notes).
+    case useSelectionForFind, jumpToSelection
+    /// Format ▸ Insert Front Matter: an empty `---` block on line 1 with the caret in it.
+    case insertFrontMatter
 }
 
 /// A table column's alignment (JS `TABLE_ALIGNMENTS`).

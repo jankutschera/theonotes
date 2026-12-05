@@ -35,7 +35,7 @@ import { insertTodo, moveCheckedToBottom, toggleTodo } from "./todos";
 import { expandOverLinks, footnote, linkCommand, openLinkCommand, setLink, wikiLink } from "./links";
 import { pendingInserts, removePendingInsert } from "./attachments";
 import { codePaste, fenceAt, fenceLines } from "./codeblocks";
-import { findStep, openFind } from "./search";
+import { findStep, jumpToSelection, openFind, useSelectionForFind } from "./search";
 import { resolveMenuTarget } from "./menu-targets";
 import { calloutCommand, setCalloutTypeCommand } from "./callouts";
 import { insertMathCommand } from "./math";
@@ -582,6 +582,21 @@ const outdent: EditorCommand = (target) => outdentListItem(target) || asStep(ind
 
 // ---------------------------------------------------------------------------------------------
 // The registry
+/**
+ * Format ▸ Insert Front Matter: an empty `---` block on line 1 with the caret in it. A note that
+ * already starts with front matter only gets the caret put at the end of its first block line.
+ */
+const insertFrontMatter: EditorCommand = ({ state, dispatch }) => {
+  if (state.readOnly) return false;
+  const first = treeFor(state).topNode.firstChild;
+  if (first?.name === "FrontMatter") {
+    const line = state.doc.line(Math.min(2, state.doc.lines));
+    dispatch(state.update({ selection: EditorSelection.cursor(line.to), scrollIntoView: true }));
+    return true;
+  }
+  dispatch(edit(state, { changes: { from: 0, insert: state.doc.length ? "---\n\n---\n" : "---\n\n---" }, selection: EditorSelection.cursor(4) }, "input"));
+  return true;
+};
 
 export const editorCommands: Record<CommandName, EditorCommand> = {
   bold: inlineCommand("bold"),
@@ -638,6 +653,9 @@ export const editorCommands: Record<CommandName, EditorCommand> = {
   insertMath: insertMathCommand,
   foldAll: foldAllCommand,
   unfoldAll: unfoldAllCommand,
+  useSelectionForFind,
+  jumpToSelection,
+  insertFrontMatter,
 };
 
 /**
@@ -746,6 +764,8 @@ export const FORMAT_SHORTCUTS: readonly { key: string; command: CommandName; arg
   { key: "Mod-Alt-f", command: "findAndReplace" },
   { key: "Mod-g", command: "findNext" },
   { key: "Mod-Shift-g", command: "findPrevious" },
+  { key: "Mod-e", command: "useSelectionForFind" },
+  { key: "Mod-j", command: "jumpToSelection" },
   { key: "Mod-Shift-v", command: "insertFile" },
   // Tables and folding (M6; bridge v3).
   { key: "Mod-Alt-t", command: "createTable" },
@@ -757,7 +777,7 @@ export const FORMAT_SHORTCUTS: readonly { key: string; command: CommandName; arg
 ];
 
 /** Shortcuts that also work while the find panel's fields have the focus. */
-const FIND_COMMANDS: ReadonlySet<CommandName> = new Set(["find", "findAndReplace", "findNext", "findPrevious"]);
+const FIND_COMMANDS: ReadonlySet<CommandName> = new Set(["find", "findAndReplace", "findNext", "findPrevious", "useSelectionForFind", "jumpToSelection"]);
 
 type Modifiers = { alt: boolean; ctrl: boolean; meta: boolean; shift: boolean };
 const keyName = (m: Modifiers, key: string) =>
