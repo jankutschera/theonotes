@@ -325,7 +325,7 @@ import Testing
             edit.items.firstIndex { $0.title == "Copy As" }, "\(titles(edit))", sourceLocation: sourceLocation)
         #expect(copyAs == copy + 1, "\(titles(edit))", sourceLocation: sourceLocation)
         let submenu = try #require(edit.items[copyAs].submenu, sourceLocation: sourceLocation)
-        #expect(titles(submenu).filter { $0 != "-" } == ["Markdown", "Plain Text", "HTML", "Rich Text", "Keep Tags"], sourceLocation: sourceLocation)
+        #expect(titles(submenu).filter { $0 != "-" } == ["Markdown", "Plain Text", "HTML", "Rich Text", "Highlighted Parts Only", "Keep Tags"], sourceLocation: sourceLocation)
     }
 
     /// The menu bar SwiftUI builds from the commands, as the launch hook leaves it; and after SwiftUI

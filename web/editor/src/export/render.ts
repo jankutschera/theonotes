@@ -688,15 +688,16 @@ class Renderer {
     const bytes = sizes && Object.hasOwn(sizes, a.filename) ? sizes[a.filename] : undefined;
     const size = typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? formatBytes(bytes) : null;
     const name = escapeHTML(a.filename);
+    const width = Number.parseInt(a.metadata.width ?? "", 10);
+    const image = () => `<img src="${escapeHTML(src!)}" alt="${name}"${width > 0 ? ` width="${width}"` : ""}>`;
     if (this.rich) {
-      // An image with a source is an `<img>` the host packs into an RTFD; without one, its name.
-      if (a.kind === "image") this.emit(src === undefined ? `[${name}]` : `<img src="${escapeHTML(src)}" alt="${name}">`);
+      // An image with a source is an `<img>` the host packs into the file; without one, its name.
+      if (a.kind === "image") this.emit(src === undefined ? `[${name}]` : image());
       else this.emit(src === undefined ? name : `<a href="${escapeHTML(src)}">${name}</a>`);
       return a.to;
     }
     if (a.kind === "image" && src !== undefined) {
-      const width = Number.parseInt(a.metadata.width ?? "", 10);
-      this.emit(`<img src="${escapeHTML(src)}" alt="${name}"${width > 0 ? ` width="${width}"` : ""}>`);
+      this.emit(image());
       return a.to;
     }
     const classes = ["bc-file"];

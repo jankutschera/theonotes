@@ -39,11 +39,23 @@ import Testing
         let expected: [String] = switch format {
         case .markdown: ["Include attachments", "Put images inside the file"]
         case .html: ["Include attachments", "Convert note links to HTML links", "Put images inside the file"]
-        case .textBundle, .rtf: ["Include attachments"]
-        case .pdf, .plainText, .docx: []
+        case .textBundle, .rtf, .docx: ["Include attachments"]
+        case .pdf, .plainText, .jpeg: []
         }
         #expect(titles(accessory.view) == expected)
-        #expect((popup(accessory.view, label: "Theme:") != nil) == (format == .pdf))
+        #expect((popup(accessory.view, label: "Theme:") != nil) == (format == .pdf || format == .jpeg))
+    }
+
+    @Test func severalNotesAreOfferedAsOneFileAndOneFileHasNoNoteLinks() throws {
+        let alone = ExportPanelAccessory(settings: ExportSettings(format: .html, keepTags: true), lightThemeName: "Default")
+        #expect(!titles(alone.view).contains("Merge into one file"))
+        let several = ExportPanelAccessory(
+            settings: ExportSettings(format: .html, keepTags: true, offersMerge: true), lightThemeName: "Default")
+        let merge = try #require(controls(in: several.view).compactMap { $0 as? NSButton }.first { $0.title == "Merge into one file" })
+        let links = try #require(controls(in: several.view).compactMap { $0 as? NSButton }.first { $0.title == "Convert note links to HTML links" })
+        #expect(links.isEnabled && !several.settings.mergeIntoOneFile)
+        merge.performClick(nil)
+        #expect(several.settings.mergeIntoOneFile && !links.isEnabled)
     }
 
     @Test func imagesInsideTheFileIsGreyWhileAttachmentsAreOff() {
@@ -81,26 +93,39 @@ import Testing
         let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["THEONOTES_SNAPSHOT_DIR"]))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for format in [ExportFormat.markdown, .html, .pdf, .rtf, .plainText] {
+            for format in [ExportFormat.markdown, .html, .pdf, .rtf, .plainText, .docx, .jpeg] {
                 let (alert, _) = ExportPanel.formatAlert(
                     title: "Export Note", settings: ExportSettings(format: format, keepTags: true), lightThemeName: "Default")
                 alert.window.appearance = NSAppearance(named: appearance)
                 alert.layout()
                 let view = try #require(alert.window.contentView)
-                view.layoutSubtreeIfNeeded()
-                let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                // The window background is not part of the content view: without it dark text on nothing.
-                NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-                    NSColor.windowBackgroundColor.setFill()
-                    NSRect(origin: .zero, size: view.bounds.size).fill()
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                view.cacheDisplay(in: view.bounds, to: rep)
-                try #require(rep.representation(using: .png, properties: [:]))
-                    .write(to: directory.appendingPathComponent("export-chooser-\(format.rawValue)-\(name).png"))
+                try Self.write(view, appearance: appearance, to: directory.appendingPathComponent("export-chooser-\(format.rawValue)-\(name).png"))
             }
+            let accessory = ExportPanelAccessory(
+                settings: ExportSettings(format: .markdown, keepTags: true, mergeIntoOneFile: true, offersMerge: true),
+                lightThemeName: "Default")
+            let host = NSWindow(contentRect: accessory.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            host.isReleasedWhenClosed = false
+            host.appearance = NSAppearance(named: appearance)
+            host.contentView = accessory.view
+            try Self.write(accessory.view, appearance: appearance, to: directory.appendingPathComponent("export-accessory-merge-\(name).png"))
+            host.contentView = nil
+            host.close()
         }
+    }
+
+    private static func write(_ view: NSView, appearance: NSAppearance.Name, to url: URL) throws {
+        view.layoutSubtreeIfNeeded()
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        // The window background is not part of the content view: without it dark text on nothing.
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor.windowBackgroundColor.setFill()
+            NSRect(origin: .zero, size: view.bounds.size).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try #require(rep.representation(using: .png, properties: [:])).write(to: url)
     }
 }
