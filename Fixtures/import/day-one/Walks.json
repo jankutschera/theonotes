@@ -1,0 +1,45 @@
+{
+  "metadata": {
+    "version": "1.0"
+  },
+  "entries": [
+    {
+      "uuid": "SYNTHETICENTRY1",
+      "creationDate": "2026-04-10T18:30:00Z",
+      "modifiedDate": "2026-04-11T07:00:00Z",
+      "timeZone": "Europe/London",
+      "starred": true,
+      "tags": [
+        "walks"
+      ],
+      "text": "# Evening walk\n\n![](dayone-moment://PHOTO1)\n\nWe saw a heron\\. It was great\\!\n1\\. not a list\n```\nkeep\\.this\n```",
+      "photos": [
+        {
+          "identifier": "PHOTO1",
+          "md5": "f829b914fc47cfc9c0747c119c27cf1b",
+          "type": "png",
+          "orderInPlace": 0
+        }
+      ]
+    },
+    {
+      "uuid": "SYNTHETICENTRY2",
+      "creationDate": "2026-04-12T08:00:00Z",
+      "text": "Map attached later",
+      "pdfAttachments": [
+        {
+          "identifier": "PDF1",
+          "md5": "abc3e7eaaed66b6bf16042d55a0a9d1b",
+          "type": "pdf"
+        }
+      ],
+      "photos": [
+        {
+          "identifier": "GONE",
+          "md5": "0000000000000000",
+          "type": "jpeg"
+        }
+      ]
+    }
+  ]
+}

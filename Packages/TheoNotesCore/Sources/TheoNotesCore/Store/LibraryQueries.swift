@@ -247,6 +247,31 @@ public enum LibraryQueries {
     /// Tags with at least one note in Notes (descendants included), or pinned. Missing ancestors
     /// of a shown tag are synthesized; labels come from each node's own row. In a `workspace`:
     /// only tags of its notes in Notes, counting those notes (pinned tags get no exception).
+    /// The note an editor loaded most recently on this device, outside the Trash. Locked notes
+    /// record no opens, so they never answer.
+    public static func lastViewedNoteId(db: Database) throws -> String? {
+        try String.fetchOne(db, sql: """
+            SELECT n.id FROM note_ui_state s JOIN note n ON n.id = s.noteId
+            WHERE s.lastOpenedAt IS NOT NULL AND n.isLocked = 0 AND n.location != 'trash' AND n.deletedAt IS NULL
+            ORDER BY s.lastOpenedAt DESC, n.id DESC LIMIT 1
+            """)
+    }
+
+    /// Every file the library's readable notes link, newest first: Notes and Archive, never the Trash or a locked
+    /// note. The file itself is `AttachmentFiles.directory(for: noteId)` plus `filename`; the type and size are nil
+    /// until the file has been read (OCR queue).
+    public static func libraryAttachments(db: Database) throws -> [LibraryAttachment] {
+        try Row.fetchAll(db, sql: """
+            SELECT a.id, a.noteId, n.title, a.filename, a.uti, a.byteSize, a.createdAt
+            FROM attachment a JOIN note n ON n.id = a.noteId
+            WHERE a.deletedAt IS NULL AND n.deletedAt IS NULL AND n.location != 'trash' AND n.isLocked = 0
+            ORDER BY a.createdAt DESC, n.titleKey, a.filenameKey, a.id
+            """).map {
+            LibraryAttachment(id: $0["id"], noteId: $0["noteId"], noteTitle: $0["title"], filename: $0["filename"],
+                              uti: $0["uti"], byteSize: $0["byteSize"], createdAt: $0["createdAt"])
+        }
+    }
+
     public static func tagTree(workspace: Workspace? = nil, db: Database) throws -> [TagNode] {
         let inWorkspace = workspace?.predicate()
         let rows = try Row.fetchAll(db, sql: """
@@ -412,4 +437,15 @@ public enum LibraryQueries {
         case .titleDescending: "n.titleKey DESC, n.modifiedAt DESC"
         }
     }
+}
+
+/// One file in the attachment browser.
+public struct LibraryAttachment: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let noteId: String
+    public let noteTitle: String
+    public let filename: String
+    public let uti: String?
+    public let byteSize: Int?
+    public let createdAt: Date
 }

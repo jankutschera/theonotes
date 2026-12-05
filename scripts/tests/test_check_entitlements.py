@@ -34,6 +34,10 @@ APPEX_KEYS = {
     "com.apple.security.application-groups": ["TEAM.com.example.notes"],
     "com.apple.security.files.user-selected.read-only": True,
 }
+WIDGET_KEYS = {
+    "com.apple.security.app-sandbox": True,
+    "com.apple.security.application-groups": ["TEAM.com.example.group"],
+}
 SOURCE_TOOL = Path("/usr/bin/true")
 
 CONTAINER = "iCloud.com.example.notes"
@@ -76,7 +80,7 @@ def make_bundle(root: Path, name: str, executable: str, identifier: str) -> Path
     return bundle
 
 
-def build_app(root: Path, app=APP_KEYS, appex=APPEX_KEYS, helper=None, app_runtime=True) -> Path:
+def build_app(root: Path, app=APP_KEYS, appex=APPEX_KEYS, helper=None, app_runtime=True, widgets=WIDGET_KEYS) -> Path:
     app_dir = make_bundle(root, "Fake.app", "Fake", "com.example.app")
     (app_dir / "Contents" / "Helpers").mkdir()
     helper_path = app_dir / "Contents" / "Helpers" / "theonotes"
@@ -84,6 +88,8 @@ def build_app(root: Path, app=APP_KEYS, appex=APPEX_KEYS, helper=None, app_runti
     sign(helper_path, helper)
     appex_dir = make_bundle(app_dir / "Contents" / "PlugIns", "TheoNotesMacShare.appex", "Share", "com.example.app.share")
     sign(appex_dir, appex)
+    widgets_dir = make_bundle(app_dir / "Contents" / "PlugIns", "TheoNotesMacWidgets.appex", "Widgets", "com.example.app.widgets")
+    sign(widgets_dir, widgets)
     sign(app_dir, app, runtime=app_runtime)
     return app_dir
 
@@ -102,6 +108,11 @@ class CheckEntitlementsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="check-entitlements-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def test_widget_extension_may_claim_only_sandbox_and_group(self):
+        extra = {**WIDGET_KEYS, "com.apple.security.network.client": True}
+        self.assertIn("widget extension: unexpected entitlement com.apple.security.network.client",
+                      chk.check(build_app(self.tmp, widgets=extra)))
 
     def test_expected_set_passes(self):
         self.assertEqual(chk.check(build_app(self.tmp)), [])

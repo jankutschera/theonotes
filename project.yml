@@ -103,6 +103,9 @@ targets:
       - path: Apps/TheoNotesMac/Sources
       - path: Apps/TheoNotesMac/Assets.xcassets
       - path: Apps/TheoNotesMac/Resources
+      # The widgets' configuration types, so the app can ask what placed widgets are set to show (shared with iOS).
+      - path: Apps/TheoNotesIOSWidgets/WidgetConfiguration.swift
+      - path: Apps/TheoNotesIOS/Sources/MobileWidgetConfigurations.swift
       - path: release-notes
         type: folder
         buildPhase: resources
@@ -119,6 +122,8 @@ targets:
           destination: wrapper
           subpath: Contents/Helpers
       - target: TheoNotesMacShare
+        embed: true
+      - target: TheoNotesMacWidgets
         embed: true
     preBuildScripts:
       - name: Build editor bundle
@@ -223,6 +228,50 @@ targets:
           base:
             # No get-task-allow and no injected application-identifier in shipped signatures.
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+  # The Mac widgets: the iPhone widgets' sources, compiled for macOS. The extension reads one JSON file the app writes
+  # into the App Group and links no package; the shared wire type is compiled from where Core has it.
+  TheoNotesMacWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Apps/TheoNotesIOSWidgets
+        excludes:
+          - Tests
+          - Info.plist
+          - INTEGRATION.md
+          - TheoNotesIOSWidgets.entitlements
+          - CaptureControls.swift
+      - path: Packages/TheoNotesCore/Sources/TheoNotesCore/Widgets/WidgetSnapshot.swift
+    settings:
+      base:
+        PRODUCT_NAME: TheoNotesMacWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(THEONOTES_BUNDLE_ROOT)$(THEONOTES_ID_SUFFIX).widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Apps/TheoNotesMacWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: $(THEONOTES_DISPLAY_NAME)
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright True Brew Birdie Ltd.
+        CODE_SIGN_ENTITLEMENTS: Apps/TheoNotesMacWidgets/TheoNotesMacWidgets.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: $(THEONOTES_TEAM_ID)
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.2.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) THEONOTES_WIDGET_EXTENSION
+      configs:
+        Production:
+          base:
+            # Developer ID like the app; the extension claims no restricted entitlement, so it needs no profile.
+            CODE_SIGN_STYLE: Manual
+            CODE_SIGN_IDENTITY: Developer ID Application
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+            OTHER_CODE_SIGN_FLAGS: --timestamp
+            ENABLE_DEBUG_DYLIB: NO
+        Release:
+          base:
+            # No get-task-allow and no injected application-identifier in shipped signatures.
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
   TheoNotesIOS:
     type: application
     platform: iOS
@@ -235,7 +284,6 @@ targets:
       - path: Apps/TheoNotesMac/Resources/Acknowledgements.json
         buildPhase: resources
       - path: Apps/TheoNotesMac/Sources/EditorHost/AssetSchemeHandler.swift
-      - path: Apps/TheoNotesIOSWidgets/WidgetSnapshot.swift
       - path: Apps/TheoNotesIOSWidgets/WidgetRoutes.swift
       - path: Apps/TheoNotesIOSWidgets/CaptureControls.swift
       - path: Apps/TheoNotesIOSWidgets/WidgetConfiguration.swift
@@ -320,6 +368,7 @@ targets:
           - Info.plist
           - INTEGRATION.md
           - TheoNotesIOSWidgets.entitlements
+      - path: Packages/TheoNotesCore/Sources/TheoNotesCore/Widgets/WidgetSnapshot.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(THEONOTES_BUNDLE_ROOT)$(THEONOTES_ID_SUFFIX).ios.widgets
@@ -476,6 +525,15 @@ targets:
       - path: Apps/TheoNotesMac/Tests
       - path: Apps/TheoNotesMacShare/ShareRequestBuilder.swift
       - path: Apps/TheoNotesMacShare/ShareSheetModel.swift
+      # The widget sources and their platform-neutral tests, compiled for macOS.
+      - path: Apps/TheoNotesIOSWidgets/WidgetRoutes.swift
+      - path: Apps/TheoNotesIOSWidgets/WidgetConfiguration.swift
+      - path: Apps/TheoNotesIOSWidgets/WidgetRuntime.swift
+      - path: Apps/TheoNotesIOSWidgets/NoteWidgets.swift
+      - path: Apps/TheoNotesIOSWidgets/NextUpWidget.swift
+      - path: Apps/TheoNotesIOSWidgets/CaptureWidgets.swift
+      - path: Apps/TheoNotesIOSWidgets/Tests/NextUpTimelineTests.swift
+      - path: Apps/TheoNotesIOSWidgets/Tests/WidgetFollowupTests.swift
       # The in-memory iCloud used by the Core tests is compiled into the Mac tests from where it lives. SwiftPM cannot
       # share a test target, and moving the fake into a shipping module would put test code in the app.
       - path: Packages/TheoNotesCore/Tests/TheoNotesCoreTests/CloudSync/FakeCloudKit.swift

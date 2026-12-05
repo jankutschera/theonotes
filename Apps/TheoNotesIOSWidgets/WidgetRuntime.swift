@@ -4,6 +4,9 @@
 import AppIntents
 import Foundation
 import SwiftUI
+#if !THEONOTES_WIDGET_EXTENSION
+import TheoNotesCore
+#endif
 import WidgetKit
 
 struct NotesWidgetEntry: TimelineEntry {

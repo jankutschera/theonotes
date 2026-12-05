@@ -2,6 +2,9 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import Foundation
+#if !THEONOTES_WIDGET_EXTENSION
+import TheoNotesCore
+#endif
 
 enum WidgetCaptureAction: String, CaseIterable, Codable, Sendable {
     case thought, voice, newNote, newTodo, scan, search
@@ -26,7 +29,17 @@ enum WidgetCaptureAction: String, CaseIterable, Codable, Sendable {
         }
     }
     func url() -> URL {
+        #if os(macOS)
+        // The Mac app answers its x-callback links; a widget there only opens a new note, a new to-do or the notes list.
+        switch self {
+        case .search: WidgetRoutes.openApp()
+        case .newTodo: WidgetRoutes.xCallback("create", [.init(name: "text", value: "- [ ] "), .init(name: "edit", value: "yes")])
+        case .newNote, .thought, .voice, .scan:
+            WidgetRoutes.xCallback("create", [.init(name: "text", value: "# "), .init(name: "edit", value: "yes")])
+        }
+        #else
         WidgetRoutes.url([URLQueryItem(name: "action", value: rawValue)])
+        #endif
     }
 }
 
@@ -44,9 +57,20 @@ enum WidgetRoutes {
     }
     /// Pure app opening: no capture action and no persisted delivery identity.
     static func openApp() -> URL {
+        #if os(macOS)
+        return xCallback("search", [])
+        #else
         var value = URLComponents(); value.scheme = scheme; value.host = "widget"
         return value.url!
+        #endif
     }
+    #if os(macOS)
+    static func xCallback(_ action: String, _ items: [URLQueryItem]) -> URL {
+        var value = URLComponents(); value.scheme = scheme; value.host = "x-callback-url"; value.path = "/" + action
+        if !items.isEmpty { value.queryItems = items }
+        return value.url!
+    }
+    #endif
     static func nextUp(snapshot: WidgetSnapshot?, at date: Date) -> URL {
         guard let snapshot, !snapshot.redacted,
               let entry = snapshot.nextUpEntry(at: date), entry.state == .candidate,
@@ -70,6 +94,11 @@ enum WidgetRoutes {
     }
     static func lastOpenedSymbol(snapshot: WidgetSnapshot?) -> String { snapshot?.redacted == true ? "lock" : "note.text" }
     static func note(_ id: String, libraryID: String) -> URL {
+        #if os(macOS)
+        // One library per Mac app: an id another library published is simply not found.
+        xCallback("open-note", [.init(name: "id", value: id)])
+        #else
         url([.init(name: "note", value: id), .init(name: "library", value: libraryID)])
+        #endif
     }
 }

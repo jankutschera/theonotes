@@ -85,6 +85,11 @@ protocol ImportService: Sendable {
         _ urls: [URL], options: FileImportOptions,
         progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
     ) throws -> FileImportReport
+    /// File ▸ Import From ▸ Obsidian Vault…, Drafts…, Day One….
+    func importOtherApp(
+        _ urls: [URL], mode: FileImportMode, options: FileImportOptions,
+        progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    ) throws -> FileImportReport
     func appleNotesPreview() throws -> AppleNotesPreview
     func importFromAppleNotes(
         progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
@@ -98,6 +103,28 @@ extension ImportService {
         progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
     ) throws -> FileImportReport {
         throw ImportFailure(message: "Apple Notes exports are not supported here")
+    }
+
+    func importOtherApp(
+        _ urls: [URL], mode: FileImportMode, options: FileImportOptions,
+        progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    ) throws -> FileImportReport {
+        throw ImportFailure(message: "This export is not supported here")
+    }
+
+    /// The run behind a file import sheet, by the menu item that opened it.
+    func importFiles(
+        _ urls: [URL], mode: FileImportMode, options: FileImportOptions,
+        progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    ) throws -> FileImportReport {
+        switch mode {
+        case .files:
+            try importFiles(urls, options: options, progress: progress, isCancelled: isCancelled)
+        case .appleNotesExport:
+            try importAppleNotesExport(urls, options: options, progress: progress, isCancelled: isCancelled)
+        case .obsidian, .drafts, .dayOne:
+            try importOtherApp(urls, mode: mode, options: options, progress: progress, isCancelled: isCancelled)
+        }
     }
 }
 
@@ -133,6 +160,23 @@ struct LiveImportService: ImportService {
     ) throws -> FileImportReport {
         try AppleNotesExportImporter(store: store, paths: paths)
             .importItems(urls, options: options, progress: progress, isCancelled: isCancelled)
+    }
+
+    func importOtherApp(
+        _ urls: [URL], mode: FileImportMode, options: FileImportOptions,
+        progress: @escaping @Sendable (Int, Int) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    ) throws -> FileImportReport {
+        let importer = FileImporter(store: store, paths: paths)
+        return switch mode {
+        case .obsidian:
+            try importer.importObsidianVaults(urls, options: options, progress: progress, isCancelled: isCancelled)
+        case .drafts:
+            try importer.importDrafts(urls, options: options, progress: progress, isCancelled: isCancelled)
+        case .dayOne:
+            try importer.importDayOne(urls, options: options, progress: progress, isCancelled: isCancelled)
+        case .files, .appleNotesExport:
+            try importFiles(urls, mode: mode, options: options, progress: progress, isCancelled: isCancelled)
+        }
     }
 
     func appleNotesPreview() throws -> AppleNotesPreview {
@@ -291,6 +335,46 @@ enum FileImportMode: Equatable, Sendable {
     case files
     /// File ▸ Import From ▸ Apple Notes Export…: `AppleNotesExportImporter`.
     case appleNotesExport
+    /// File ▸ Import From ▸ Obsidian Vault…, Drafts…, Day One….
+    case obsidian, drafts, dayOne
+
+    var sheetTitle: String {
+        switch self {
+        case .files: "Import Notes"
+        case .appleNotesExport: "Import Apple Notes Export"
+        case .obsidian: "Import Obsidian Vault"
+        case .drafts: "Import From Drafts"
+        case .dayOne: "Import From Day One"
+        }
+    }
+
+    /// What this import does with the source's own structure, said in the options sheet.
+    var explanation: String? {
+        switch self {
+        case .files: nil
+        case .appleNotesExport: "Each folder becomes a tag starting with apple-notes."
+        case .obsidian: "File names become note titles and folders become tags."
+        case .drafts: "Tags come along. Flagged drafts are pinned and archived drafts go to the Archive."
+        case .dayOne: "Each journal becomes a tag starting with day-one. Starred entries are pinned."
+        }
+    }
+
+    /// The report's title after a run, nil for the general one.
+    func reportTitle(cancelled: Bool) -> String? {
+        let source: String? = switch self {
+        case .files: nil
+        case .appleNotesExport: "Apple Notes export"
+        case .obsidian: "Obsidian"
+        case .drafts: "Drafts"
+        case .dayOne: "Day One"
+        }
+        return source.map { "Import from \($0) \(cancelled ? "cancelled" : "finished")" }
+    }
+
+    /// The options the importer of this mode reads.
+    var offersFirstLineTitle: Bool { self == .files || self == .drafts || self == .dayOne }
+    var offersFileNameTitle: Bool { self == .files || self == .appleNotesExport }
+    var offersNumberedTags: Bool { self == .files || self == .obsidian || self == .drafts || self == .dayOne }
 }
 
 enum ImportSheet: Identifiable, Equatable {
@@ -475,17 +559,10 @@ final class ImportModel {
         guard case .files(let urls) = sheet else { return }
         let service = service, options = fileOptions, mode = fileImportMode
         start(.files) { progress, isCancelled in
-            switch mode {
-            case .files:
-                return ImportSummary(
-                    files: try service.importFiles(urls, options: options, progress: progress, isCancelled: isCancelled))
-            case .appleNotesExport:
-                var summary = ImportSummary(
-                    files: try service.importAppleNotesExport(urls, options: options, progress: progress, isCancelled: isCancelled))
-                summary.title = summary.wasCancelled
-                    ? "Import from Apple Notes export cancelled" : "Import from Apple Notes export finished"
-                return summary
-            }
+            var summary = ImportSummary(
+                files: try service.importFiles(urls, mode: mode, options: options, progress: progress, isCancelled: isCancelled))
+            if let title = mode.reportTitle(cancelled: summary.wasCancelled) { summary.title = title }
+            return summary
         }
     }
 

@@ -98,7 +98,7 @@ while IFS= read -r -d '' file; do
 done < <(find "$app" -type f -print0)
 [ "${#macho[@]}" -gt 0 ] || fail "no Mach-O file found in $app"
 
-for required in "Contents/Helpers/theonotes" "Contents/PlugIns/TheoNotesMacShare.appex"; do
+for required in "Contents/Helpers/theonotes" "Contents/PlugIns/TheoNotesMacShare.appex" "Contents/PlugIns/TheoNotesMacWidgets.appex"; do
   [ -e "$app/$required" ] && pass "present: $required" || fail "missing: $required"
 done
 
@@ -119,7 +119,7 @@ for file in "${macho[@]}"; do
 done
 
 echo "--- entitlements as signed"
-for item in "" "Contents/PlugIns/TheoNotesMacShare.appex" "Contents/Helpers/theonotes"; do
+for item in "" "Contents/PlugIns/TheoNotesMacShare.appex" "Contents/PlugIns/TheoNotesMacWidgets.appex" "Contents/Helpers/theonotes"; do
   path="$app${item:+/$item}"
   [ -e "$path" ] || continue
   echo "[${item:-app}]"
@@ -148,7 +148,7 @@ else fail "entitlement check"; fi
 # An item needs an embedded profile exactly when its signature claims a restricted entitlement. The app does
 # (keychain-access-groups); the share extension's set (sandbox, App Group, read-only files) has none today, so no
 # profile is required for it, but one that is embedded is checked all the same.
-for item in "" "Contents/PlugIns/TheoNotesMacShare.appex"; do
+for item in "" "Contents/PlugIns/TheoNotesMacShare.appex" "Contents/PlugIns/TheoNotesMacWidgets.appex"; do
   path="$app${item:+/$item}"
   label="${item:-app}"
   claims="$(codesign -d --entitlements :- "$path" 2>/dev/null | plutil -p - 2>/dev/null || true)"
