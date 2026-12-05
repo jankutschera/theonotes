@@ -16,6 +16,11 @@ enum HostEntitlements {
 
     static let hasKeychainAccessGroup: Bool = value("keychain-access-groups") != nil
 
+    /// CI builds the app unsigned (no team profile there), so it carries no entitlement and the Keychain
+    /// refuses to remove items. The workflow says so; a signed run never skips.
+    static let isUnsignedCIHost = ProcessInfo.processInfo.environment["THEONOTES_UNSIGNED_HOST"] == "1"
+    static let unsignedSkipReason: Comment = "needs a signed host; CI builds the app unsigned"
+
     static let keychainSkipReason: Comment =
         "needs a team-signed host with a keychain access group; the ad hoc dev build has none (FOC-R368)"
 }
