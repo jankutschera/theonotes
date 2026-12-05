@@ -12,7 +12,7 @@ import { EditorView } from "@codemirror/view";
 export const bearchenRed = {
   "--bc-color-text": "#2b2b2b",
   "--bc-color-secondary": "#6a6a6a",
-  "--bc-color-accent": "#c22c28",
+  "--bc-color-accent": "#1b6573",
   "--bc-color-bg": "#ffffff",
   "--bc-color-code-bg": "#f4f1ec",
   // Syntax highlighting in code blocks (codeblocks.ts token classes).
@@ -27,10 +27,10 @@ export const bearchenRed = {
   "--bc-color-code-meta": "#866a39",
   "--bc-color-rule": "#e2ded7",
   "--bc-color-quote": "#555555",
-  "--bc-color-quote-bar": "#e4c9c6",
-  "--bc-color-link": "#c22c28",
-  "--bc-color-tag": "#c22c28",
-  "--bc-color-tag-bg": "#c22c281c",
+  "--bc-color-quote-bar": "#c2dade",
+  "--bc-color-link": "#1b6573",
+  "--bc-color-tag": "#1b6573",
+  "--bc-color-tag-bg": "#1b657322",
   "--bc-highlight": "#ffeaa0",
   "--bc-highlight-green": "#d5f2c8",
   "--bc-highlight-red": "#ffddda",

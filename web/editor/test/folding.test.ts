@@ -21,6 +21,7 @@ import {
   foldEntries,
   foldRangeAt,
   folding,
+  headingIndexAt,
   isFolded,
   lineHash,
   revealEffects,
@@ -28,6 +29,7 @@ import {
 } from "../src/editor/features/folding";
 import { menuTargetEffect, menuTargets } from "../src/editor/features/menu-targets";
 import { MAX_FOLDS } from "../src/bridge/protocol";
+import { headingsInDocument } from "../src/editor/conformance";
 
 const hashFixture = Object.values(
   import.meta.glob("../../../Fixtures/folds/line-hash.json", { eager: true, import: "default" }),
@@ -488,5 +490,19 @@ describe("persisted folds", () => {
     const every = state.update({ effects }).state;
     expect(folded(every)).toHaveLength(MAX_FOLDS + 5);
     expect(foldEntries(every)).toEqual(entries.slice(0, MAX_FOLDS));
+  });
+});
+
+describe("the section a position is in (currentHeading)", () => {
+  const doc = "intro\n# A\ntext\n> # quoted\n```\n# code\n```\n## B\n- item\n\n  ## in list\n# C";
+
+  test("counts headings as scrollToHeading does, null before the first", () => {
+    const state = stateOf(doc);
+    const headings = headingsInDocument(doc);
+    expect(headingIndexAt(state, 0)).toBeNull();
+    for (let n = 1; n <= state.doc.lines; n++) {
+      const expected = headings.filter((h) => h.line <= n).length - 1;
+      expect(headingIndexAt(state, state.doc.line(n).from), `line ${n}`).toBe(expected < 0 ? null : expected);
+    }
   });
 });

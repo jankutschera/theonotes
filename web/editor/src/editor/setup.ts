@@ -18,7 +18,7 @@ import { callouts } from "./features/callouts";
 import { math } from "./features/math";
 import { mermaid } from "./features/mermaid";
 import { footnotes } from "./features/footnotes";
-import { applyFoldEntries, folding, foldStateSink, type FoldStateSink, revealEffects, storedFolds } from "./features/folding";
+import { applyFoldEntries, folding, foldStateSink, type FoldStateSink, headingIndexAt, revealEffects, storedFolds } from "./features/folding";
 import { hiding } from "./features/hiding";
 import { type LinkHandlers, linkHandlers, links } from "./features/links";
 import { smartPasteHandler } from "./features/paste";
@@ -336,6 +336,18 @@ export function applySettings(view: EditorView, settings: EditorSettings): void 
   }
   const spec = settingsTransaction(view.state, settings);
   if (spec) view.dispatch(spec);
+}
+
+/**
+ * The section being read or written (bridge `currentHeading`): the heading above the caret while
+ * the caret is on screen, else above the top visible line.
+ */
+export function currentHeading(view: EditorView): number | null {
+  const { head } = view.state.selection.main;
+  const box = view.scrollDOM.getBoundingClientRect();
+  const caret = view.coordsAtPos(head);
+  const seen = caret !== null && caret.bottom > box.top && caret.top < box.bottom;
+  return headingIndexAt(view.state, seen ? head : view.lineBlockAtHeight(box.top - view.documentTop + 1).from);
 }
 
 /**

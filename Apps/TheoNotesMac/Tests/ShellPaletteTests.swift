@@ -68,14 +68,13 @@ import Testing
             }
         }
         #expect(checked > 0)
-        // A concrete case: Theo Notes Red's selection (#c22c28 at 20 %) over white.
+        // A concrete case: the default theme's search highlight (#ffd60a at 45 %) over white.
         let red = ShellPalette.resolve(try resolved("baerchen-red", reduceTransparency: true))
-        let selection = red.themeColor(.selection)
-        #expect(abs(selection.red - (194.0 / 255 * 0.2 + 0.8)) < 0.001)
-        #expect(abs(selection.green - (44.0 / 255 * 0.2 + 0.8)) < 0.001)
+        let highlight = red.themeColor(.searchHighlight)
+        #expect(abs(highlight.green - (214.0 / 255 * 115 / 255 + 140.0 / 255)) < 0.001)
+        #expect(abs(highlight.blue - (10.0 / 255 * 115 / 255 + 140.0 / 255)) < 0.001)
         // Without the option the tints stay translucent.
         let plain = ShellPalette.resolve(try resolved("baerchen-red"))
-        #expect(plain.themeColor(.selection).alpha < 1)
         #expect(plain.themeColor(.searchHighlight).alpha < 1)
     }
 

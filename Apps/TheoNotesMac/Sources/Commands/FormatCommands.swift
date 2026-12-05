@@ -39,7 +39,7 @@ extension EditorCommandName {
     var requiredFeature: EditorFeatures? {
         switch self {
         case .createTable, .tableAddRow, .tableAddColumn, .tableDeleteRow, .tableDeleteColumn, .tableMoveRow,
-             .tableMoveColumn, .copyTable: .tables
+             .tableMoveColumn, .tableAlignColumn, .copyTable: .tables
         case .toggleFold, .foldAll, .unfoldAll: .folding
         default: nil
         }
@@ -70,18 +70,22 @@ struct FormatMenuItem: Identifiable, Equatable {
     /// else there still triggers it): ⌘' is kVK_ANSI_Quote.
     var keyCode: UInt16?
 
-    var id: String { title }
+    /// What the menu shows, where that is shorter than `title`: "CSV" inside "Copy Table As".
+    var menuTitle: String
+    /// The nested submenu the item sits in, inside its entry's submenu.
+    var group: String?
+    /// A divider goes above the item inside its submenu.
+    var startsSection: Bool
 
-    /// What the menu shows: the Copy Table items sit in a "Copy Table As" submenu and read CSV, HTML, Markdown.
-    var menuTitle: String {
-        guard command == .copyTable, case .string(let format) = args?["format"] else { return title }
-        return format == "csv" ? "CSV" : format == "html" ? "HTML" : "Markdown"
-    }
+    var id: String { title }
 
     init(
         _ title: String, _ command: EditorCommandName, args: [String: CommandArgument]? = nil, _ shortcut: KeyboardShortcut? = nil,
-        keyCode: UInt16? = nil
+        keyCode: UInt16? = nil, menu: String? = nil, group: String? = nil, startsSection: Bool = false
     ) {
+        self.startsSection = startsSection
+        self.menuTitle = menu ?? title
+        self.group = group
         self.title = title
         self.command = command
         self.args = args
@@ -98,6 +102,7 @@ struct FormatMenuItem: Identifiable, Equatable {
     private static let offInCode: Set<EditorCommandName> = [
         .bold, .italic, .underline, .strike, .highlight, .link, .wikiLink, .footnote, .horizontalRule, .insertFile, .insertMath,
         .createTable, .tableAddRow, .tableAddColumn, .tableDeleteRow, .tableDeleteColumn, .tableMoveRow, .tableMoveColumn,
+        .tableAlignColumn,
     ]
     /// Line formats are off inside a code block.
     private static let lineFormats: Set<EditorCommandName> = [.heading, .bulletList, .orderedList, .todo, .toggleTodo, .quote, .callout]
@@ -197,6 +202,10 @@ enum FormatMenu {
     static let copyLinkToHereTitle = "Copy Link to Here"
     /// The submenu of Format ▸ Table and of the cell menu that holds the three Copy Table forms.
     static let copyTableTitle = "Copy Table As"
+    /// The submenu of Format ▸ Table and of the cell menu that holds the three column alignments.
+    static let alignColumnTitle = "Align Column"
+    static let alignments: [(title: String, alignment: TableAlignment)] = [("Left", .left), ("Center", .center), ("Right", .right)]
+    static let copyFormats: [(title: String, format: String)] = [("CSV", "csv"), ("HTML", "html"), ("Markdown", "markdown")]
 
     private static func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> KeyboardShortcut {
         KeyboardShortcut(key, modifiers: modifiers)
@@ -232,8 +241,11 @@ enum FormatMenu {
         .item(FormatMenuItem("Toggle Todo", .toggleTodo, key("."))),
         .item(FormatMenuItem("Move Checked Todos to Bottom", .moveCheckedToBottom)),
         .item(FormatMenuItem("Quote", .quote, key("t", [.command, .shift]))),
-        // No shortcut; the type is chosen from the callout's icon.
-        .item(FormatMenuItem("Callout", .callout)),
+        // No shortcuts; the kind can also be changed from the callout's icon.
+        .submenu("Callout", CalloutType.allCases.map {
+            let kind = $0.rawValue.capitalized
+            return FormatMenuItem("\(kind) Callout", .callout, args: ["type": .string($0.rawValue)], menu: kind)
+        }),
         .item(FormatMenuItem("Code Block", .codeBlock, key("c", [.command, .control]))),
         // Bear: Format ▸ Code ▸ Math / Math Block, no shortcut; flat like Inline Code and Code Block.
         .item(FormatMenuItem("Math", .insertMath, args: ["display": .bool(false)])),
@@ -247,23 +259,28 @@ enum FormatMenu {
         .item(FormatMenuItem("Move Line Up", .moveLineUp, key(.upArrow, [.command, .option]))),
         .item(FormatMenuItem("Move Line Down", .moveLineDown, key(.downArrow, [.command, .option]))),
         .divider,
-        // Bear's Table shortcuts (inventory §2.17.1). The moves and the copy items have none; the cell
-        // menu has the same items. The three Copy Table items are shown in a "Copy Table As" submenu
-        // (`menuTitle`, `FormatCommands`); they also run in read-only notes.
+        // Table shortcuts (inventory §2.17.1). The other items have none; the cell menu has the same
+        // items. Copy Table also runs in read-only notes.
         .submenu("Table", [
             FormatMenuItem("Create Table", .createTable, key("t", [.command, .option])),
-            FormatMenuItem("Add Row", .tableAddRow, key(.downArrow, [.command, .control])),
+            FormatMenuItem("Add Row", .tableAddRow, key(.downArrow, [.command, .control]), startsSection: true),
+            FormatMenuItem("Add Row Above", .tableAddRow, args: ["position": .string("before")]),
             FormatMenuItem("Add Column", .tableAddColumn, key(.rightArrow, [.command, .control])),
-            FormatMenuItem("Delete Row", .tableDeleteRow, key(.delete, [.command, .control])),
+            FormatMenuItem("Add Column Before", .tableAddColumn, args: ["position": .string("before")]),
+            FormatMenuItem("Delete Row", .tableDeleteRow, key(.delete, [.command, .control]), startsSection: true),
             FormatMenuItem("Delete Column", .tableDeleteColumn, key(.delete, [.command, .control, .shift])),
-            FormatMenuItem("Move Row Up", .tableMoveRow, args: ["direction": .string("up")]),
+            FormatMenuItem("Move Row Up", .tableMoveRow, args: ["direction": .string("up")], startsSection: true),
             FormatMenuItem("Move Row Down", .tableMoveRow, args: ["direction": .string("down")]),
             FormatMenuItem("Move Column Left", .tableMoveColumn, args: ["direction": .string("left")]),
             FormatMenuItem("Move Column Right", .tableMoveColumn, args: ["direction": .string("right")]),
-            FormatMenuItem("Copy Table as CSV", .copyTable, args: ["format": .string("csv")]),
-            FormatMenuItem("Copy Table as HTML", .copyTable, args: ["format": .string("html")]),
-            FormatMenuItem("Copy Table as Markdown", .copyTable, args: ["format": .string("markdown")]),
-        ]),
+        ] + alignments.map {
+            FormatMenuItem(
+                "Align Column \($0.title)", .tableAlignColumn, args: ["alignment": .string($0.alignment.rawValue)], menu: $0.title,
+                group: alignColumnTitle, startsSection: $0.alignment == .left)
+        } + copyFormats.map {
+            FormatMenuItem(
+                "Copy Table as \($0.title)", .copyTable, args: ["format": .string($0.format)], menu: $0.title, group: copyTableTitle)
+        }),
         // Folds the block under the caret's heading or list item; works in read-only notes.
         .item(FormatMenuItem("Toggle Fold", .toggleFold, key("'"), keyCode: 39)),
         // The heading badge's menu items for keyboard-only use: the badge is a VoiceOver button
@@ -276,6 +293,8 @@ enum FormatMenu {
             FormatMenuItem("Long Date with Time", .insertDate, args: ["style": .string("longTime")], key("7", [.command, .shift])),
             FormatMenuItem("Long Date", .insertDate, args: ["style": .string("long")], key("8", [.command, .shift])),
             FormatMenuItem("Short Date", .insertDate, args: ["style": .string("short")], key("9", [.command, .shift])),
+            FormatMenuItem("ISO Date", .insertDate, args: ["style": .string("iso")]),
+            FormatMenuItem("ISO Date with Time", .insertDate, args: ["style": .string("isoTime")]),
             // ⇧⌘0 is Dismiss Workspace (spec §4.2).
             FormatMenuItem("Time", .insertDate, args: ["style": .string("hours")], key("0", [.command, .shift, .control])),
         ]),
@@ -385,6 +404,26 @@ enum FormatRouting {
     }
 }
 
+/// The rows of one Format submenu; items with a `group` sit in a nested submenu where the group starts.
+struct FormatSubmenuRows<Row: View>: View {
+    let items: [FormatMenuItem]
+    @ViewBuilder let row: (FormatMenuItem) -> Row
+
+    var body: some View {
+        ForEach(items) { item in
+            // Not above the first row: the formatting bar's More drops the items it has a button for.
+            if item.startsSection && item != items.first { Divider() }
+            if let group = item.group {
+                if items.first(where: { $0.group == group }) == item {
+                    Menu(group) { ForEach(items.filter { $0.group == group }) { row($0) } }
+                }
+            } else {
+                row(item)
+            }
+        }
+    }
+}
+
 struct FormatCommands: Commands {
     @FocusedValue(\.mainWindow) private var mainWindow
     @FocusedValue(\.noteWindow) private var noteWindow
@@ -408,14 +447,7 @@ struct FormatCommands: Commands {
                 case .item(let item):
                     menuItem(item)
                 case .submenu(let title, let items):
-                    Menu(title) {
-                        ForEach(items.filter { $0.command != .copyTable }) { menuItem($0) }
-                        if items.contains(where: { $0.command == .copyTable }) {
-                            Menu(FormatMenu.copyTableTitle) {
-                                ForEach(items.filter { $0.command == .copyTable }) { menuItem($0) }
-                            }
-                        }
-                    }
+                    Menu(title) { FormatSubmenuRows(items: items) { menuItem($0) } }
                 case .divider:
                     Divider()
                 case .copyLinkToHere:
