@@ -326,7 +326,7 @@ public enum DocxWriter {
             }
             if usesCodeStyle {
                 styles += "<w:style w:type=\"paragraph\" w:styleId=\"Code\"><w:name w:val=\"Code\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>"
-                    + "<w:pPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/><w:spacing w:line=\"240\" w:lineRule=\"auto\"/></w:pPr>"
+                    + "<w:pPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F2F2F2\"/><w:spacing w:before=\"120\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr>"
                     + "<w:rPr>\(DocxWriter.codeFont)<w:sz w:val=\"20\"/></w:rPr></w:style>"
             }
             if usesHyperlinkStyle {
