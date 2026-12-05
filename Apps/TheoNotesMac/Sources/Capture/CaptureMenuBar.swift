@@ -65,7 +65,7 @@ extension CaptureMenuBarActions {
             capture: { capture?.capture() },
             voiceNote: { NSApp.activate(); app?.captureVoiceNote() },
             nextUp: { NSApp.activate(); app?.showNextUp(preferring: nil) },
-            openApp: { app?.showMainWindow(); NSApp.activate() },
+            openApp: { app?.showMainWindowFromAnywhere() },
             voiceNoteDisabled: { VoiceMenu.isCaptureDisabled(app: app) },
             // Without a main window Next Up opens one first, so only the lock turns it off.
             nextUpDisabled: { app?.isLocked ?? true })

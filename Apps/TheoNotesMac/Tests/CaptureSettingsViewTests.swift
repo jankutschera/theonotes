@@ -64,7 +64,7 @@ struct CaptureSettingsViewTests {
             settings = CaptureSettings(defaults: defaults, identity: .production)
             login = FakeLoginItem(isEnabled: loginEnabled)
             controller = CaptureHotKeyController(settings: settings, registrar: registrar, onPress: {})
-            model = CaptureSettingsModel(settings: settings, hotKey: { [controller] in controller }, loginItem: login)
+            model = CaptureSettingsModel(settings: settings, hotKey: { [controller] _ in controller }, loginItem: login)
         }
     }
 

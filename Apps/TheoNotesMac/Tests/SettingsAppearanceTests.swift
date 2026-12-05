@@ -215,7 +215,7 @@ import Testing
         #expect(SettingsTab.order == SettingsTab.order(syncSetup: true, icloud: ReleaseFeatures.cloudSyncAvailable()), "the dev build keeps Sync; iCloud follows its own flag")
         let captureDefaults = UserDefaults(suiteName: "SettingsAppearanceTests.\(UUID().uuidString)")!
         let captureModel = CaptureSettingsModel(
-            settings: CaptureSettings(defaults: captureDefaults, identity: .production), hotKey: { nil }, loginItem: InertLoginItem())
+            settings: CaptureSettings(defaults: captureDefaults, identity: .production), hotKey: { _ in nil }, loginItem: InertLoginItem())
         // The iCloud pane is built only in a build that has the flag; CloudSyncViewsTests renders it with the flag on.
         for tab in all where tab != .icloud || environment.cloudSyncAvailable {
             let hosting = NSHostingView(rootView: SettingsPane(tab: tab, settings: model, environment: environment, capture: captureModel, home: FileManager.default.temporaryDirectory.appendingPathComponent("TheoNotesSettingsHome-\(UUID().uuidString)")).frame(width: 500))

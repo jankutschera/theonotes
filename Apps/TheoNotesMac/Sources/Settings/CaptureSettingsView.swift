@@ -20,30 +20,36 @@ final class CaptureSettingsModel {
     /// Open at login was asked for but the user still has to allow it in System Settings.
     private(set) var needsLoginApproval = false
 
-    @ObservationIgnored private let hotKey: () -> CaptureHotKeyController?
+    @ObservationIgnored private let hotKey: (HotKeySlot) -> CaptureHotKeyController?
     @ObservationIgnored private let loginItem: LoginItemControlling
 
-    /// `hotKey` is a closure because the controller is made after launch, the Settings window can be built earlier.
-    init(settings: CaptureSettings, hotKey: @escaping () -> CaptureHotKeyController?, loginItem: LoginItemControlling) {
+    /// `hotKey` is a closure because the controllers are made after launch, the Settings window can be built earlier.
+    init(settings: CaptureSettings, hotKey: @escaping (HotKeySlot) -> CaptureHotKeyController?, loginItem: LoginItemControlling) {
         self.settings = settings
         self.hotKey = hotKey
         self.loginItem = loginItem
     }
 
-    func setShortcutEnabled(_ on: Bool) {
-        settings.shortcutEnabled = on
-        hotKey()?.apply()
-        message = hotKey()?.lastError
+    func setShortcutEnabled(_ on: Bool, for slot: HotKeySlot = .capture) {
+        settings.setEnabled(on, slot)
+        reapply()
+        message = hotKey(slot)?.lastError
+    }
+
+    /// Both slots again, Open Theo Notes first so it lets go of a combo Capture Thought needs.
+    private func reapply() {
+        hotKey(.openApp)?.apply()
+        hotKey(.capture)?.apply()
     }
 
     /// Handles one key press while the recorder listens.
-    func handle(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> RecorderOutcome {
+    func handle(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, for slot: HotKeySlot = .capture) -> RecorderOutcome {
         switch keyCode {
         case 53:  // Escape
             message = nil
             return .cancelled
         case 51, 117:  // Delete, Forward Delete
-            setShortcutEnabled(false)
+            setShortcutEnabled(false, for: slot)
             return .cleared
         default: break
         }
@@ -61,16 +67,18 @@ final class CaptureSettingsModel {
             announce(message)
             return .rejected
         }
-        if let controller = hotKey() {
+        if let controller = hotKey(slot) {
             guard controller.change(to: combo) else {
                 message = controller.lastError
                 announce(message)
                 return .rejected
             }
+            // A combo this slot gave up may free the other one.
+            reapply()
         } else {
-            settings.combo = combo
+            settings.setCombo(combo, slot)
         }
-        message = nil
+        message = hotKey(slot)?.lastError
         return .recorded
     }
 
@@ -113,13 +121,12 @@ struct CaptureSettingsView: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                Toggle("Capture Thought shortcut", isOn: Binding(get: { settings.shortcutEnabled }, set: model.setShortcutEnabled))
-                LabeledContent("Shortcut") {
-                    ShortcutRecorder(model: model)
-                }
-                .disabled(!settings.shortcutEnabled)
+                shortcutRows(.capture)
+                shortcutRows(.openApp)
+            } header: {
+                Text("Global Shortcuts")
             } footer: {
-                Text("Works from any app and needs no extra permission. Press Delete while recording to turn it off.")
+                Text("They work from any app and need no extra permission. Press Delete while recording to turn one off.")
                     .foregroundStyle(.secondary)
             }
             Section {
@@ -138,21 +145,33 @@ struct CaptureSettingsView: View {
         .formStyle(.grouped)
         .onAppear { model.refreshLoginItem() }
     }
+
+    @ViewBuilder
+    private func shortcutRows(_ slot: HotKeySlot) -> some View {
+        Toggle(slot.title, isOn: Binding(
+            get: { model.settings.isEnabled(slot) },
+            set: { model.setShortcutEnabled($0, for: slot) }))
+        LabeledContent("Shortcut") {
+            ShortcutRecorder(model: model, slot: slot)
+        }
+        .disabled(!model.settings.isEnabled(slot))
+    }
 }
 
 /// A button that records the next key press. The monitor is local (this app only) and lives only while recording.
 struct ShortcutRecorder: View {
     let model: CaptureSettingsModel
+    let slot: HotKeySlot
     @State private var monitor = KeyMonitor()
 
     var body: some View {
-        let shortcut = model.settings.shortcutEnabled ? model.settings.combo.displayString : "Off"
+        let shortcut = model.settings.isEnabled(slot) ? model.settings.combo(slot).displayString : "Off"
         Button(monitor.isRecording ? "Type shortcut…" : shortcut) {
             monitor.isRecording ? monitor.stop() : monitor.start { event in
-                model.handle(keyCode: event.keyCode, modifiers: event.modifierFlags) != .rejected
+                model.handle(keyCode: event.keyCode, modifiers: event.modifierFlags, for: slot) != .rejected
             }
         }
-        .accessibilityLabel("Capture Thought shortcut, \(shortcut)")
+        .accessibilityLabel("\(slot.title) shortcut, \(shortcut)")
         .accessibilityHint(monitor.isRecording ? "Press the new shortcut, Escape to cancel" : "Activate to record a new shortcut")
         .onDisappear { monitor.stop() }
     }
