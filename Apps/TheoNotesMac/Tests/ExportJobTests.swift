@@ -59,6 +59,11 @@ import Testing
         try String(contentsOf: url, encoding: .utf8)
     }
 
+    /// An RTFD package's `TXT.rtf`: AppKit marks a picture with a raw 0xAC byte, so it is not UTF-8.
+    private func packageText(_ package: URL) throws -> String {
+        String(decoding: try Data(contentsOf: package.appendingPathComponent("TXT.rtf")), as: UTF8.self)
+    }
+
     private func dates(_ url: URL) throws -> (created: Date, modified: Date) {
         let values = try url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         return (try #require(values.creationDate), try #require(values.contentModificationDate))
@@ -125,7 +130,7 @@ import Testing
             #expect((document.string ?? "").contains("bold words"))
             #expect(contents(out) == ["Export Me.pdf"])
         case .rtf:
-            #expect(try text(file.appendingPathComponent("TXT.rtf")).hasPrefix("{\\rtf1"))
+            #expect(try packageText(file).hasPrefix("{\\rtf1"))
             #expect(contents(out) == ["Export Me.rtfd"])
         case .docx:
             #expect(Array(try Data(contentsOf: file).prefix(4)) == [0x50, 0x4B, 0x03, 0x04])
@@ -290,7 +295,7 @@ import Testing
         let package = out.appendingPathComponent("Rich.rtfd")
         #expect(contents(package) == ["TXT.rtf", "red square.png"])
         #expect(try Data(contentsOf: package.appendingPathComponent("red square.png")) == Self.png)
-        let rtf = try text(package.appendingPathComponent("TXT.rtf"))
+        let rtf = try packageText(package)
         #expect(rtf.contains("\\NeXTGraphic red square.png"))
         #expect(rtf.contains("bold") && rtf.contains("a.pdf"))
         try expectDates(package, note)
