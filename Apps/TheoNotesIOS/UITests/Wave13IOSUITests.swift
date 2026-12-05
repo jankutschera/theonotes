@@ -73,7 +73,7 @@ import XCTest
         XCTAssertTrue(app.buttons["General"].firstMatch.waitForExistence(timeout: 30))
         shot("Settings root", app)
         app.typeKey("o", modifierFlags: .command)
-        XCTAssertFalse(app.staticTexts["Quick Open"].firstMatch.waitForExistence(timeout: 5), "⌘O waits while Settings is up")
+        XCTAssertFalse(app.textFields["quick-open-query"].firstMatch.waitForExistence(timeout: 5), "⌘O waits while Settings is up")
         XCTAssertTrue(app.buttons["General"].firstMatch.exists)
     }
 
