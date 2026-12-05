@@ -50,6 +50,14 @@ import TheoNotesCore
         #expect(paths.contains("View > Hide Attachment Previews"))
     }
 
+    @Test func menuBarHasTheEditorExtras() {
+        let paths = menuPaths()
+        #expect(paths.contains("Edit > \(EditorExtras.endEditingTitle)"), "\(paths)")
+        #expect(paths.contains("View > \(EditorExtras.tagQuickOpenTitle)"))
+        #expect(paths.contains { $0.hasSuffix("Word Count") && $0.hasPrefix("View > ") })
+        #expect(paths.contains { $0.hasSuffix("History Bar") && $0.hasPrefix("View > ") })
+    }
+
     @Test func noteCommandStateForMergeAndOneNoteCommands() throws {
         let env = try AppSocketServerTests.Env()
         let a = try env.store.create(text: "A").id, b = try env.store.create(text: "B").id

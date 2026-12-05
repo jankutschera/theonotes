@@ -35,6 +35,7 @@ struct EditorPane: View {
                 }
             }
             .formattingBar(state, isShown: hasNote && showsFormattingBar)
+            .editorExtraBars(state)
             .background(palette.background)
             .overlay(alignment: .top) {
                 if let message = state.editor.status.recoveryError {

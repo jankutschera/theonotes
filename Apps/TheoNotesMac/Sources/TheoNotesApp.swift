@@ -30,6 +30,7 @@ struct TheoNotesApp: App {
             CopyAsCommands(app: appDelegate.app) // M8 Task 14: before Format's Paste From, so Copy As sits above it
             // Format before Note, as in Bear (a menu's place follows the order its commands are declared in).
             FormatCommands()
+            EditorExtrasCommands(app: appDelegate.app)
             TheoNotesCommands(app: appDelegate.app)
             InfoCommands()
             ImportCommands()
