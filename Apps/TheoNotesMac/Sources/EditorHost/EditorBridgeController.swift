@@ -55,6 +55,8 @@ final class EditorStatus {
     fileprivate(set) var currentHeading: Int?
     /// The shown note's selection as the editor last reported it (UTF-16 offsets; Info panel).
     fileprivate(set) var selection: SelectionRange?
+    /// Counts the changes of the shown text (typing, other windows, loads): the word count follows it.
+    fileprivate(set) var textRevision = 0
     /// The locked note this editor is asked to show while the vault is locked: the pane shows
     /// the lock view for it and the editor holds no session and no text.
     fileprivate(set) var lockedNoteId: String?
@@ -984,6 +986,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
             case .acked:
                 reloadsWithoutAck = 0
                 changedSinceChecksum = true
+                status.textRevision += 1
             case .duplicate:
                 break
             case .needsFullText(let current):
@@ -1292,6 +1295,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         }
         status.isEditable = !readOnly
         status.showsNote = true
+        status.textRevision += 1
         if readOnly { readOnlyLoaded.insert(noteId) } else { readOnlyLoaded.remove(noteId) }
         let folds: [FoldEntry]
         do {
@@ -1351,6 +1355,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     private func sendExternalChange(_ changeSet: ChangeSet, for session: NoteSession) {
         guard isEditorReady else { return } // the loadNote sent on ready carries the new text
         changedSinceChecksum = true
+        status.textRevision += 1
         let message = HostToEditorMessage.applyExternalChange(
             noteId: session.noteId, revision: session.revision, changeSet: changeSet
         )
