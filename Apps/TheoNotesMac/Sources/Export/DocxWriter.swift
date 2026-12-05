@@ -2,6 +2,7 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import AppKit
+import TheoNotesCore
 import Foundation
 
 /// Word (DOCX) export. Our own writer, because the system writer drops every link

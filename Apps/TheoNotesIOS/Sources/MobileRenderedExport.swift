@@ -21,7 +21,7 @@ enum MobileExportFormat: String, CaseIterable {
         case .plainText: "Plain Text"
         case .html: "HTML"
         case .pdf: "PDF"
-        case .rtf: "Rich Text (RTF)"
+        case .rtf: "Rich Text"
         }
     }
     var fileExtension: String {
