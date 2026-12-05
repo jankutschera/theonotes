@@ -16,6 +16,8 @@ struct TheoNotesWatchRootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var capture: WatchCaptureDestination?
     @State private var keepDictationID: UUID?
+    @AppStorage(WatchPreference.tagNewNotes) private var tagNewNotes = false
+    @AppStorage(WatchPreference.phoneAccent) private var phoneAccent = ""
 
     var body: some View {
         NavigationStack {
@@ -74,6 +76,9 @@ struct TheoNotesWatchRootView: View {
                         if !presentation.canReadContent { Text("Connect to iPhone and refresh to recover saved dictation.").font(.footnote) }
                     }
                 }
+                Section("Settings") {
+                    Toggle("Tag new notes #watch", isOn: $tagNewNotes)
+                }
             }
             .navigationTitle("Theo Notes")
             .navigationDestination(for: UUID.self) { id in
@@ -93,12 +98,21 @@ struct TheoNotesWatchRootView: View {
             }
             Button("Cancel", role: .cancel) { keepDictationID = nil }
         }
+        .tint(Color(watchAccent: phoneAccent))
         .privacySensitive()
         .task { actions.start(); actions.setForeground(phase == .active) }
         .onChange(of: phase) { _, phase in actions.setForeground(phase == .active) }
         .onOpenURL { url in
             if url.scheme == WatchCaptureComplicationRoute.scheme, url.host == "capture" { capture = WatchCaptureDestination() }
         }
+    }
+}
+
+private extension Color {
+    /// nil (the system tint) until the phone has sent its theme.
+    init?(watchAccent: String) {
+        guard watchColorValid(watchAccent), let value = Int(watchAccent.dropFirst(), radix: 16) else { return nil }
+        self.init(red: Double(value >> 16) / 255, green: Double(value >> 8 & 0xff) / 255, blue: Double(value & 0xff) / 255)
     }
 }
 

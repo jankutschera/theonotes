@@ -136,6 +136,11 @@ import TheoNotesCore
         #expect(snapshot.libraryID == stableID)
         #expect(snapshot.notes.map(\.id) == [note.id])
         #expect(snapshot.authorizationID == hello.id)
+        library.preferences.darkThemeID = try #require(ThemeCatalog.themes(.dark).last?.id)
+        let themed = try MobileWatchConnectivity.makeHelloSnapshot(hello, library: library, generation: 2, now: now)
+        let accent = try #require(themed.accent)
+        #expect(ThemeCatalog.theme(id: library.preferences.darkThemeID)?.shell["accent"]?.hasPrefix(accent) == true)
+        #expect(themed.sanitizingTasks().accent == accent)
     }
     @Test func lockedHelloDoesNotReturnPlaintext() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

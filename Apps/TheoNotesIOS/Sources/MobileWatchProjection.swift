@@ -31,6 +31,13 @@ import TheoNotesCore
         return output
     }
 
+    /// The Watch is always dark, so it follows the accent of the phone's dark theme.
+    static func accent(themeID: String) -> String? {
+        let theme = ThemeCatalog.theme(id: themeID) ?? ThemeCatalog.theme(id: ThemeCatalog.defaultDarkId)
+        let color = (theme?.shell[ShellToken.accent.rawValue]).map { String($0.prefix(7)) }
+        return color.flatMap { watchColorValid($0) ? $0 : nil }
+    }
+
     private static func makeTasks(_ text: String, limit: Int, budget: Int) -> [WatchWireTask] {
         let eligible = Dictionary(uniqueKeysWithValues: TodoLines.all(in: text).map { ($0.line, $0) })
         guard !eligible.isEmpty else { return [] }

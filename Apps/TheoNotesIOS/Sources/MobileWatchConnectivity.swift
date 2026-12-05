@@ -99,7 +99,8 @@ import WatchConnectivity
               !library.libraryOperationBusy else { throw WatchWireError.unauthorized }
         let snapshot = WatchWireSnapshot(libraryID: try library.store.watchLibraryID(), epoch: try library.store.watchEpoch(),
             generation: generation, authorizationID: hello.id, issuedAt: hello.issuedAt, expiresAt: hello.expiresAt,
-            redacted: false, notes: try MobileWatchProjection.notes(library: library))
+            redacted: false, notes: try MobileWatchProjection.notes(library: library),
+            accent: MobileWatchProjection.accent(themeID: library.preferences.darkThemeID))
         try snapshot.validate(now: now)
         return snapshot
     }

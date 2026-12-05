@@ -6,6 +6,28 @@ import Testing
 @testable import TheoNotesWatch
 
 @Suite @MainActor struct WatchTransportTests {
+    @Test func onlyAPlainHexColourIsAPhoneAccent() {
+        #expect(watchColorValid("#aaBB01"))
+        #expect(!watchColorValid("#12zz45") && !watchColorValid("aaBB01") && !watchColorValid("#aaBB01ff"))
+    }
+    @Test(arguments: [false, true]) func newNotesAreTaggedOnlyWhenAsked(tag: Bool) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "WatchTransportTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: root); UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let url = root.appendingPathComponent("outbox.json")
+        try WatchCommandOutbox(url: url).bind(libraryID: String(repeating: "a", count: 64), epoch: UUID())
+        defaults.set(tag, forKey: WatchPreference.tagNewNotes)
+        let transport = TheoNotesWatchTransport(outboxURL: url, defaults: defaults)
+        // Not started: the command is queued and stays pending.
+        _ = try transport.create(text: "Milk")
+        _ = try transport.create(text: "Eggs #watch")
+        let texts = try WatchCommandOutbox(url: url).pending.map { command -> String in
+            guard case .create(let text) = command.action else { return "" }
+            return text
+        }
+        #expect(texts == [tag ? "Milk\n#watch" : "Milk", "Eggs #watch"])
+    }
     @Test(arguments: [false, true]) func savedLocationSurvivesAckAndRestart(archived: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
