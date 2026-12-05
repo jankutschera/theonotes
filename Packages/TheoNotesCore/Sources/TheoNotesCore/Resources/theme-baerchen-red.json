@@ -19,12 +19,6 @@
       "reason": "color-secondary on highlight over color-bg was 2.88:1 (needs 4.5:1); lightness lowered, hue and saturation kept, now 4.51:1"
     },
     {
-      "token": "editor.color-accent",
-      "palette": "#d9534f",
-      "value": "#c22c28",
-      "reason": "color-accent on highlight-blue over color-bg was 3.13:1 (needs 4.5:1); lightness lowered to the one Theo red (M7-R7), hue and saturation kept, now 4.50:1"
-    },
-    {
       "token": "editor.color-code-string",
       "palette": "#3f7f32",
       "value": "#3d7b31",
@@ -41,24 +35,6 @@
       "palette": "#8a6d3b",
       "value": "#866a39",
       "reason": "color-code-meta on color-code-bg was 4.30:1 (needs 4.5:1); lightness lowered, hue and saturation kept, now 4.51:1"
-    },
-    {
-      "token": "editor.color-link",
-      "palette": "#d9534f",
-      "value": "#c22c28",
-      "reason": "color-link on highlight-blue over color-bg was 3.13:1 (needs 4.5:1); lightness lowered to the one Theo red (M7-R7), hue and saturation kept, now 4.50:1"
-    },
-    {
-      "token": "editor.color-tag",
-      "palette": "#c94541",
-      "value": "#c22c28",
-      "reason": "color-tag on highlight-blue over color-bg was 3.76:1 (needs 4.5:1); lightness lowered to the one Theo red (M7-R7), hue and saturation kept, now 4.50:1"
-    },
-    {
-      "token": "editor.color-tag-bg",
-      "palette": "#d9534f1c",
-      "value": "#c22c281c",
-      "reason": "color-tag on color-tag-bg over color-bg was 4.97:1 (passes 4.5:1); retinted from the accent (M7-R7), alpha kept, now 4.80:1"
     },
     {
       "token": "editor.highlight-red",
@@ -103,28 +79,16 @@
       "reason": "color-link on color-search-match-current over color-bg was 3.53:1 (needs 4.5:1); alpha lowered, hue kept, now 4.51:1"
     },
     {
-      "token": "shell.accent",
-      "palette": "#d9534f",
-      "value": "#c22c28",
-      "reason": "shell.on-accent on shell.accent was 3.96:1 (needs 4.5:1); lightness lowered to the one Theo red (M7-R7), hue and saturation kept, now 5.70:1"
-    },
-    {
       "token": "shell.secondary-text",
       "palette": "#8a8a8a",
       "value": "#6a6a6a",
       "reason": "secondary-text on background was 3.45:1 (needs 4.5:1); lightness lowered, hue and saturation kept, now 5.41:1"
-    },
-    {
-      "token": "shell.selection",
-      "palette": "#d9534f33",
-      "value": "#c22c2833",
-      "reason": "shell.selection-text on shell.selection over shell.background was 10.99:1 (passes 4.5:1); retinted from the accent (M7-R7), alpha kept, now 10.28:1"
     }
   ],
   "editor": {
     "color-text": "#2b2b2b",
     "color-secondary": "#6a6a6a",
-    "color-accent": "#c22c28",
+    "color-accent": "#1b6573",
     "color-bg": "#ffffff",
     "color-code-bg": "#f4f1ec",
     "color-code-keyword": "#b0347f",
@@ -138,10 +102,10 @@
     "color-code-meta": "#866a39",
     "color-rule": "#e2ded7",
     "color-quote": "#555555",
-    "color-quote-bar": "#e4c9c6",
-    "color-link": "#c22c28",
-    "color-tag": "#c22c28",
-    "color-tag-bg": "#c22c281c",
+    "color-quote-bar": "#c2dade",
+    "color-link": "#1b6573",
+    "color-tag": "#1b6573",
+    "color-tag-bg": "#1b657322",
     "highlight": "#ffeaa0",
     "highlight-green": "#d5f2c8",
     "highlight-red": "#ffddda",
@@ -188,11 +152,11 @@
     "color-error": "#b3261e"
   },
   "shell": {
-    "accent": "#c22c28",
+    "accent": "#1b6573",
     "background": "#ffffff",
     "text": "#2b2b2b",
     "secondary-text": "#6a6a6a",
-    "selection": "#c22c2833",
+    "selection": "#e3eff1",
     "selection-text": "#2b2b2b",
     "separator": "#e2ded7",
     "search-highlight": "#ffd60a73",

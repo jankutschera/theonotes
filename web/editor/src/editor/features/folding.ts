@@ -106,6 +106,18 @@ function headingOn(state: EditorState, tree: Tree, n: number): HeadingAt | null 
   return found;
 }
 
+/** The index (`scrollToHeading` order) of the last indexed heading at or above `pos`, or null. */
+export function headingIndexAt(state: EditorState, pos: number): number | null {
+  const line = state.doc.lineAt(pos);
+  const tree = ensureSyntaxTree(state, line.to, 50) ?? syntaxTree(state);
+  let count = 0;
+  walkHeadings(state, tree, 0, () => {
+    count++;
+    return true;
+  }, line.to);
+  return count ? count - 1 : null;
+}
+
 /** From the end of line `first` to the end of the last non-blank line up to `last`, or null. */
 function foldTo(state: EditorState, first: number, last: number): FoldRange | null {
   const { doc } = state;

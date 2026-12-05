@@ -209,9 +209,6 @@ const GRID_CSS = `
   border-bottom: 1px solid var(--bc-color-table-border);
   cursor: text;
 }
-.bc-cell-menu { position:absolute;top:0;right:0;width:24px;height:26px;border:0;background:transparent;color:inherit;cursor:pointer;opacity:0; }
-.bc-cell-menu::after { content:"⋯"; }
-.bc-cell:hover .bc-cell-menu,.bc-cell-menu:focus { opacity:1; }
 @media (pointer:coarse) { .bc-cell-menu { opacity:1;width:32px;height:40px; } .bc-cell { min-height:44px;padding-right:36px; } }
 .bc-head { font-weight: 700; background-color: var(--bc-color-table-header-bg); }
 .bc-cell-menu {
@@ -234,6 +231,8 @@ const GRID_CSS = `
 }
 .bc-cell-menu::before { content: "⋯"; }
 .bc-cell:hover > .bc-cell-menu { display: block; }
+/* A right-aligned value ends where the button would sit. */
+.bc-cell[style*="text-align: right"] > .bc-cell-menu { right: auto; left: 1px; }
 .bc-cell-menu:hover { color: var(--bc-color-text); }
 `;
 

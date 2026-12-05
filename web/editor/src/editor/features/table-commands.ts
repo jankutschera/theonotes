@@ -14,7 +14,7 @@ import { completionStatus } from "@codemirror/autocomplete";
 import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
-import type { CommandArgs } from "../../bridge/protocol";
+import { type CommandArgs, TABLE_ALIGNMENTS, type TableAlignment } from "../../bridge/protocol";
 import type { EditorCommand } from "./commands";
 import { codeAt, lineInCode, listEditTransaction, parseLinePrefix } from "./lists";
 import { resolveMenuTarget } from "./menu-targets";
@@ -323,6 +323,26 @@ export const tableDeleteColumn: EditorCommand = (target, args) => {
     return hit ? changes.mapPos(hit.dest, 1) : undefined;
   });
   return run(target, { changes, selection });
+};
+
+/**
+ * Sets the caret column's alignment (`alignment`: "left" | "center" | "right") in the delimiter
+ * row, keeping its dashes; choosing the alignment the column already has removes it.
+ */
+export const tableAlignColumn: EditorCommand = (target, args) => {
+  const alignment = args?.alignment as TableAlignment;
+  if (!TABLE_ALIGNMENTS.includes(alignment)) return false;
+  const at = locate(target.state, args);
+  if (!at) return false;
+  const { state } = target;
+  const { model, column } = at;
+  const cell = model.delimiter.cells[column];
+  if (!cell) return false;
+  const next = model.align[column] === alignment ? null : alignment;
+  const dashes = state.sliceDoc(cell.contentFrom, cell.contentTo).replace(/:/g, "") || "---";
+  const insert = (next === "left" || next === "center" ? ":" : "") + dashes + (next === "center" || next === "right" ? ":" : "");
+  const changes = state.changes({ from: cell.contentFrom, to: cell.contentTo, insert });
+  return run(target, { changes, selection: mapSelection(state, changes, 1), scrollIntoView: false });
 };
 
 /** Swaps the caret column with its neighbour (`direction`: "left" | "right"); alignment moves with it. */

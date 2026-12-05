@@ -511,3 +511,38 @@ describe("Enter in a cell", () => {
     expect(drive(make("| a‸ |\n|---|"), tableEnter, true).result).toBe(false);
   });
 });
+
+describe("align column", () => {
+  const TABLE = "| a | b‸ |\n|-----|---|\n| 1 | 2 |";
+
+  test("writes the colons into the column's delimiter cell and keeps its dashes; nothing else changes", () => {
+    for (const [alignment, cell] of [["left", ":---"], ["center", ":---:"], ["right", "---:"]] as const) {
+      const r = command(make(TABLE), "tableAlignColumn", { alignment });
+      expect(text(r.state)).toBe(`| a | b |\n|-----|${cell}|\n| 1 | 2 |`);
+      expect(tableAt(r.state, 0)!.align).toEqual([null, alignment]);
+    }
+    const spaced = command(make("| a‸ |\n| :----- |"), "tableAlignColumn", { alignment: "right" });
+    expect(text(spaced.state)).toBe("| a |\n| -----: |");
+  });
+
+  test("choosing the column's own alignment removes it; a bad value or no table does nothing", () => {
+    const off = command(make("|a‸|\n|:-:|"), "tableAlignColumn", { alignment: "center" });
+    expect(text(off.state)).toBe("|a|\n|-|");
+    expect(command(make(TABLE), "tableAlignColumn", { alignment: "justify" }).ran).toBe(false);
+    expect(command(make("plain‸"), "tableAlignColumn", { alignment: "left" }).ran).toBe(false);
+  });
+
+  test("a menu target names the column; a column without a delimiter cell is left alone", () => {
+    const base = make("|a|b|\n|---|---|\n|1|2|‸");
+    const opened = base.update({ effects: menuTargetEffect.of({ id: "m", pos: 1 }) }).state;
+    expect(text(command(opened, "tableAlignColumn", { alignment: "left", menuId: "m" }).state)).toBe("|a|b|\n|:---|---|\n|1|2|");
+    expect(command(make("|a|\n|---|\n|1|2‸|"), "tableAlignColumn", { alignment: "left" }).ran).toBe(false);
+  });
+});
+
+describe("add a column before", () => {
+  test("puts an empty column left of the caret column", () => {
+    const r = command(make("|a|b‸|\n|---|--:|\n|1|2|"), "tableAddColumn", { position: "before" });
+    expect(text(r.state)).toBe("|a|  |b|\n|---|---|--:|\n|1|  |2|");
+  });
+});

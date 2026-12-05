@@ -72,7 +72,7 @@ import Testing
         }
         #expect(FormattingBar.help(try item("Bold")) == "Bold (⌘B)")
         #expect(FormattingBar.help(try item("Create Table")) == "Create Table (⌥⌘T)")
-        #expect(FormattingBar.help(try item("Callout")) == "Callout")
+        #expect(FormattingBar.help(try item("Note Callout")) == "Note")
         // A menu control named like a Format submenu holds exactly that submenu.
         let heading = try #require(FormattingBar.controls.first { $0.title == "Heading" })
         for case .submenu("Heading", let items) in FormatMenu.entries { #expect(heading.items == items) }
