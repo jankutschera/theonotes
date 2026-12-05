@@ -8,7 +8,7 @@ import UIKit
 import WebKit
 @testable import BaerchenIOS
 
-/// G18: a closed window whose page never confirms its save used to keep every shared item queued
+/// A closed window whose page never confirms its save used to keep every shared item queued
 /// until the next launch.
 @Suite(.serialized) @MainActor struct MobileShareInboxBlockedWindowTests {
     @Test func aClosedWindowThatCannotSaveDoesNotKeepNewSharedItemsWaiting() async throws {

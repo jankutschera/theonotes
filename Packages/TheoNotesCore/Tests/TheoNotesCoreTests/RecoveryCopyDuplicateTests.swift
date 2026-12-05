@@ -6,7 +6,7 @@ import Testing
 @testable import TheoNotesCore
 
 @MainActor @Suite struct RecoveryCopyDuplicateTests {
-    /// G29: the session save (whatever revision the caller counts in) and the later journal pass
+    /// The session save (whatever revision the caller counts in) and the later journal pass
     /// save the same unsaved text of a deleted note once.
     @Test(arguments: [2, 7])
     func sessionSaveAndJournalPassMakeOneCopy(callerRevision: Int) throws {

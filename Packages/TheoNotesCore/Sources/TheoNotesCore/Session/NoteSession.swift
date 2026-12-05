@@ -274,7 +274,7 @@ public final class NoteSession {
 
     /// The revision a recovery copy of `browserText` is identified by. The session's own text is
     /// what a later journal pass saves from the journal's base, so it takes that base's store
-    /// revision and both saves find one copy (G29).
+    /// revision and both saves find one copy.
     public func recoveryBaseRevision(for browserText: String, callerRevision: Int) -> Int {
         TextNormalization.identical(TextNormalization.normalizeLineEndings(browserText), text) ? committedStoreRevision : callerRevision
     }

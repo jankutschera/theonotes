@@ -8,7 +8,7 @@ import TheoNotesCore
 @testable import BaerchenIOS
 
 @MainActor @Suite struct MobileRecoveryCopyTests {
-    /// G29 (N6): the orphan gate's save and the later journal pass keep one recovery copy.
+    /// The orphan gate's save and the later journal pass keep one recovery copy.
     @Test func orphanGateAndJournalPassMakeOneCopy() async throws {
         let paths = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: paths.root) }
