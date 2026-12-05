@@ -70,7 +70,6 @@ struct MobilePasswordPrompt: View {
                     SecureField(action == .change ? "Current Password" : "Note Password", text: $password)
                         .textContentType(action == .setup ? .newPassword : .password)
                         .focused($focused).accessibilityIdentifier("note-password")
-                        .escapeCloses { if !busy { dismiss() } }
                     if action == .change {
                         SecureField("New Password", text: $replacement).textContentType(.newPassword)
                             .accessibilityIdentifier("new-note-password")

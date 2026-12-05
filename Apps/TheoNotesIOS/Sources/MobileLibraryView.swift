@@ -2543,7 +2543,10 @@ struct MobileLibraryView: View {
         }
     }
 
-    private var detail: AnyView { AnyView(detailContent) }
+    private var detail: AnyView {
+        AnyView(detailContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { (surface(.detail) ?? .clear).ignoresSafeArea() })
+    }
     @ViewBuilder private var detailContent: some View {
         if let lockedSelection {
             ContentUnavailableView {

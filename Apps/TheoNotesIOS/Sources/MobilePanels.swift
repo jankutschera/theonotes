@@ -44,7 +44,6 @@ struct MobileQuickOpen: View {
                 TextField("Title, #tag, @section, +template", text: $query)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused)
                     .accessibilityIdentifier("quick-open-query").modifier(MobileSearchFieldLook())
-                    .escapeCloses { dismiss() }
             }
             .task {
                 do {
@@ -155,7 +154,6 @@ struct MobileTemplatePicker: View {
                 TextField("Search template titles", text: $query)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier("template-search").modifier(MobileSearchFieldLook())
-                    .escapeCloses { dismiss() }
             }
             .onChange(of: query) { _, _ in reconcileSelection() }
             .task {

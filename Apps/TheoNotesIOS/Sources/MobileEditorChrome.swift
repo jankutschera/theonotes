@@ -50,7 +50,7 @@ struct MobileProminentLabel: View {
 /// Dark mode in one warm graphite family around the default dark theme's editor (#252220). Every other theme
 /// and light mode keep the system colours.
 enum MobileSurface {
-    case sidebar, list
+    case sidebar, list, detail
     /// A fill that carries a white symbol (swipe actions), in both appearances.
     static let accentFill = Color(red: 0x2B / 255.0, green: 0x7A / 255.0, blue: 0x89 / 255.0)
     func color(themeID: String) -> Color? {
@@ -58,15 +58,13 @@ enum MobileSurface {
         return switch self {
         case .sidebar: Color(red: 0x19 / 255.0, green: 0x17 / 255.0, blue: 0x15 / 255.0)
         case .list: Color(red: 0x1F / 255.0, green: 0x1C / 255.0, blue: 0x1A / 255.0)
+        // The editor's own colour, for the detail column when no page fills it.
+        case .detail: Color(red: 0x25 / 255.0, green: 0x22 / 255.0, blue: 0x20 / 255.0)
         }
     }
 }
 
 extension View {
-    /// Escape inside a focused text field never reaches the sheet's Cancel button shortcut.
-    func escapeCloses(_ close: @escaping () -> Void) -> some View {
-        onKeyPress(.escape) { close(); return .handled }
-    }
     /// No identity change between themes, so lists keep their scroll position.
     func mobileSurface(_ color: Color?) -> some View {
         scrollContentBackground(color == nil ? .automatic : .hidden).background { (color ?? .clear).ignoresSafeArea() }

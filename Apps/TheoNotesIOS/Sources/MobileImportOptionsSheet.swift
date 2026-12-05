@@ -38,10 +38,8 @@ struct MobileImportOptionsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button { onImport(options) } label: { MobileProminentLabel("Import") }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction) }
             }
         }
-        .presentationDetents([.medium, .large])
-        // iPad: a sheet as tall as three rows need, not a full form sheet (large text scrolls).
-        .frame(idealHeight: 420)
-        .presentationSizing(.form.fitted(horizontal: false, vertical: true))
+        // iPad: only as tall as three rows need, half of a large screen is mostly empty. Large text scrolls or drags up.
+        .presentationDetents([UIDevice.current.userInterfaceIdiom == .pad ? .height(420) : .medium, .large])
         .accessibilityIdentifier("import-options-sheet")
     }
 

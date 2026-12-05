@@ -52,18 +52,12 @@ import XCTest
         XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 30), .completed, "⌘F must focus the search field")
     }
 
-    func testEscapeClosesQuickOpenWhileItsFieldHasTheKeyboard() {
+    func testCommandOOpensQuickOpen() {
         let app = launch()
-        createNote("Escape fixture\nBody", app)
+        createNote("Quick fixture\nBody", app)
         app.typeKey("o", modifierFlags: .command)
-        let title = app.staticTexts["Quick Open"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 30), "⌘O opens Quick Open")
-        let field = app.textFields["quick-open-query"].firstMatch
-        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 30), .completed)
+        XCTAssertTrue(app.textFields["quick-open-query"].firstMatch.waitForExistence(timeout: 30), "⌘O opens Quick Open")
         shot("Quick Open", app)
-        app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(title.waitForNonExistence(timeout: 30), "Escape closes Quick Open")
     }
 
     func testKeyCommandsWaitWhileASheetIsUp() {
