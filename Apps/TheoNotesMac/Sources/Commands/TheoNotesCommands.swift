@@ -121,11 +121,16 @@ enum NoteMergeMenu {
 struct NoteListOptionsMenuItems: View {
     static let hideSubtagNotes = "Hide Notes of Subtags"
     static let hideAttachmentPreviews = "Hide Attachment Previews"
-    let settings: SettingsModel
+    /// Nil while no library is open: the items are shown, switched off.
+    let settings: SettingsModel?
 
     var body: some View {
-        Toggle(Self.hideSubtagNotes, isOn: settings.binding(.hideSubtagNotes, \.hideSubtagNotes))
-        Toggle(Self.hideAttachmentPreviews, isOn: settings.binding(.hideAttachmentPreviews, \.hideAttachmentPreviews))
+        Group {
+            Toggle(Self.hideSubtagNotes, isOn: settings?.binding(.hideSubtagNotes, \.hideSubtagNotes) ?? .constant(false))
+            Toggle(Self.hideAttachmentPreviews,
+                   isOn: settings?.binding(.hideAttachmentPreviews, \.hideAttachmentPreviews) ?? .constant(false))
+        }
+        .disabled(settings == nil)
     }
 }
 
@@ -429,7 +434,7 @@ struct TheoNotesCommands: Commands {
                 if let settings = app?.settings { NoteSortMenuItems(settings: settings) }
             }
             .disabled(app == nil)
-            if let settings = app?.settings { NoteListOptionsMenuItems(settings: settings) }
+            NoteListOptionsMenuItems(settings: app?.settings)
             Menu(TagListMenu.submenu) {
                 if let app { TagListMenuItems(settings: app.settings, model: window?.model) }
             }
