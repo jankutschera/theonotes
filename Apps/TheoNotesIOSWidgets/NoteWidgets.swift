@@ -2,6 +2,9 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import SwiftUI
+#if !THEONOTES_WIDGET_EXTENSION
+import TheoNotesCore
+#endif
 import WidgetKit
 
 struct PinnedNoteWidget: Widget {
@@ -60,6 +63,8 @@ struct NoteListWidgetView: View {
                                 Text(note.title.isEmpty ? "Untitled Note" : note.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 if family != .systemSmall { Text(note.firstLine).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                             }.frame(maxWidth: .infinity, alignment: .leading)
+                                // A link tints its content; note text reads as text. `.primary` alone stays tinted.
+                                .foregroundStyle(Color.primary)
                         }
                     }
                     Spacer(minLength: 0)

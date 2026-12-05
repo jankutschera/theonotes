@@ -13,11 +13,13 @@ import WidgetKit
         NextUpWidget()
         NewTodoWidget()
         LastOpenedWidget()
+        #if os(iOS)
         ThoughtControl()
         VoiceControl()
         NewNoteControl()
         NewTodoControl()
         ScanControl()
         SearchControl()
+        #endif
     }
 }

@@ -14,6 +14,7 @@ not sandboxed) and docs/release/sandbox-audit.md:
          library and break the CLI), never a hardened-runtime exception (no JIT, no unsigned memory, no
          disabled library validation), never get-task-allow.
   appex  App Sandbox + App Group + user-selected read-only files, nothing else.
+  widgets App Sandbox + App Group, nothing else.
   helper none. A bare tool must not claim a restricted entitlement: the Mac has no profile for it.
 
 `com.apple.application-identifier` and `com.apple.developer.team-identifier` are allowed on the app and the
@@ -56,6 +57,7 @@ APPEX_REQUIRED = {
     "com.apple.security.application-groups",
     "com.apple.security.files.user-selected.read-only",
 }
+WIDGETS_REQUIRED = {"com.apple.security.app-sandbox", "com.apple.security.application-groups"}
 HELPER_REQUIRED: set[str] = set()
 
 ICLOUD_CONTAINERS = "com.apple.developer.icloud-container-identifiers"
@@ -70,6 +72,7 @@ ICLOUD_REQUIRED = {ICLOUD_CONTAINERS, ICLOUD_SERVICES, ICLOUD_ENVIRONMENT, APS_E
 CODE_ITEMS = (
     ("app", "", APP_REQUIRED, True),
     ("share extension", "Contents/PlugIns/TheoNotesMacShare.appex", APPEX_REQUIRED, True),
+    ("widget extension", "Contents/PlugIns/TheoNotesMacWidgets.appex", WIDGETS_REQUIRED, True),
     ("helper", "Contents/Helpers/theonotes", HELPER_REQUIRED, False),
 )
 

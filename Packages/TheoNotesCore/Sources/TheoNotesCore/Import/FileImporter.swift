@@ -71,7 +71,7 @@ public struct FileImportReport: Equatable, Sendable {
 public final class FileImporter: Sendable {
     private let store: NoteStore
     private let paths: AppPaths
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
     private let temporaryDirectory: URL
     private let limits: AppleNotesExportImporter.Limits
 
@@ -138,6 +138,22 @@ public final class FileImporter: Sendable {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         var report = importAll(urls, work: work, options: options, progress: progress, isCancelled: isCancelled)
         if let failure = TemporaryTree.remove(at: work) { report.errors.append(failure) }
+        return report
+    }
+
+    /// The frame of an importer for another app: directories, a temporary tree that is always
+    /// removed, one log line.
+    func runImport(_ body: (_ work: URL, _ report: inout FileImportReport) -> Void) throws -> FileImportReport {
+        try paths.createDirectories()
+        let work = temporaryDirectory.appendingPathComponent("baerchen-import-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        var report = FileImportReport()
+        body(work, &report)
+        if let failure = TemporaryTree.remove(at: work) { report.errors.append(failure) }
+        fileImportLogger.info("""
+            other-app import: created \(report.created), skipped \(report.skipped), \
+            attachments \(report.attachmentsCopied), warnings \(report.warnings.count), errors \(report.errors.count)
+            """)
         return report
     }
 
@@ -358,7 +374,7 @@ public final class FileImporter: Sendable {
     }
 
     /// The one visible folder in `dir` when it holds nothing else visible (`__MACOSX` aside).
-    private static func onlyFolder(in dir: URL) -> URL? {
+    static func onlyFolder(in dir: URL) -> URL? {
         let entries = ((try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])) ?? [])
             .filter { $0.lastPathComponent != "__MACOSX" }
@@ -501,12 +517,13 @@ public final class FileImporter: Sendable {
         }
     }
 
-    private func importText(
+    func importText(
         _ raw: String, name: String, label: String, noteDir: URL, root: URL, searchable: Bool,
         created: Date, modified: Date, info: BundleInfo?, options: FileImportOptions,
         warnings: [String], indexes: inout [String: VaultIndex], copiedBytes: inout Int,
         report: inout FileImportReport,
-        convertedImages: [ImportedAttachment] = [], rewritesLinks: Bool = true, readsFrontMatterTags: Bool = true
+        convertedImages: [ImportedAttachment] = [], rewritesLinks: Bool = true, readsFrontMatterTags: Bool = true,
+        noteLinks: AttachmentLinkRewriter.NoteLinkRule? = nil, trailingTags: [String] = []
     ) throws {
         var text = TextNormalization.normalizeLineEndings(raw)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -528,11 +545,13 @@ public final class FileImporter: Sendable {
             noteDir: noteDir, root: root, index: index, reservedNames: convertedImages.map(\.filename),
             attachmentsFolder: info == nil ? nil : noteDir.appendingPathComponent("assets", isDirectory: true),
             limits: .init(each: limits.each, total: max(0, min(limits.perNote, limits.total - copiedBytes))))
+        rewriter.noteLinks = noteLinks
         if rewritesLinks { text = rewriter.rewrite(text) }
         copiedBytes += rewriter.attachments.reduce(0) { $0 + $1.data.count }
         // Front matter from a Bear-dialect app is literal text.
         if options.keepHashNumbersAsText { text = Self.escapingNumberedTags(in: text) }
         if info?.fromDialectApp != true, readsFrontMatterTags { text = ObsidianTags.appending(to: text) }
+        text = ImportTags.appending(trailingTags, to: text)
         if options.titleFromFirstLine {
             text = Self.makingFirstLineTheTitle(text)
         } else if options.titleFromFilename {
@@ -557,7 +576,7 @@ public final class FileImporter: Sendable {
         report.warnings += rewriter.warnings.map { "\(label): \($0)" }
     }
 
-    private func fileDates(_ url: URL) -> (created: Date, modified: Date) {
+    func fileDates(_ url: URL) -> (created: Date, modified: Date) {
         let values = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         let modified = values?.contentModificationDate ?? now()
         return (values?.creationDate ?? modified, modified)
@@ -614,6 +633,7 @@ public final class FileImporter: Sendable {
         switch error {
         case let error as FileImportError: error.description
         case let error as SafeZipError: "archive refused: \(error.description)"
+        case let error as ForeignImportError: error.description
         default: BearImporter.describe(error)
         }
     }

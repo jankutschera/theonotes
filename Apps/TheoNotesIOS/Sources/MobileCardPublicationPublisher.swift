@@ -4,6 +4,7 @@
 import Darwin
 import Foundation
 import GRDB
+import TheoNotesCore
 
 /// A new publisher takes ownership of its container; older async results cannot take it back.
 @MainActor final class MobileCardPublicationPublisher {
@@ -208,7 +209,7 @@ import GRDB
               prepared.generation == generation,
               prepared.snapshot.libraryID == libraryID, let library, !library.isClosed, !library.isClosing else { return false }
         let eligible: Bool
-        do { eligible = try stillEligible(prepared.snapshot, library: library) }
+        do { eligible = try WidgetSnapshotBuilder.isStillEligible(prepared.snapshot, database: library.database) }
         catch {
             _ = try? scrub(now: prepared.snapshot.generatedAt)
             throw error
@@ -231,23 +232,5 @@ import GRDB
         guard try scrub(now: now) else { return false }
         return try publish(prepare(now: now, calendar: calendar,
             configuredNoteIDs: configuredNoteIDs, configuredTagIDs: configuredTagIDs))
-    }
-
-    private func stillEligible(_ snapshot: WidgetSnapshot, library: MobileLibrary) throws -> Bool {
-        let cards = snapshot.pinned + snapshot.inbox + snapshot.tags.flatMap(\.notes)
-            + snapshot.configuredPins + snapshot.configuredTags.flatMap(\.notes)
-            + (snapshot.lastOpened.map { [$0] } ?? [])
-        let ids = Set(cards.map(\.id) + snapshot.nextUp.compactMap(\.noteId))
-        let configuredPins = Set(snapshot.configuredPins.map(\.id))
-        return try library.database.pool.read { db in
-            for id in ids {
-                guard let row = try Row.fetchOne(db, sql: "SELECT isLocked,location,deletedAt,isPinnedGlobal FROM note WHERE id=?", arguments: [id]),
-                      row["isLocked"] as Bool == false, row["location"] as String == "notes",
-                      row["deletedAt"] as Date? == nil else { return false }
-                if configuredPins.contains(id), row["isPinnedGlobal"] as Bool == false,
-                   try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM note_pin WHERE noteId=?)", arguments: [id]) != true { return false }
-            }
-            return true
-        }
     }
 }

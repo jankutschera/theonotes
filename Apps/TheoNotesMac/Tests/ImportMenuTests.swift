@@ -26,12 +26,12 @@ import UniformTypeIdentifiers
     @Test func evernoteAndNotionSitUnderImportFromBesideBearAndAppleNotes() throws {
         let titles = try importFromMenu().items.filter { !$0.isSeparatorItem }.map(\.title)
 
-        #expect(titles == ["Bear…", "Apple Notes…", "Apple Notes Export…", "Evernote…", "Notion…", "Pull from Bear"])
+        #expect(titles == ["Bear…", "Apple Notes…", "Apple Notes Export…", "Evernote…", "Notion…", "Obsidian Vault…", "Drafts…", "Day One…", "Pull from Bear"])
     }
 
     @Test func theNewItemsTakeNoShortcutAndTheOldOnesKeepTheirs() throws {
         let menu = try importFromMenu()
-        for title in ["Apple Notes Export…", "Evernote…", "Notion…"] {
+        for title in ["Apple Notes Export…", "Evernote…", "Notion…", "Obsidian Vault…", "Drafts…", "Day One…"] {
             let item = try #require(menu.items.first { $0.title == title })
             #expect(item.keyEquivalent.isEmpty, "\(title)")
         }
@@ -75,6 +75,24 @@ import UniformTypeIdentifiers
     }
 
     // MARK: - The open panels
+
+    @Test func theOtherAppPanelsPickTheirImporterAndFiles() {
+        #expect(ImportPanel.Source.obsidian.mode == .obsidian)
+        #expect(ImportPanel.Source.drafts.mode == .drafts)
+        #expect(ImportPanel.Source.dayOne.mode == .dayOne)
+        #expect(ImportPanel.Source.appleNotesExport.mode == .appleNotesExport)
+        #expect(ImportPanel.Source.evernote.mode == .files)
+        #expect(ImportPanel.makePanel(for: .obsidian).canChooseDirectories)
+        #expect(!ImportPanel.makePanel(for: .drafts).canChooseDirectories)
+        #expect(ImportPanel.allowedTypes(for: .dayOne).contains(.json))
+    }
+
+    @Test func eachImportSheetOffersTheOptionsItsImporterReads() {
+        #expect(!FileImportMode.obsidian.offersFileNameTitle && !FileImportMode.obsidian.offersFirstLineTitle)
+        #expect(FileImportMode.drafts.offersFirstLineTitle && !FileImportMode.drafts.offersFileNameTitle)
+        #expect(FileImportMode.dayOne.reportTitle(cancelled: false) == "Import from Day One finished")
+        #expect(FileImportMode.files.reportTitle(cancelled: true) == nil)
+    }
 
     @Test func theEvernotePanelOffersEnexFilesOnly() throws {
         let panel = ImportPanel.makePanel(for: .evernote)

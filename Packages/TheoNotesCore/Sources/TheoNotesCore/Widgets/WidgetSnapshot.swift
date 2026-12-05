@@ -4,59 +4,75 @@
 import Darwin
 import Foundation
 
-/// Shared wire contract only. The extension never opens the library database.
-struct WidgetSnapshot: Codable, Equatable, Sendable {
-    struct NoteCard: Codable, Equatable, Identifiable, Sendable {
-        let id: String
-        let title: String
-        let firstLine: String
+/// Shared wire contract only. The extension never opens the library database: the widget targets compile this
+/// file on its own (project.yml), so it must import nothing but the system.
+public struct WidgetSnapshot: Codable, Equatable, Sendable {
+    public struct NoteCard: Codable, Equatable, Identifiable, Sendable {
+        public let id: String
+        public let title: String
+        public let firstLine: String
+        public init(id: String, title: String, firstLine: String) {
+            self.id = id; self.title = title; self.firstLine = firstLine
+        }
     }
-    struct TagList: Codable, Equatable, Identifiable, Sendable {
-        let id: String
-        let notes: [NoteCard]
+    public struct TagList: Codable, Equatable, Identifiable, Sendable {
+        public let id: String
+        public let notes: [NoteCard]
+        public init(id: String, notes: [NoteCard]) { self.id = id; self.notes = notes }
     }
-    struct NextUpEntry: Codable, Equatable, Sendable {
-        enum State: String, Codable, Sendable { case candidate, empty, locked }
-        let date: Date
-        let state: State
-        var noteId: String? = nil
-        var kind: String? = nil
-        var title: String? = nil
-        var line: String? = nil
+    public struct NextUpEntry: Codable, Equatable, Sendable {
+        public enum State: String, Codable, Sendable { case candidate, empty, locked }
+        public var date: Date
+        public let state: State
+        public var noteId: String?
+        public var kind: String?
+        public var title: String?
+        public var line: String?
+        public init(date: Date, state: State, noteId: String? = nil, kind: String? = nil, title: String? = nil, line: String? = nil) {
+            self.date = date; self.state = state; self.noteId = noteId; self.kind = kind; self.title = title; self.line = line
+        }
     }
-    static let relativePath = "Card/mobile-widgets.json"
-    static let maximumBytes = 2 * 1024 * 1024
-    static let lifetime: TimeInterval = 24 * 3600
-    var version = 1
-    var libraryID: String
-    var generatedAt: Date
-    var redacted: Bool
-    var nextUp: [NextUpEntry]
-    var pinned: [NoteCard] = []
-    var inbox: [NoteCard] = []
-    var tags: [TagList] = []
-    var lastOpened: NoteCard? = nil
+    public static let relativePath = "Card/mobile-widgets.json"
+    public static let maximumBytes = 2 * 1024 * 1024
+    public static let lifetime: TimeInterval = 24 * 3600
+    public var version = 1
+    public var libraryID: String
+    public var generatedAt: Date
+    public var redacted: Bool
+    public var nextUp: [NextUpEntry]
+    public var pinned: [NoteCard] = []
+    public var inbox: [NoteCard] = []
+    public var tags: [TagList] = []
+    public var lastOpened: NoteCard? = nil
     /// Targeted records for existing configurations, independent of discovery windows.
-    var configuredPins: [NoteCard] = []
-    var configuredTags: [TagList] = []
+    public var configuredPins: [NoteCard] = []
+    public var configuredTags: [TagList] = []
 
-    static func locked(libraryID: String, now: Date) -> Self {
+    public init(libraryID: String, generatedAt: Date, redacted: Bool, nextUp: [NextUpEntry], pinned: [NoteCard] = [],
+                inbox: [NoteCard] = [], tags: [TagList] = [], lastOpened: NoteCard? = nil,
+                configuredPins: [NoteCard] = [], configuredTags: [TagList] = []) {
+        self.libraryID = libraryID; self.generatedAt = generatedAt; self.redacted = redacted; self.nextUp = nextUp
+        self.pinned = pinned; self.inbox = inbox; self.tags = tags; self.lastOpened = lastOpened
+        self.configuredPins = configuredPins; self.configuredTags = configuredTags
+    }
+
+    public static func locked(libraryID: String, now: Date) -> Self {
         Self(libraryID: libraryID, generatedAt: now, redacted: true, nextUp: [.init(date: now, state: .locked)])
     }
-    enum Invalid: Error { case publication }
-    func encoded() throws -> Data {
+    public enum Invalid: Error { case publication }
+    public func encoded() throws -> Data {
         let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .millisecondsSince1970
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(self)
     }
-    static func decode(_ data: Data, now: Date = Date()) throws -> Self {
+    public static func decode(_ data: Data, now: Date = Date()) throws -> Self {
         guard data.count <= maximumBytes else { throw Invalid.publication }
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .millisecondsSince1970
         let value = try decoder.decode(Self.self, from: data)
         try value.validate(now: now)
         return value
     }
-    func validate(now: Date) throws {
+    public func validate(now: Date) throws {
         func text(_ value: String, maximum: Int) -> Bool {
             value.utf8.count <= maximum && !value.unicodeScalars.contains { $0.value == 0 }
         }
@@ -96,11 +112,11 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
                   configuredPins.isEmpty, configuredTags.isEmpty else { throw Invalid.publication }
         }
     }
-    func selectedPinnedNote(entityID: String?) -> NoteCard? {
+    public func selectedPinnedNote(entityID: String?) -> NoteCard? {
         guard let entityID else { return nil }
         return pinnedNote(entityID: entityID)
     }
-    func selectedList(entityID: String?) -> [NoteCard] {
+    public func selectedList(entityID: String?) -> [NoteCard] {
         guard let entityID else { return list(tag: nil, libraryID: libraryID) }
         let parts = entityID.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2 else { return [] }
@@ -108,26 +124,26 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
     /// Suggestions are bounded gallery choices. Stored identities resolve directly against the
     /// bounded pinned publication, independently of suggestion enumeration.
-    var pinnedSuggestions: [NoteCard] { redacted ? [] : Array(pinned.prefix(200)) }
-    func pinnedNote(entityID: String) -> NoteCard? {
+    public var pinnedSuggestions: [NoteCard] { redacted ? [] : Array(pinned.prefix(200)) }
+    public func pinnedNote(entityID: String) -> NoteCard? {
         let components = entityID.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         guard !redacted, components.count == 2, components[0] == libraryID else { return nil }
         return configuredPins.first { $0.id == components[1] } ?? pinned.first { $0.id == components[1] }
     }
-    func list(tag: String?, libraryID: String?) -> [NoteCard] {
+    public func list(tag: String?, libraryID: String?) -> [NoteCard] {
         guard !redacted, libraryID == self.libraryID else { return [] }
         guard let tag else { return inbox }
         return (configuredTags.first { $0.id == tag } ?? tags.first { $0.id == tag })?.notes ?? []
     }
-    func tagExists(_ id: String) -> Bool {
+    public func tagExists(_ id: String) -> Bool {
         !redacted && (configuredTags.contains { $0.id == id } || tags.contains { $0.id == id })
     }
-    func nextUpEntry(at date: Date) -> NextUpEntry? {
+    public func nextUpEntry(at date: Date) -> NextUpEntry? {
         guard date.timeIntervalSince(generatedAt) <= Self.lifetime else { return nil }
         return nextUp.last { $0.date <= date }
     }
     /// No previous-value cache: missing, replaced, oversized or corrupt files are empty immediately.
-    static func read(container: URL?, now: Date = Date()) -> Self? {
+    public static func read(container: URL?, now: Date = Date()) -> Self? {
         guard let container else { return nil }
         let url = container.appendingPathComponent(relativePath)
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -157,9 +173,9 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
     /// Shared by the production write and policy test. Simulator filesystems do not expose
     /// NSFileProtectionKey; actual protection remains a mandatory physical-device readback.
-    static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    public static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
 
-    func write(to container: URL) throws {
+    public func write(to container: URL) throws {
         try validate(now: generatedAt)
         let bytes = try encoded()
         guard bytes.count <= Self.maximumBytes else { throw Invalid.publication }
@@ -177,7 +193,7 @@ extension WidgetSnapshot {
         case legacyNotes = "notes"
         case configuredPins, configuredTags
     }
-    func encode(to encoder: any Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(version, forKey: .version)
         try values.encode(libraryID, forKey: .libraryID)
@@ -191,7 +207,7 @@ extension WidgetSnapshot {
         try values.encode(configuredPins, forKey: .configuredPins)
         try values.encode(configuredTags, forKey: .configuredTags)
     }
-    init(from decoder: any Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
         libraryID = try values.decode(String.self, forKey: .libraryID)

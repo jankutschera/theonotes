@@ -114,10 +114,13 @@ final class NoteVault {
     // MARK: Password and unlock
 
     /// Sets the library's first Note Password. The vault is then unlocked.
-    func createPassword(_ password: String) async throws {
+    /// The reminder saved with the Note Password, for the unlock screens.
+    var passwordHint: String? { (try? privacy.passwordHint) ?? nil }
+
+    func createPassword(_ password: String, hint: String = "") async throws {
         let generation = generation
         let privacy = privacy
-        let new = try await Task.detached(priority: .userInitiated) { try privacy.setPassword(password) }.value
+        let new = try await Task.detached(priority: .userInitiated) { try privacy.setPassword(password, hint: hint) }.value
         hasPassword = true
         guard generation == self.generation else { new.revoke(); throw NotePrivacyError.accessRevoked }
         adopt(new)
@@ -177,11 +180,11 @@ final class NoteVault {
     /// Changes the Note Password. Only the wrapped key changes. Fail closed: the cached item is
     /// deleted (and read back as gone) first; if that fails nothing is changed. If the vault is
     /// unlocked the same vault key is cached again under the new envelope.
-    func changePassword(old: String, new: String) async throws {
+    func changePassword(old: String, new: String, hint: String = "") async throws {
         try cache.remove(account: account)
         let privacy = privacy
         do {
-            try await Task.detached(priority: .userInitiated) { try privacy.changePassword(from: old, to: new) }.value
+            try await Task.detached(priority: .userInitiated) { try privacy.changePassword(from: old, to: new, hint: hint) }.value
         } catch {
             if let access { cacheIfAllowed(access) }
             throw error
