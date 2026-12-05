@@ -125,7 +125,7 @@ struct MobileSyncSettings: View {
                 }
             } else {
                 MobilePairingRequests(sync: sync)
-                Section("Sync") {
+                Section("Server Sync") {
                     Toggle("Pause Sync", isOn: Binding(get: { sync.paused }, set: { value in Task { await sync.setPaused(value) } }))
                         .disabled(sync.busy)
                     Button("Sync Now") { Task { await sync.synchronize() } }.disabled(sync.busy || sync.paused)
@@ -173,7 +173,7 @@ struct MobileSyncSettings: View {
                 }
             }
         }
-        .navigationTitle("Sync")
+        .navigationTitle("Server Sync")
         .task {
             sync.setSensitivePresentation(scenePhase == .active)
             await sync.load()

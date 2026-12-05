@@ -16,7 +16,9 @@ import Foundation
     private var authorization = WatchSnapshotAuthorization()
     private var expiryTask: Task<Void, Never>?
     private var deliveryTask: Task<Void, Never>?
-    init(outboxURL: URL? = nil) {
+    private let defaults: UserDefaults
+    init(outboxURL: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         super.init()
         do {
             let url: URL
@@ -106,7 +108,10 @@ import Foundation
             self?.invalidate(); self?.presentation.notice = .unavailable
         }
     }
-    func create(text: String) throws -> UUID { try enqueue(.create(text: text)) }
+    private func newNoteText(_ text: String) -> String {
+        defaults.bool(forKey: WatchPreference.tagNewNotes) ? WatchCaptureText.tagged(text) : text
+    }
+    func create(text: String) throws -> UUID { try enqueue(.create(text: newNoteText(text))) }
     func append(noteID: UUID, revision: Int, text: String) throws -> UUID {
         try enqueue(.append(noteID: noteID.uuidString.lowercased(), revision: revision, text: text))
     }
@@ -123,7 +128,7 @@ import Foundation
     }
     func recoverDraft(id: UUID, text: String) throws -> UUID {
         guard foreground, presentation.canReadContent, let outbox, let binding = outbox.binding else { throw WatchWireError.unauthorized }
-        let command = WatchWireCommand(id: UUID(), libraryID: binding.libraryID, epoch: binding.epoch, action: .create(text: text))
+        let command = WatchWireCommand(id: UUID(), libraryID: binding.libraryID, epoch: binding.epoch, action: .create(text: newNoteText(text)))
         do { try outbox.recoverDraft(id: id, command: command) }
         catch {
             guard outbox.pending.contains(where: { $0.id == command.id }) else { throw error }
@@ -280,6 +285,7 @@ import Foundation
                     invalidate(); return
                 }
                 try authorization.accept(snapshot, now: now)
+                if let accent = snapshot.accent { defaults.set(accent, forKey: WatchPreference.phoneAccent) }
                 guard let outbox else { throw WatchWireError.storage }
                 try outbox.bind(libraryID: snapshot.libraryID, epoch: snapshot.epoch)
                 updateOperations()

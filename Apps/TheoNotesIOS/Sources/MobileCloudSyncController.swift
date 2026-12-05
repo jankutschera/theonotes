@@ -201,6 +201,8 @@ final class MobileCloudSyncController {
     /// "Move to iCloud Without These Files…" card lists these notes (up to five titles, then how many more).
     private(set) var missingFilesToLeave: (notes: [String], moreNotes: Int)?
     var canMoveWithoutMissingFiles: Bool { missingFilesToLeave != nil }
+    /// After the move: attachment files that were never on this device, so iCloud does not have them.
+    private(set) var filesNotInICloud = 0
     var canMoveToICloud: Bool { isAvailable && boundToPrivateServer && leavePrivateServer != nil }
     /// After a move: "move your other devices now", until the owner dismisses it.
     private(set) var showsMoveNotice = false
@@ -884,6 +886,7 @@ final class MobileCloudSyncController {
         boundToPrivateServer = backend == .cloudflare
         showsMoveNotice = (try? PrivateServerMove.showsOtherDevicesNotice(store.database)) ?? false
         isBoundToICloud = backend == .cloudkit
+        filesNotInICloud = (try? PrivateServerMove.filesNeverSent(database: store.database, paths: library.paths)) ?? 0
         recoveryState = (try? store.keyState().recovery) ?? .none
     }
 

@@ -74,7 +74,7 @@ struct MobileCloudSyncSettings: View {
                             }
                     }
                 } else if let problem = controller.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).textSelection(.enabled) }
+                    Section { problemLine(problem) }
                 }
             } else if !controller.isAvailable {
                 Section { Label(MobileCloudSyncStrings.notInThisBuild, systemImage: "icloud.slash") }
@@ -96,10 +96,18 @@ struct MobileCloudSyncSettings: View {
                     }
                 }
                 switchSection
+                if controller.filesNotInICloud > 0 {
+                    Section {
+                        moveMessage(MobileCloudSyncStrings.notInICloudTitle, symbol: "icloud.slash", tint: .orange) {
+                            Text(MobileCloudSyncStrings.notInICloud(controller.filesNotInICloud))
+                        }
+                        .accessibilityIdentifier("cloud-sync-not-in-icloud")
+                    }
+                }
                 if controller.lostSetupRace { lostRaceSection }
                 if let notice = controller.notice { Section { Label(notice, systemImage: "checkmark.circle").foregroundStyle(.secondary) } }
                 if let problem = controller.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).textSelection(.enabled) }
+                    Section { problemLine(problem) }
                 }
                 needsYouSections
                 if controller.isOn { recoverySection; syncSection }
@@ -148,6 +156,14 @@ struct MobileCloudSyncSettings: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A problem line, in the shape of the move's messages: the symbol tinted, the text in primary colour. An HStack as in `moveMessage`.
+    private func problemLine(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+            Text(text).textSelection(.enabled)
+        }
+    }
+
     // MARK: the switch and the status
 
     private var switchSection: some View {
@@ -163,7 +179,7 @@ struct MobileCloudSyncSettings: View {
                 LabeledContent(MobileCloudSyncStrings.lastSyncLabel, value: lastSync.formatted(date: .abbreviated, time: .shortened))
             }
         } footer: {
-            Text(controller.isOn ? MobileCloudSyncStrings.switchHelpOn : MobileCloudSyncStrings.switchHelpOff).foregroundStyle(.secondary)
+            Text(controller.isOn ? MobileCloudSyncStrings.switchHelpOn : MobileCloudSyncStrings.switchHelpOff)    // a footer is already secondary
         }
     }
 

@@ -77,6 +77,30 @@ import Testing
         await s.cleanup()
     }
 
+    @Test func theMoveRemovesTheEncryptedCacheFilesAndNothingElse() async throws {
+        let s = try await Synced()
+        let root = s.library.paths.root
+        for folder in ["SyncBlobs", "SyncDownloads"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let cached = ["SyncBlobs/" + UUID().uuidString + ".bch", "SyncDownloads/" + String(repeating: "b", count: 64)]
+        for (index, path) in cached.enumerated() {
+            try Data("sealed".utf8).write(to: root.appendingPathComponent(path))
+            try await s.db.pool.write {
+                try $0.execute(sql: "INSERT INTO sync_blob_state(hash,localPath,byteSize,uploaded) VALUES(?,?,6,1)",
+                               arguments: [String(repeating: "\(index)", count: 64), path])
+            }
+        }
+        let other = root.appendingPathComponent("SyncBlobs/keep.txt")
+        try Data("mine".utf8).write(to: other)
+        try await s.move()
+        #expect(cached.allSatisfy { !FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) })
+        #expect(FileManager.default.fileExists(atPath: other.path))
+        let file = try #require(AttachmentStore(paths: s.library.paths, database: s.db).url(for: "f.txt", noteId: s.noteID))
+        #expect(try Data(contentsOf: file) == Data("bytes".utf8))
+        await s.cleanup()
+    }
+
     @Test func theOldEngineCanNeverBindAMovedLibraryAgain() async throws {
         let s = try await Synced()
         try await s.move()
@@ -317,6 +341,7 @@ import Testing
         let s = try await Synced()
         let ids = try Self.addMissingFiles(s)
         _ = try await s.engine.synchronize()
+        #expect(try PrivateServerMove.filesNeverSent(database: s.db, paths: s.library.paths) == 0, "only after a move")
         let rows = try Self.missingRows(s)
         #expect(rows.count == 4 && rows.allSatisfy { $0.hasSuffix("|null|1|0") }, "\(rows)")
         let refusals = try PrivateServerMove.refusals(in: s.db, paths: s.library.paths)
@@ -334,6 +359,7 @@ import Testing
         #expect(try s.notes() == texts, "every note keeps its text, its image reference and its place")
         #expect(try Self.missingRows(s) == rows, "the attachment rows stay as they are: unsent local rows")
         for id in ids { #expect(try s.library.store.note(id: id)?.text.contains("![](image-") == true) }
+        #expect(try PrivateServerMove.filesNeverSent(database: s.db, paths: s.library.paths) == 4)
         await s.cleanup()
     }
 

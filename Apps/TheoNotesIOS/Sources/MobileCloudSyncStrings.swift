@@ -71,6 +71,12 @@ enum MobileCloudSyncStrings {
     }
     /// The card when the missing files may be left behind, the same words on the Mac: a bold title, then short
     /// secondary lines, one note title per line.
+    /// After a move without some files: they are still missing here, so iCloud never got them.
+    static let notInICloudTitle = "Some Attachments Are Not in iCloud"
+    static func notInICloud(_ count: Int) -> String {
+        count == 1 ? "1 attachment file is missing on this device, so it was not sent to iCloud. Its note keeps showing the missing file."
+            : "\(count) attachment files are missing on this device, so they were not sent to iCloud. Their notes keep showing the missing files."
+    }
     static let missingFilesTitle = "Some Attachments Are Missing"
     static func missingFilesCount(_ notes: Int) -> String {
         notes == 1 ? "1 note links to one or more files that never reached this device or your private server:"
@@ -295,7 +301,7 @@ enum MobileCloudSyncStrings {
             genericProblem, accountNotCurrent, uploadAgainNeedsKey, ownedElsewhere, backupFailed, cannotDeleteCopy,
             removeKeyMessage(recoverySaved: true), removeKeyMessage(recoverySaved: false), sheetCheckPrompt(position: 1),
             moveDetail, moveButton, moveTitle, moveMessage, moveConfirm, moveProgress, moveNoticeTitle, moveOtherDevicesNotice, moveSyncOffTitle, moveSyncOff, moveSyncBlockedTitle, moveSyncBlocked, moveNoticeDismiss, moveNotConnected, movePaused, moveOffline,
-            moveFirstSyncUnfinished, moveBusy, moveUnsent(1), moveUnsent(3), moveUnreceived(1), moveUnreceived(2), moveUnavailable(notes: ["A"], moreNotes: 0), moveUnavailable(notes: ["A", "B"], moreNotes: 3), moveUnavailable(notes: ["A"], moreNotes: 0, canMoveWithout: true), moveUnavailable(notes: ["A", "B", "C", "D", "E"], moreNotes: 1, canMoveWithout: true), moveWithoutFilesButton, moveWithoutFilesMessage,
+            moveFirstSyncUnfinished, moveBusy, moveUnsent(1), moveUnsent(3), moveUnreceived(1), moveUnreceived(2), moveUnavailable(notes: ["A"], moreNotes: 0), moveUnavailable(notes: ["A", "B"], moreNotes: 3), moveUnavailable(notes: ["A"], moreNotes: 0, canMoveWithout: true), moveUnavailable(notes: ["A", "B", "C", "D", "E"], moreNotes: 1, canMoveWithout: true), notInICloudTitle, notInICloud(1), notInICloud(2), moveWithoutFilesButton, moveWithoutFilesMessage,
         ]
         let states: [CloudSyncState] = [
             .off, .notAvailableInThisBuild, .signedOutOfICloud, .restricted, .waitingForICloud, .waitingForKeychain, .keychainUnavailable,

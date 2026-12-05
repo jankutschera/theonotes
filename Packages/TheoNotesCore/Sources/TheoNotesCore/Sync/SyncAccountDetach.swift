@@ -44,6 +44,8 @@ public enum SyncAccountDetach {
     public struct Result: Sendable, Equatable {
         /// Pinned quarantine files that no row names any more; the caller deletes them after the commit.
         public var pinnedFilesToRemove: [String]
+        /// Cloudflare ciphertext cache pointers (`sync_blob_state.localPath`) whose rows were cleared.
+        var cacheFiles: [String] = []
     }
 
     @discardableResult
@@ -63,9 +65,10 @@ public enum SyncAccountDetach {
         if try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM privacy_transition)") == true {
             throw SyncAccountDetachError.privacyTransitionInProgress
         }
-        var pinned: [String] = []
+        var pinned: [String] = [], cached: [String] = []
         switch expectedBackend {
         case .cloudflare:
+            cached = try String.fetchAll(db, sql: "SELECT localPath FROM sync_blob_state WHERE localPath IS NOT NULL")
             for table in cloudflareClearedTables { try db.execute(sql: "DELETE FROM \(table)") }
             try db.execute(sql: "UPDATE sync_cursor SET sequence=0 WHERE id=1")
         case .cloudkit:
@@ -84,7 +87,7 @@ public enum SyncAccountDetach {
         case .none: break
         }
         try db.execute(sql: "UPDATE sync_control SET enabled=0, accountId=NULL, backend='none' WHERE id=1")
-        return Result(pinnedFilesToRemove: pinned)
+        return Result(pinnedFilesToRemove: pinned, cacheFiles: cached)
     }
 }
 
@@ -133,7 +136,27 @@ public enum PrivateServerMove {
         let backup = try await makeBackup()
         guard !backup.isEmpty else { throw SyncAccountDetachError.backupNotVerified }
         try crash.hit("move.afterBackup")
-        return try leave(database: database, verifiedBackupID: backup, now: now)
+        let result = try leave(database: database, verifiedBackupID: backup, now: now)
+        removeCacheFiles(result.cacheFiles, paths: paths)
+        return result
+    }
+
+    /// The encrypted copies made for the private server have no use after the move. Best effort, and only files with a cache
+    /// pointer's exact shape inside the library.
+    private static func removeCacheFiles(_ stored: [String], paths: AppPaths) {
+        let base = paths.root.resolvingSymlinksInPath()
+        for relative in stored.compactMap({ try? SyncBlobLocation.relative($0) }) {
+            let file = base.appendingPathComponent(relative)
+            guard file.deletingLastPathComponent().resolvingSymlinksInPath().path == file.deletingLastPathComponent().path else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// After a move: attachments whose file is on this device in no form ("Move Without These Files"). iCloud never gets them.
+    public static func filesNeverSent(database: AppDatabase, paths: AppPaths) throws -> Int {
+        try database.pool.read { db in
+            try hasLeft(db) ? SyncQueue.unavailableAttachments(paths: paths, in: db).count : 0
+        }
     }
 
     /// Every reason the library cannot move right now, most specific first; empty when it can. Read after the final sync. It only

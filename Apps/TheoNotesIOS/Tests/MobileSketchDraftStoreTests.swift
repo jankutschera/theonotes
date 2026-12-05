@@ -363,7 +363,7 @@ import TheoNotesCore
             _ = try await store.checkpoint(extra, protection: .plain)
             Issue.record("A full draft store must refuse a new draft")
         } catch MobileSketchDraftStore.Failure.tooManyDrafts {
-            #expect(MobileSketchDraftStore.Failure.tooManyDrafts.localizedDescription.contains("Recovered Sketches"))
+            #expect(MobileSketchDraftStore.Failure.tooManyDrafts.localizedDescription.contains("Sketch Drafts"))
         }
         #expect(try await store.discover().count == 64)
     }

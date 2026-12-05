@@ -64,6 +64,11 @@ final class ShareSheetModel {
     /// Called after every change the view needs to show.
     var onChange: () -> Void = {}
 
+    /// The tags for new notes, as typed; the next sheet starts with the ones last saved.
+    private(set) var tagText: String
+    private static let tagTextKey = "shareTags"
+
+    private let defaults: UserDefaults
     private let container: URL?
     private let enqueue: @Sendable (CaptureRequest, [URL]) throws -> Void
     private var watcher: DispatchSourceFileSystemObject?
@@ -74,8 +79,13 @@ final class ShareSheetModel {
 
     /// `container` is the probed App Group folder, or nil when there is none. `enqueue` is what hands an
     /// item to the app; the default writes into the container's `CaptureInbox`.
-    init(container: URL?, enqueue: (@Sendable (CaptureRequest, [URL]) throws -> Void)? = nil) {
+    init(
+        container: URL?, defaults: UserDefaults = .standard,
+        enqueue: (@Sendable (CaptureRequest, [URL]) throws -> Void)? = nil
+    ) {
         self.container = container
+        self.defaults = defaults
+        tagText = defaults.string(forKey: Self.tagTextKey) ?? ""
         if let container {
             let inbox = CaptureInbox(directory: container.appendingPathComponent("CaptureInbox", isDirectory: true))
             self.enqueue = enqueue ?? { try inbox.enqueue($0, files: $1) }
@@ -135,6 +145,8 @@ final class ShareSheetModel {
         onChange()
     }
 
+    func userEditedTags(_ newText: String) { tagText = newText }
+
     private static func status(fileCount: Int, failures: Int) -> String {
         var lines: [String] = []
         if fileCount == 1 { lines.append("1 file will be attached.") }
@@ -178,10 +190,10 @@ final class ShareSheetModel {
 
     // MARK: - Hand over
 
-    /// Queues the item: a save, or an append to `target`. An append is checked against the list as it is
+    /// Queues the item: a save, or an addition at the end or the top of `target`. An addition is checked against the list as it is
     /// now (the note may have been locked, or App Lock turned on, since the sheet opened). Returns true
     /// when the item is in the inbox.
-    func submit(target: String?) async -> Bool {
+    func submit(target: String?, atTop: Bool = false) async -> Bool {
         guard canSave else { return false }
         if let target {
             refreshRecentNotes()
@@ -194,11 +206,13 @@ final class ShareSheetModel {
         phase = .submitting
         onChange()
         let request = ShareRequestBuilder.request(
-            itemId: ShareRequestBuilder.itemId(), target: target, text: text.isEmpty ? sharedText : text, files: files)
+            itemId: ShareRequestBuilder.itemId(), target: target, text: text.isEmpty ? sharedText : text, files: files,
+            atTop: atTop, tags: ShareRequestBuilder.tags(from: tagText))
         let files = files
         let enqueue = enqueue
         do {
             try await Task.detached { try enqueue(request, files) }.value
+            defaults.set(tagText, forKey: Self.tagTextKey)
             return true
         } catch {
             phase = .ready
