@@ -4,7 +4,6 @@
 import Darwin
 import Foundation
 import GRDB
-import UniformTypeIdentifiers
 
 public enum FileExportFormat: String, Sendable, CaseIterable {
     case markdown, textBundle, plainText
@@ -17,7 +16,8 @@ public struct ExportOptions: Sendable, Equatable {
     /// links stay as the note wrote them (A9).
     public var includeAttachments: Bool
     /// Markdown only: image attachments go into the file as `data:` URIs instead of the folder
-    /// next to it. Other files still go to the folder. No effect while `includeAttachments` is off.
+    /// next to it. Other files, and images `ImageEmbedding` does not take, still go to the folder.
+    /// No effect while `includeAttachments` is off.
     public var embedImages: Bool
 
     public init(keepTags: Bool = true, includeAttachments: Bool = true, embedImages: Bool = false) {
@@ -262,14 +262,13 @@ public struct NoteExporter: Sendable {
         for attachment in NoteParser.metadata(for: text).attachments {
             let name = attachment.filename
             let key = AttachmentFiles.fileSystemKey(name)
-            guard let type = UTType(filenameExtension: (name as NSString).pathExtension), type.conforms(to: .image),
-                  let mime = type.preferredMIMEType, seen.insert(key).inserted
-            else { continue }
+            guard let mime = ImageEmbedding.markdownType(of: name), seen.insert(key).inserted else { continue }
             let from = URL(fileURLWithPath: source.path + "/" + name)
             guard (try? AttachmentFiles.validate(name)) != nil,
-                  let values = try? from.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isRegularFile == true, values.isSymbolicLink != true, let data = try? Data(contentsOf: from)
-            else { continue }  // `copyAttachments` reports it
+                  let values = try? from.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  (values.fileSize ?? .max) <= ImageEmbedding.limit, let data = try? Data(contentsOf: from)
+            else { continue }  // too big, or unreadable: `copyAttachments` copies or reports it
             result[key] = "data:\(mime);base64,\(data.base64EncodedString())"
         }
         return result

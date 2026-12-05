@@ -2,7 +2,6 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import Foundation
-import UniformTypeIdentifiers
 
 extension NoteExport {
     public enum BatchFormat: Sendable { case markdown, textBundle }
@@ -16,7 +15,7 @@ extension NoteExport {
     }
 
     /// `options` (A9): `includeAttachments` off copies no file, makes no `.assets` folder and leaves the links as the
-    /// note wrote them; `embedImages` (Markdown only) puts image files up to `embedLimit` bytes into the text as `data:` URIs.
+    /// note wrote them; `embedImages` (Markdown only) puts the files `ImageEmbedding` allows into the text as `data:` URIs.
     public static func batch(notes: [Note], format: BatchFormat, tagRoot: String? = nil, fileExtension: String? = nil,
                              options: ExportOptions = ExportOptions(), paths: inout [String: String],
                              attachmentURL: (String, String) throws -> URL?) throws -> FileWrapper {
@@ -68,9 +67,9 @@ extension NoteExport {
                 guard (values.fileSize ?? 0) <= remaining else { throw CocoaError(.fileReadTooLarge) }
                 let bytes = try Data(contentsOf: url)
                 guard bytes.count <= remaining else { throw CocoaError(.fileReadTooLarge) }
-                if format == .markdown, options.embedImages, bytes.count <= embedLimit,
-                   let type = UTType(filenameExtension: (name as NSString).pathExtension), embeddableMIMETypes[type] != nil {
-                    embedded[AttachmentFiles.fileSystemKey(name)] = "data:\(embeddableMIMETypes[type]!);base64,\(bytes.base64EncodedString())"
+                if format == .markdown, options.embedImages, bytes.count <= ImageEmbedding.limit,
+                   let mime = ImageEmbedding.markdownType(of: name) {
+                    embedded[AttachmentFiles.fileSystemKey(name)] = "data:\(mime);base64,\(bytes.base64EncodedString())"
                     assetFiles[name] = FileWrapper(regularFileWithContents: Data())  // marks the name as read; not written
                     continue
                 }
@@ -102,10 +101,6 @@ extension NoteExport {
         }
         return root
     }
-
-    /// Image types a Markdown reader shows from a `data:` URI (HEIC is left in the folder), and the largest file embedded.
-    private static let embeddableMIMETypes: [UTType: String] = [.png: "image/png", .jpeg: "image/jpeg", .gif: "image/gif", .webP: "image/webp", .svg: "image/svg+xml"]
-    private static let embedLimit = 10 * 1024 * 1024
 
     private static func batchMarkdownSource(_ source: String, assets: String, embedded: [String: String] = [:]) -> String {
         var lines = source.split(separator: "\n", omittingEmptySubsequences: false).map { Array($0.unicodeScalars) }
