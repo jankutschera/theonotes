@@ -181,7 +181,12 @@ struct NoteActionsToolbarMenu: View {
     let entries: () -> [NoteActionEntry]
 
     init(state: MainWindowState) { entries = { NoteActions.entries(for: state) } }
-    init(state: NoteWindowState) { entries = { NoteActions.entries(for: state) } }
+    init(state: NoteWindowState) {
+        entries = {
+            _ = state.changeCount // read, so a pin or read-only change from anywhere rebuilds the menu
+            return NoteActions.entries(for: state)
+        }
+    }
 
     var body: some View {
         let entries = entries()

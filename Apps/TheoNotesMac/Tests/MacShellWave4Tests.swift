@@ -97,6 +97,13 @@ import Testing
             view, size: CGSize(width: 520, height: 640), name: "settings-appearance-dark", appearance: .darkAqua)
     }
 
+    /// Every choice drawn, the way a build with the full artwork shows them (alternatives use the main icon here).
+    @Test func appIconSectionWithAllChoicesRenders() async throws {
+        let view = Form { AppIconSection(choices: AppIconChoice.allCases) }.formStyle(.grouped)
+        try await UISnapshot.write(view, size: CGSize(width: 520, height: 200), name: "app-icon-section-light")
+        try await UISnapshot.write(view, size: CGSize(width: 520, height: 200), name: "app-icon-section-dark", appearance: .darkAqua)
+    }
+
     // MARK: Separate note windows
 
     private func titles(_ entries: [NoteActionEntry]) -> [String] { entries.map(\.title) }
@@ -125,7 +132,9 @@ import Testing
         #expect(titles(try entry("Copy As", window).children) == CopyAsFormat.allCases.map(\.title) + ["-", "Keep Tags"])
         #expect(try !entry("New Note from Selection", window).isEnabled)
 
+        let before = window.changeCount
         try entry("Pin", window).run()
+        #expect(window.changeCount > before) // the menu view rebuilds on this
         #expect(try env.store.note(id: id)?.isPinnedGlobal == true)
         #expect(try entry("Unpin", window).isEnabled)
         try entry("Make Read-Only", window).run()

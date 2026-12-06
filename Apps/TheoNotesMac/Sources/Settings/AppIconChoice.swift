@@ -72,9 +72,16 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 /// Settings ▸ Appearance ▸ App Icon: one tile per choice.
 struct AppIconSection: View {
     @State private var selection = AppIconChoice.stored()
-    private let choices = AppIconChoice.available()
+    private let choices: [AppIconChoice]
+
+    init(choices: [AppIconChoice] = AppIconChoice.available()) { self.choices = choices }
 
     var body: some View {
+        // With only the main icon in this build there is nothing to choose.
+        if choices.count > 1 { section }
+    }
+
+    private var section: some View {
         Section {
             HStack(spacing: 16) {
                 ForEach(choices) { choice in

@@ -27,6 +27,8 @@ final class NoteWindowState: FormatTarget {
     private(set) var title = ""
     /// False once the note is gone (deleted, or never existed for a restored window).
     private(set) var noteExists = false
+    /// Counts the database changes the window has seen, so what reads the note (the ⋯ menu) refreshes.
+    private(set) var changeCount = 0
     private(set) var history = NoteHistory()
     /// Window ▸ Float on Top.
     var isFloating = false {
@@ -140,6 +142,7 @@ final class NoteWindowState: FormatTarget {
     /// it was deleted without `closeSessions` (e.g. by the CLI).
     func noteDidChange() {
         guard !isClosed else { return }
+        changeCount += 1
         let wasShown = loadedAccess != nil
         guard let note = readNote() else {
             if wasShown { letGoOfDeletedNote() }
