@@ -28,7 +28,7 @@ private indirect enum ExportNode: Sendable {
 }
 
 struct MobileExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText, .textBundle, .html, .pdf, .rtf, .rtfd, .zip, .wordDocument, .jpeg] }
+    static var readableContentTypes: [UTType] { [.plainText, .textBundle, .html, .pdf, .rtf, .rtfd, .zip, .wordDocument, .jpeg, .epub] }
     private let node: ExportNode
     init(wrapper: FileWrapper) throws { node = try ExportNode(wrapper) }
     init(configuration: ReadConfiguration) throws { node = try ExportNode(configuration.file) }

@@ -3376,6 +3376,14 @@ struct MobileLibraryView: View {
             defer { try? FileManager.default.removeItem(at: stage) }
             do {
                 try library.flush()
+                if format == .epub {
+                    // Several notes are one book (C1), whatever the merge switch says.
+                    let access = try MobileExportAccess(library: library, chapters: ids)
+                    let file = try await access.book(preferences: library.preferences, tag: tagRoot.map { ($0 as NSString).lastPathComponent })
+                    guard generation == exportGeneration, !library.appLocked, !Task.isCancelled else { return }
+                    try access.publish { try deliver(file.wrapper, name: file.name, type: file.type, share: share) }
+                    return
+                }
                 if ids.count > 1, UserDefaults.standard.bool(forKey: MobileExportChoices.mergeKey) {
                     let access = try MobileExportAccess(library: library, merging: ids)
                     let file = try await access.mergedFile(format: format, preferences: library.preferences, dark: colorScheme == .dark,
@@ -3391,10 +3399,10 @@ struct MobileLibraryView: View {
                 let notes = access.notes
                 guard !notes.isEmpty else { return }
                 var paths: [String: String] = [:]
-                // The attachment choices (A9) shape Markdown and TextBundle only; a rendered format reads this Markdown as its source.
+                // The attachment choices (A9). A rendered format reads this Markdown as its source; with attachments off no original goes beside it.
                 let choices = format == .markdown || format == .textBundle
                     ? ExportOptions(includeAttachments: library.preferences.exportIncludeAttachments, embedImages: library.preferences.exportEmbedImages)
-                    : ExportOptions()
+                    : ExportOptions(includeAttachments: library.preferences.exportIncludeAttachments)
                 let wrapper = try NoteExport.batch(notes: notes, format: format == .textBundle ? .textBundle : .markdown, tagRoot: tagRoot, fileExtension: format == .textBundle ? nil : format.fileExtension, options: choices, paths: &paths) { id, name in
                     try library.attachmentURL(name, noteID: id)
                 }
