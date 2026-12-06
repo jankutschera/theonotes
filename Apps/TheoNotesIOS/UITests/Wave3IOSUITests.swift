@@ -160,4 +160,24 @@ import XCTest
         XCTAssertTrue(app.textFields["quick-open-query"].firstMatch.waitForExistence(timeout: 30))
         shot("Quick Open by swipe", app)
     }
+
+    func testLinkPreviewSwitchIsOffUntilTurnedOn() {
+        let app = launch()
+        if !app.buttons["Library Options"].waitForExistence(timeout: 60) { app.navigationBars.buttons.firstMatch.tap() }
+        app.buttons["Library Options"].tap()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 30)); settings.tap()
+        let general = app.buttons["General"].firstMatch
+        XCTAssertTrue(general.waitForExistence(timeout: 30)); general.tap()
+        let toggle = app.switches["Load link previews"].firstMatch
+        for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        XCTAssertEqual(toggle.value as? String, "0", "link previews are off by default")
+        shot("Link previews switch", app)
+        // The centre of a switch row is its label; the switch itself is at the right edge.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        wait(toggle, "value == %@", "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        wait(toggle, "value == %@", "0")
+    }
 }

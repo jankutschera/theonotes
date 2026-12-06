@@ -681,7 +681,8 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
                 lineWidth: preferences.lineWidth, paragraphSpacing: preferences.paragraphSpacing,
                 paragraphIndent: preferences.paragraphIndent, fontText: preferences.textFontFamily,
                 fontHeading: preferences.headingFontFamily, fontCode: preferences.codeFontFamily), theme: resolved.editorVariables,
-            appearance: resolved.appearance == .dark ? .dark : .light, reduceMotion: UIAccessibility.isReduceMotionEnabled)))
+            appearance: resolved.appearance == .dark ? .dark : .light, reduceMotion: UIAccessibility.isReduceMotionEnabled,
+            linkPreviews: settings.loadLinkPreviews)))
         let background = ThemeColor(hex: resolved.editorVariables["--bc-color-bg"] ?? "") ?? resolved.color(.background)
         webView.backgroundColor = UIColor(background.mobileColor)
         pageBackground = background.mobileColor
@@ -824,6 +825,15 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
             let items = try completions.items(kind: request.kind, query: request.query, noteTitle: request.noteTitle,
                 sourceNoteId: request.noteId, sourceText: session?.text, sourceRevision: session?.revision)
             send(.completionResults(requestId: request.requestId, items: items))
+        case .requestLinkPreview(let request):
+            // Core enforces the switch and the locked-note rule; this only keeps the answer with its note.
+            guard request.noteId == session?.noteId, !privacyClosed else { break }
+            let previews = LinkPreviews(db: library.database)
+            Task { [weak self] in
+                let reply = await previews.answer(request)
+                guard let self, self.session?.noteId == request.noteId, !self.privacyClosed else { return }
+                self.send(reply)
+            }
         case .openLink(let request): try openLink(request)
         case .editLinkRequest(let request):
             if request.noteId == session?.noteId, editable { linkRequest = request }
