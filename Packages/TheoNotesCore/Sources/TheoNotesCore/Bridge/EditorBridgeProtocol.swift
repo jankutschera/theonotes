@@ -11,7 +11,8 @@ public enum EditorBridge {
     /// `paragraphIndent`; theme tokens are limited to the schema's.
     /// v5 (integration merge 2026-10-26): Baerchen's v4 plus ios-iphone-ipad's `scrollChanged`.
     /// v6 (1.3): `completionState`, `currentHeading`, `tableAlignColumn` and `tableMenu.alignment`.
-    public static let version = 6
+    /// v7 (1.3): `requestLinkPreview`, `linkPreview` and `setSettings.linkPreviews`.
+    public static let version = 7
     /// Per dropped or pasted file (attachments.ts `MAX_ATTACHMENT_BYTES`); larger files go
     /// through Format ▸ File… (⇧⌘V).
     public static let maxAttachmentBytes = 50 * 1024 * 1024
@@ -356,7 +357,7 @@ private enum MessageKeys: String, CodingKey {
     case insertId, items, filename, source, sourceNoteId, reason, filenames
     case noteTitle, icons, autocomplete, hideMarkdown, autoSortTodos, showHeadingLevels, typography, theme
     case menuId, folded, rect, row, column, rows, columns, calloutType, folds, foldState, html, typewriterMode
-    case appearance, reduceMotion
+    case appearance, reduceMotion, linkPreviews, mode, summary, image
     case ok, editedSinceLoad, lastAckedTxId, alignment
 }
 
@@ -442,11 +443,13 @@ public struct EditorSettings: Equatable, Sendable {
     public var appearance: EditorAppearance?
     /// No transitions or animations (default off; the system's Reduce Motion).
     public var reduceMotion: Bool?
+    /// `SettingKey.loadLinkPreviews` (default off): title on paste and preview cards.
+    public var linkPreviews: Bool?
 
     public init(
         hideMarkdown: Bool? = nil, autoSortTodos: Bool? = nil, showHeadingLevels: Bool? = nil, autocomplete: Bool? = nil,
         typewriterMode: Bool? = nil, typography: EditorTypography? = nil, theme: [String: String]? = nil,
-        appearance: EditorAppearance? = nil, reduceMotion: Bool? = nil
+        appearance: EditorAppearance? = nil, reduceMotion: Bool? = nil, linkPreviews: Bool? = nil
     ) {
         self.hideMarkdown = hideMarkdown
         self.autoSortTodos = autoSortTodos
@@ -457,6 +460,7 @@ public struct EditorSettings: Equatable, Sendable {
         self.theme = theme
         self.appearance = appearance
         self.reduceMotion = reduceMotion
+        self.linkPreviews = linkPreviews
     }
 }
 
@@ -494,6 +498,43 @@ public struct FrozenForClose: Equatable, Sendable {
     }
 }
 
+/// What a link preview request asks for. `cache`: only what this device already knows (cards of a
+/// note being shown); `paste`: a link was just pasted; `refresh`: the card's Refresh Preview.
+public enum LinkPreviewMode: String, Codable, Sendable {
+    case cache, paste, refresh
+}
+
+public struct LinkPreviewRequest: Equatable, Sendable {
+    public var noteId: String
+    public var requestId: String
+    public var url: String
+    public var mode: LinkPreviewMode
+
+    public init(noteId: String, requestId: String, url: String, mode: LinkPreviewMode) {
+        self.noteId = noteId
+        self.requestId = requestId
+        self.url = url
+        self.mode = mode
+    }
+}
+
+/// `linkPreview`; without a `title` there is nothing to show. `image`: base64 PNG.
+public struct LinkPreviewReply: Equatable, Sendable {
+    public var requestId: String
+    public var url: String
+    public var title: String?
+    public var summary: String?
+    public var image: String?
+
+    public init(requestId: String, url: String, title: String? = nil, summary: String? = nil, image: String? = nil) {
+        self.requestId = requestId
+        self.url = url
+        self.title = title
+        self.summary = summary
+        self.image = image
+    }
+}
+
 public enum HostToEditorMessage: Encodable, Equatable, Sendable {
     case loadNote(
         noteId: String, text: String, revision: Int, readOnly: Bool,
@@ -518,6 +559,8 @@ public enum HostToEditorMessage: Encodable, Equatable, Sendable {
     /// Tag path key (`CanonicalKey` of the path) → TagCon symbol for every tag; the editor shows
     /// the icon next to tag pills (served as `baerchen-asset://tagcon/v2/<symbol>.png`).
     case tagIcons([String: String])
+    /// The answer to `requestLinkPreview`.
+    case linkPreview(LinkPreviewReply)
     case setSettings(EditorSettings)
     /// Selects the UTF-16 range `anchor`...`head` of the shown note `noteId` and scrolls it into
     /// view (`anchor` > `head`: backwards; equal: a caret). The editor drops it for another note or
@@ -572,6 +615,13 @@ public enum HostToEditorMessage: Encodable, Equatable, Sendable {
             try c.encode("completionResults", forKey: .type)
             try c.encode(requestId, forKey: .requestId)
             try c.encode(items, forKey: .items)
+        case .linkPreview(let reply):
+            try c.encode("linkPreview", forKey: .type)
+            try c.encode(reply.requestId, forKey: .requestId)
+            try c.encode(reply.url, forKey: .url)
+            try c.encodeIfPresent(reply.title, forKey: .title)
+            try c.encodeIfPresent(reply.summary, forKey: .summary)
+            try c.encodeIfPresent(reply.image, forKey: .image)
         case .tagIcons(let icons):
             try c.encode("tagIcons", forKey: .type)
             try c.encode(icons, forKey: .icons)
@@ -586,6 +636,7 @@ public enum HostToEditorMessage: Encodable, Equatable, Sendable {
             try c.encodeIfPresent(settings.theme.map(ThemeSchema.sanitize(variables:)), forKey: .theme)
             try c.encodeIfPresent(settings.appearance, forKey: .appearance)
             try c.encodeIfPresent(settings.reduceMotion, forKey: .reduceMotion)
+            try c.encodeIfPresent(settings.linkPreviews, forKey: .linkPreviews)
         case let .selectRange(noteId, anchor, head):
             try c.encode("selectRange", forKey: .type)
             try c.encode(noteId, forKey: .noteId)
@@ -655,6 +706,9 @@ public enum EditorToHostMessage: Decodable, Equatable, Sendable {
     case copyText(text: String, html: String?)
     /// The editor wants completions; the host answers with `completionResults`.
     case requestCompletions(CompletionRequest)
+    /// A link preview, from the cache or (pasted, refreshed) from the page; answered with
+    /// `linkPreview` (`LinkPreviews.answer`).
+    case requestLinkPreview(LinkPreviewRequest)
 
     /// A menu message's `menuId`: never empty.
     private static func menuId(_ c: KeyedDecodingContainer<MessageKeys>) throws -> String {
@@ -848,6 +902,15 @@ public enum EditorToHostMessage: Decodable, Equatable, Sendable {
         case "copyText":
             self = .copyText(
                 text: try c.decode(String.self, forKey: .text), html: try c.decodeIfPresent(String.self, forKey: .html))
+        case "requestLinkPreview":
+            let id = try c.decode(String.self, forKey: .requestId), url = try c.decode(String.self, forKey: .url)
+            guard !id.isEmpty, url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://"),
+                  url.utf8.count <= 4096 else {
+                throw DecodingError.dataCorruptedError(forKey: .url, in: c, debugDescription: "invalid link preview request")
+            }
+            self = .requestLinkPreview(LinkPreviewRequest(
+                noteId: try c.decode(String.self, forKey: .noteId), requestId: id, url: url,
+                mode: try c.decode(LinkPreviewMode.self, forKey: .mode)))
         case "requestCompletions":
             self = .requestCompletions(CompletionRequest(
                 noteId: try c.decode(String.self, forKey: .noteId),

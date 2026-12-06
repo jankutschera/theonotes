@@ -17,5 +17,6 @@
   },
   "theme": { "--bc-color-text": "#eeeeee", "--bc-color-bg": "#1e1e1e" },
   "appearance": "dark",
-  "reduceMotion": true
+  "reduceMotion": true,
+  "linkPreviews": true
 }

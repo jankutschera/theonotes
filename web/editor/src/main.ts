@@ -67,6 +67,7 @@ function boot(parent: HTMLElement): void {
     },
     code: { copyText: (text, html) => client?.copyText(text, html) },
     completion,
+    linkPreviews: (url, mode) => client?.requestLinkPreview(url, mode) ?? Promise.resolve(null),
     foldState: (folds) => client?.foldState(folds),
     // Dev builds only (e2e `?mock&testBlocks`): a stand-in renderer for the block widget layer.
     ...(import.meta.env.DEV && mock && new URLSearchParams(location.search).has("testBlocks") && {

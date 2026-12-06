@@ -22,6 +22,7 @@ import { applyFoldEntries, folding, foldStateSink, type FoldStateSink, headingIn
 import { hiding } from "./features/hiding";
 import { type LinkHandlers, linkHandlers, links } from "./features/links";
 import { smartPasteHandler } from "./features/paste";
+import { type LinkPreviewBridge, linkCards, linkPreviewBridge } from "./features/link-cards";
 import { lists } from "./features/lists";
 import { menuTargets } from "./features/menu-targets";
 import { findAndReplace } from "./features/search";
@@ -157,6 +158,7 @@ export type EditorOptions = {
   links?: LinkHandlers;
   code?: CodeBlockHandlers;
   completion?: CompletionBridge;
+  linkPreviews?: LinkPreviewBridge;
   settings?: ResolvedSettings;
   noteId?: string;
   blockRenderers?: readonly BlockRenderer[];
@@ -176,6 +178,7 @@ export function editorExtensions(opts: EditorOptions = {}): Extension[] {
     attachmentNote.of(opts.noteId ?? ""),
     codeBlockHandlers.of(opts.code ?? {}),
     ...(opts.completion ? [completionBridge.of(opts.completion)] : []),
+    ...(opts.linkPreviews ? [linkPreviewBridge.of(opts.linkPreviews)] : []),
     ...(opts.foldState ? [foldStateSink.of(opts.foldState)] : []),
     ...(opts.storedFolds?.length ? [storedFolds.of(opts.storedFolds)] : []),
     shortcuts === "menu" ? menuOwnsShortcuts : shortcuts === "ios" ? iosCommandKeymap : commandKeymap,
@@ -222,6 +225,8 @@ export function editorExtensions(opts: EditorOptions = {}): Extension[] {
     extraBlockRenderers.of(opts.blockRenderers ?? []),
     // Before the features' own renderers (dev/e2e `?testBlocks` stands in for `$$` math).
     ...(opts.blockRenderers ?? []).map((renderer) => Prec.highest(blockRenderers.of(renderer))),
+    // Before smart paste: with link previews on, a bare URL pasted at a caret is its job.
+    linkCards,
     smartPasteHandler,
     autocomplete,
     menuTargets,
@@ -240,6 +245,7 @@ export function createEditor(
     links: opts.links ?? {},
     code: opts.code ?? {},
     ...(opts.completion && { completion: opts.completion }),
+    ...(opts.linkPreviews && { linkPreviews: opts.linkPreviews }),
     ...(opts.blockRenderers && { blockRenderers: opts.blockRenderers }),
     ...(opts.foldState && { foldState: opts.foldState }),
   });
@@ -289,6 +295,7 @@ export function loadDocument(view: EditorView, doc: LoadedDocument): void {
     links: state.facet(linkHandlers),
     code: state.facet(codeBlockHandlers),
     completion: state.facet(completionBridge),
+    ...(state.facet(linkPreviewBridge) && { linkPreviews: state.facet(linkPreviewBridge)! }),
     settings: currentSettings(state),
     blockRenderers: state.facet(extraBlockRenderers),
     ...(state.facet(foldStateSink) && { foldState: state.facet(foldStateSink)! }),
