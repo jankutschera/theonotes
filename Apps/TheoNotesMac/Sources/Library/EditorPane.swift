@@ -36,6 +36,7 @@ struct EditorPane: View {
             }
             .formattingBar(state, isShown: hasNote && showsFormattingBar)
             .editorExtraBars(state)
+            .openNoteActivity(state.model.environment, noteID: lockedNoteId == nil ? state.model.focusedNoteID : nil)
             .background(palette.background)
             .overlay(alignment: .top) {
                 if let message = state.editor.status.recoveryError {
