@@ -90,6 +90,16 @@ import Testing
         }
     }
 
+    @Test func linkPreviewsAreOffUntilTurnedOnInGeneralSettings() async throws {
+        let env = try AppSocketServerTests.Env()
+        #expect(!TheoNotesCore.Settings(db: env.environment.database).loadLinkPreviews)
+        let settings = SettingsModel(database: env.environment.database)
+        let pane = SettingsPane(tab: .general, settings: settings, environment: env.environment)
+        try await UISnapshot.write(pane.frame(width: 500), size: CGSize(width: 500, height: 760), name: "settings-general-light")
+        try await UISnapshot.write(
+            pane.frame(width: 500), size: CGSize(width: 500, height: 760), name: "settings-general-dark", appearance: .darkAqua)
+    }
+
     @Test func attachmentBrowserRenders() async throws {
         let env = try AppSocketServerTests.Env()
         for (title, name) in [
