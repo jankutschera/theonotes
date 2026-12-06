@@ -284,6 +284,11 @@ targets:
       - path: Apps/TheoNotesMac/Resources/Acknowledgements.json
         buildPhase: resources
       - path: Apps/TheoNotesMac/Sources/EditorHost/AssetSchemeHandler.swift
+      # The release-notes reader and the once-per-version rule, shared with the Mac app.
+      - path: Apps/TheoNotesMac/Sources/Updates/ReleaseNotes.swift
+      - path: release-notes
+        type: folder
+        buildPhase: resources
       - path: Apps/TheoNotesIOSWidgets/WidgetRoutes.swift
       - path: Apps/TheoNotesIOSWidgets/CaptureControls.swift
       - path: Apps/TheoNotesIOSWidgets/WidgetConfiguration.swift

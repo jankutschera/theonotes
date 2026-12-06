@@ -525,6 +525,8 @@ final class MobileLibrary {
     @ObservationIgnored var widgetConfigurations: (String) async throws -> MobileWidgetSelections = { id in
         try await MobileWidgetConfigurations.current(libraryID: id)
     }
+    /// Due once at the first launch after an update; only the app's own launch has one.
+    @ObservationIgnored var whatsNew: WhatsNew?
     var sharingError: String?
     var sharingEnabled: Bool { shareInbox != nil }
 
@@ -544,6 +546,7 @@ final class MobileLibrary {
         database = try AppDatabase(path: paths.database)
         store = NoteStore(db: database, notifier: nil, paths: paths)
         // A failure never stops the launch; the person starts with an empty library.
+        if seedsGettingStarted || ProcessInfo.processInfo.arguments.contains("--whats-new-update") { whatsNew = WhatsNew.forLaunch(isNewLibrary: isNewLibrary) }
         _ = try? GettingStartedNotes.seedNewLibrary(in: store, isNewLibrary: isNewLibrary)
         // Untouched first-release starters get the new texts once; a failure leaves the marker unset for the next launch.
         if seedsGettingStarted { _ = try? GettingStartedNotes.upgradeFirstShipped(in: store, paths: paths) }

@@ -45,6 +45,11 @@ struct MobileSettings: View {
                 }
                 Section {
                     NavigationLink { MobileAdvancedSettings(library: library).onAppear { save() } } label: { Label("Advanced", systemImage: "gearshape.2") }
+                    if let notes = Self.currentNotes {
+                        NavigationLink { MobileWhatsNewList(notes: notes).navigationTitle("What\u{2019}s New").navigationBarTitleDisplayMode(.inline) } label: {
+                            Label("What\u{2019}s New", systemImage: "sparkles")
+                        }.accessibilityIdentifier("settings-whats-new")
+                    }
                     NavigationLink { MobileAcknowledgements() } label: { Label("Acknowledgements", systemImage: "doc.text") }
                         .accessibilityIdentifier("settings-acknowledgements")
                     Link(destination: URL(string: "https://theonotes.app/privacy/")!) { Label("Privacy Policy", systemImage: "hand.raised") }
@@ -108,6 +113,9 @@ struct MobileSettings: View {
             else { gettingStartedNotice = (MobileGettingStarted.nothingTitle, MobileGettingStarted.nothingText) }
         case .failure?: gettingStartedNotice = (MobileGettingStarted.failedTitle, MobileGettingStarted.failedText)
         }
+    }
+    private static var currentNotes: ReleaseNotes? {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { ReleaseNotes.bundled(version: $0) }
     }
     private static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
