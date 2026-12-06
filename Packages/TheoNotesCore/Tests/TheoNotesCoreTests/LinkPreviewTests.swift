@@ -368,6 +368,17 @@ private func localFetcher() -> LinkPreviewFetcher {
         #expect(try await db.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM link_preview") } == 0)
     }
 
+    @Test func theCacheWriteItselfRefusesALockedNote() async throws {
+        let library = try Library()
+        Settings(db: library.db).loadLinkPreviews = true
+        let db = library.db, note = library.note
+        let previews = LinkPreviews(db: db) { _ in nil }
+        // The lock lands after the last `allows` read and before the write: only the write's own check can stop it.
+        try await db.pool.write { try $0.execute(sql: "UPDATE note SET isLocked = 1 WHERE id = ?", arguments: [note]) }
+        #expect(previews.store("https://example.org/a", LinkPreview(title: "Late"), noteId: note) == false)
+        #expect(try await db.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM link_preview") } == 0)
+    }
+
     @Test func theDailySnapshotHoldsNoPreview() async throws {
         let tmp = try TempPaths()
         let db = try AppDatabase(path: tmp.paths.database)
