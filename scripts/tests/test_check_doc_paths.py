@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
+
 """One bad and one good Markdown fixture for scripts/check-doc-paths.py."""
 import subprocess
 import sys

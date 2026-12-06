@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
+
 """Fail when a Markdown guide names a file, image or path that does not exist.
 
 Usage: check-doc-paths.py [--root DIR] [FILE.md ...]
