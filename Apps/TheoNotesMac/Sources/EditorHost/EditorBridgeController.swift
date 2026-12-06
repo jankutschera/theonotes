@@ -153,6 +153,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     private var settingsObservation: Task<Void, Never>?
     private let linkPreviews: LinkPreviews
     private var linkPreviewObservation: Task<Void, Never>?
+    private var linkCacheObservation: Task<Void, Never>?
     /// The look the page boots in and is settled to (`EditorBoot`).
     private var currentLook: EditorLook
     /// The `autocomplete` setting (M3 Task 7): completion requests get empty answers while off.
@@ -238,6 +239,17 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
                 for try await enabled in linkPreviews.observeEnabled() { self?.linkPreviewsChanged(enabled) }
             } catch {
                 editorLogger.error("link preview setting observation failed: \(error)")
+            }
+        }
+        linkCacheObservation = Task { [weak self, linkPreviews] in
+            do {
+                var wasEmpty: Bool?
+                for try await empty in linkPreviews.observeEmpty() {
+                    if empty, wasEmpty == false { self?.dropDrawnCards() }
+                    wasEmpty = empty
+                }
+            } catch {
+                editorLogger.error("link preview cache observation failed: \(error)")
             }
         }
         self.page.loadBundle()
@@ -337,6 +349,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         checksumTask?.cancel()
         settingsObservation?.cancel()
         linkPreviewObservation?.cancel()
+        linkCacheObservation?.cancel()
         completionAnswer?.cancel()
         settleFreeze(nil)
         stopListening()
@@ -1222,6 +1235,17 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         guard enabled != editorSettings.linkPreviews else { return }
         editorSettings.linkPreviews = enabled
         sendEditorSettings()
+    }
+
+    /// The cache was emptied (Clear Link Previews): the page forgets what it knows when the setting
+    /// goes off, and asks the now empty cache again when it comes back on, so no card stays drawn.
+    func dropDrawnCards() {
+        guard isEditorReady, pageSettings.linkPreviews == true else { return }
+        for on in [false, true] {
+            page.deliver(.setSettings(EditorSettings(linkPreviews: on))) { error in
+                if let error { editorLogger.error("link card reset failed: \(error)") }
+            }
+        }
     }
 
     /// Only for the note this editor shows; `LinkPreviews` enforces the switch and locked notes.

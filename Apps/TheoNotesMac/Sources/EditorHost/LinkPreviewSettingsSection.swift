@@ -18,7 +18,7 @@ struct LinkPreviewSettingsSection: View {
     }
 
     var body: some View {
-        Section {
+        Section("Link Previews") {
             Toggle(isOn: $enabled) {
                 Text(LinkPreviews.toggleTitle)
                 Text(LinkPreviews.caption)

@@ -56,8 +56,21 @@ struct LinkPreviewFetcher: Sendable {
         return !(b[0] & 0xfe == 0xfc || (b[0] == 0xfe && b[1] & 0xc0 == 0x80) || b[0] == 0xff)
     }
 
-    /// shortcut: the lookup and the connection are separate, so a name that changes its answer in
-    /// between is not caught; upgrade to checking the connected peer (Automation's `NetworkGuard`).
+    /// Whether the address a connection really went to (`URLSessionTaskTransactionMetrics.remoteAddress`)
+    /// is public. Judged once the transfer is done, so a name that changed its answer after the DNS
+    /// check still gets its page thrown away; the request itself had already been sent (URLSession
+    /// has no hook before the connect).
+    var peerIsPublic: @Sendable (String) -> Bool = { Self.isPublicAddress($0) }
+
+    static func isPublicAddress(_ text: String) -> Bool {
+        let address = text.split(separator: "%").first.map(String.init) ?? text  // an IPv6 scope id
+        var v4 = in_addr()
+        if inet_pton(AF_INET, address, &v4) == 1 { return isPublicIPv4(withUnsafeBytes(of: v4) { Array($0) }) }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, address, &v6) == 1 { return isPublicIPv6(withUnsafeBytes(of: v6) { Array($0) }) }
+        return false
+    }
+
     static func resolvesToPublic(_ host: String, timeout: TimeInterval = 5) async -> Bool {
         var v4 = in_addr()
         if inet_aton(host, &v4) != 0 { return true }  // A literal: `isPublicHTTPS` judged it.
@@ -135,7 +148,8 @@ struct LinkPreviewFetcher: Sendable {
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
         configuration.waitsForConnectivity = false
-        let session = URLSession(configuration: configuration, delegate: Redirects(allows: allows, resolvesPublic: resolvesPublic), delegateQueue: nil)
+        let redirects = Redirects(allows: allows, resolvesPublic: resolvesPublic, peerIsPublic: peerIsPublic)
+        let session = URLSession(configuration: configuration, delegate: redirects, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -155,10 +169,13 @@ struct LinkPreviewFetcher: Sendable {
             for try await byte in bytes {
                 if data.count == limit {
                     guard truncate else { return nil }
+                    bytes.task.cancel()  // the metrics are delivered for a cancelled task too
                     break
                 }
                 data.append(byte)
             }
+            // Nothing is used before the connection's peer was seen: a cut-off page waits for the metrics.
+            guard await redirects.peerWasPublic() else { return nil }
             return Body(data: data, url: http.url ?? url, encoding: http.textEncodingName)
         } catch {
             return nil
@@ -171,9 +188,33 @@ struct LinkPreviewFetcher: Sendable {
         let allows: @Sendable (URL) -> Bool
         private var count = 0  // Only the serial delegate queue touches it.
         let resolvesPublic: @Sendable (String) async -> Bool
-        init(allows: @escaping @Sendable (URL) -> Bool, resolvesPublic: @escaping @Sendable (String) async -> Bool) {
+        let peerIsPublic: @Sendable (String) -> Bool
+        private let refused = Mutex(false)
+        private let seen = Mutex(false)
+
+        /// True once the metrics arrived (at most 2 s are waited for) and every connection went to a public address.
+        func peerWasPublic() async -> Bool {
+            for _ in 0..<100 {
+                if seen.withLock({ $0 }) { return !refused.withLock { $0 } }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+
+        init(
+            allows: @escaping @Sendable (URL) -> Bool, resolvesPublic: @escaping @Sendable (String) async -> Bool,
+            peerIsPublic: @escaping @Sendable (String) -> Bool
+        ) {
             self.allows = allows
             self.resolvesPublic = resolvesPublic
+            self.peerIsPublic = peerIsPublic
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            for transaction in metrics.transactionMetrics where transaction.resourceFetchType == .networkLoad {
+                if !(transaction.remoteAddress.map(peerIsPublic) ?? false) { refused.withLock { $0 = true } }
+            }
+            seen.withLock { $0 = true }
         }
 
         func urlSession(
