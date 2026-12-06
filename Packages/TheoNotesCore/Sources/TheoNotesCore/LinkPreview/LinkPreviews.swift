@@ -85,8 +85,7 @@ public struct LinkPreviews: Sendable {
         guard allows(request.noteId) else { return nil }
         // A failed refresh keeps what is already known.
         if loaded == nil, let kept = cached(request.url) { return kept }
-        store(request.url, loaded)
-        return loaded
+        return store(request.url, loaded, noteId: request.noteId) ? loaded : nil
     }
 
     private func allows(_ noteId: String) -> Bool {
@@ -109,15 +108,22 @@ public struct LinkPreviews: Sendable {
         }
     }
 
-    private func store(_ url: String, _ preview: LinkPreview?) {
+    /// The permission is read in the writing transaction itself: a lock that commits first leaves
+    /// nothing to insert, one that commits after it runs `link_preview_forget_locked`.
+    private func store(_ url: String, _ preview: LinkPreview?, noteId: String) -> Bool {
         do {
-            try db.pool.write { db in
+            return try db.pool.write { db in
+                guard try Settings.value(.loadLinkPreviews, in: db),
+                      try Bool.fetchOne(db, sql: "SELECT isLocked = 0 FROM note WHERE id = ?", arguments: [noteId]) == true
+                else { return false }
                 try db.execute(
                     sql: "INSERT OR REPLACE INTO link_preview (url, title, summary, image, fetched_at, status) VALUES (?, ?, ?, ?, ?, ?)",
                     arguments: [url, preview?.title, preview?.summary, preview?.image, Date.now, preview == nil ? "failed" : "ok"])
+                return true
             }
         } catch {
             linkLogger.error("link preview not cached: \(error)")
+            return false
         }
     }
 }

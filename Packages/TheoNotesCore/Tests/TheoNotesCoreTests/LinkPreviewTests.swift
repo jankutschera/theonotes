@@ -111,6 +111,7 @@ private func localFetcher() -> LinkPreviewFetcher {
     var fetcher = LinkPreviewFetcher()
     fetcher.timeout = 20
     fetcher.allows = { $0.host() == "127.0.0.1" }
+    fetcher.resolvesPublic = { _ in true }
     fetcher.upgradesToHTTPS = false
     return fetcher
 }
@@ -195,6 +196,30 @@ private func localFetcher() -> LinkPreviewFetcher {
     ])
     func onlyPublicHTTPSIsAsked(url: String, allowed: Bool) throws {
         #expect(LinkPreviewFetcher.isPublicHTTPS(try #require(URL(string: url))) == allowed)
+    }
+
+    @Test func aNameThatResolvesIntoTheLocalNetworkIsNeverAsked() async throws {
+        let server = try await LocalServer([
+            "/page": LocalServer.page("<title>Page</title>"),
+            "/hop": LocalServer.redirect(to: "/page"),
+        ])
+        defer { server.stop() }
+        var fetcher = localFetcher()
+        fetcher.resolvesPublic = { _ in false }
+        #expect(await fetcher.preview(of: server.base.appendingPathComponent("page")) == nil)
+        #expect(server.requests.isEmpty)
+        // Allowed at first, refused at the redirect target.
+        let hosts = Mutex<[String]>([])
+        fetcher.resolvesPublic = { host in hosts.withLock { $0.append(host) }; return hosts.withLock { $0.count } == 1 }
+        #expect(await fetcher.preview(of: server.base.appendingPathComponent("hop")) == nil)
+        #expect(hosts.withLock { $0 }.count == 2)
+        #expect(server.requests.count == 1)
+    }
+
+    @Test func theSystemResolverJudgesNamesAndLiterals() async {
+        #expect(await LinkPreviewFetcher.resolvesToPublic("localhost") == false)
+        #expect(await LinkPreviewFetcher.resolvesToPublic("nothing.invalid") == false)
+        #expect(await LinkPreviewFetcher.resolvesToPublic("93.184.216.34") == true)
     }
 
     @Test func metadataIsOnePlainLine() {
@@ -289,6 +314,19 @@ private func localFetcher() -> LinkPreviewFetcher {
         #expect(try await library.db.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM link_preview") } == 0)
         for mode in [LinkPreviewMode.cache, .paste, .refresh] { #expect(await library.ask(mode) == nil) }
         #expect(library.asked.urls.withLock { $0 }.count == 1)
+    }
+
+    @Test func aNoteLockedWhileThePageLoadsGetsNothingStored() async throws {
+        let library = try Library()
+        Settings(db: library.db).loadLinkPreviews = true
+        let db = library.db, note = library.note
+        let previews = LinkPreviews(db: db) { _ in
+            try? await db.pool.write { try $0.execute(sql: "UPDATE note SET isLocked = 1 WHERE id = ?", arguments: [note]) }
+            return LinkPreview(title: "Late")
+        }
+        let request = LinkPreviewRequest(noteId: note, requestId: "r", url: "https://example.org/a", mode: .paste)
+        #expect(await previews.preview(for: request) == nil)
+        #expect(try await db.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM link_preview") } == 0)
     }
 
     @Test func theDailySnapshotHoldsNoPreview() async throws {

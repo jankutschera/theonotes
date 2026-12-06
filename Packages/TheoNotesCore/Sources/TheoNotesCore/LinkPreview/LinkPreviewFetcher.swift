@@ -2,6 +2,7 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import Foundation
+import Synchronization
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -25,9 +26,11 @@ struct LinkPreviewFetcher: Sendable {
     /// Off only for the tests' local server.
     var upgradesToHTTPS = true
 
-    /// shortcut: literal local names and addresses only, no DNS check. https with a valid
-    /// certificate keeps a public name that resolves into the local network from answering; use
-    /// Automation's `NetworkGuard` if fetches ever allow plain http.
+    /// Whether a host name resolves only to public addresses; checked before every request,
+    /// redirect target and picture. Off only for the tests' local server.
+    var resolvesPublic: @Sendable (String) async -> Bool = { await Self.resolvesToPublic($0) }
+
+    /// The text of a URL alone: https, no credentials, no literal local name or address.
     static func isPublicHTTPS(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
               var host = url.host(percentEncoded: false)?.lowercased() else { return false }
@@ -37,9 +40,60 @@ struct LinkPreviewFetcher: Sendable {
         var v4 = in_addr()
         guard inet_aton(host, &v4) != 0 else { return true }
         let bytes = withUnsafeBytes(of: v4) { Array($0) }
+        return isPublicIPv4(bytes)
+    }
+
+    private static func isPublicIPv4(_ bytes: [UInt8]) -> Bool {
         switch (bytes[0], bytes[1]) {
         case (0, _), (10, _), (127, _), (169, 254), (192, 168), (172, 16...31), (100, 64...127), (224..., _): return false
         default: return true
+        }
+    }
+
+    private static func isPublicIPv6(_ b: [UInt8]) -> Bool {
+        if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == 0xff, b[11] == 0xff { return isPublicIPv4(Array(b[12..<16])) }
+        if b.allSatisfy({ $0 == 0 }) || b[0..<15].allSatisfy({ $0 == 0 }) && b[15] == 1 { return false }
+        return !(b[0] & 0xfe == 0xfc || (b[0] == 0xfe && b[1] & 0xc0 == 0x80) || b[0] == 0xff)
+    }
+
+    /// shortcut: the lookup and the connection are separate, so a name that changes its answer in
+    /// between is not caught; upgrade to checking the connected peer (Automation's `NetworkGuard`).
+    static func resolvesToPublic(_ host: String, timeout: TimeInterval = 5) async -> Bool {
+        var v4 = in_addr()
+        if inet_aton(host, &v4) != 0 { return true }  // A literal: `isPublicHTTPS` judged it.
+        return await withCheckedContinuation { continuation in
+            let done = Mutex(false)
+            let finish = { @Sendable (answer: Bool) in
+                let first = done.withLock { was in defer { was = true }; return !was }
+                if first { continuation.resume(returning: answer) }
+            }
+            DispatchQueue(label: "com.truebrewbirdie.theonotes.linkpreview.dns").async {
+                var hints = addrinfo()
+                hints.ai_family = AF_UNSPEC
+                hints.ai_socktype = SOCK_STREAM
+                var head: UnsafeMutablePointer<addrinfo>?
+                guard getaddrinfo(host, nil, &hints, &head) == 0 else { return finish(false) }
+                defer { freeaddrinfo(head) }
+                var found = false
+                var next = head
+                while let entry = next?.pointee {
+                    var ok = false
+                    if let raw = entry.ai_addr, entry.ai_family == AF_INET {
+                        ok = raw.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                            isPublicIPv4(withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) })
+                        }
+                    } else if let raw = entry.ai_addr, entry.ai_family == AF_INET6 {
+                        ok = raw.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                            isPublicIPv6(withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) })
+                        }
+                    }
+                    if !ok { return finish(false) }
+                    found = true
+                    next = entry.ai_next
+                }
+                finish(found)
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { finish(false) }
         }
     }
 
@@ -71,7 +125,7 @@ struct LinkPreviewFetcher: Sendable {
     /// nil for anything but a 200 of an expected type within the limits. `truncate`: a longer body
     /// is cut at `limit` and used; otherwise it is refused.
     private func get(_ url: URL, limit: Int, truncate: Bool, accept: String, types: Set<String>?) async -> Body? {
-        guard allows(url) else { return nil }
+        guard allows(url), let host = url.host(percentEncoded: false), await resolvesPublic(host) else { return nil }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -81,7 +135,7 @@ struct LinkPreviewFetcher: Sendable {
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
         configuration.waitsForConnectivity = false
-        let session = URLSession(configuration: configuration, delegate: Redirects(allows: allows), delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: Redirects(allows: allows, resolvesPublic: resolvesPublic), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -116,17 +170,22 @@ struct LinkPreviewFetcher: Sendable {
     private final class Redirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         let allows: @Sendable (URL) -> Bool
         private var count = 0  // Only the serial delegate queue touches it.
-        init(allows: @escaping @Sendable (URL) -> Bool) { self.allows = allows }
+        let resolvesPublic: @Sendable (String) async -> Bool
+        init(allows: @escaping @Sendable (URL) -> Bool, resolvesPublic: @escaping @Sendable (String) async -> Bool) {
+            self.allows = allows
+            self.resolvesPublic = resolvesPublic
+        }
 
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) {
+            newRequest request: URLRequest
+        ) async -> URLRequest? {
             count += 1
             guard count <= LinkPreviewFetcher.maxRedirects, let target = request.url, allows(target),
-                  !(response.url?.scheme?.lowercased() == "https" && target.scheme?.lowercased() != "https")
-            else { return completionHandler(nil) }
-            completionHandler(request)
+                  !(response.url?.scheme?.lowercased() == "https" && target.scheme?.lowercased() != "https"),
+                  let host = target.host(percentEncoded: false), await resolvesPublic(host)
+            else { return nil }
+            return request
         }
     }
 
