@@ -98,7 +98,7 @@ final class MobileLibrary {
     private(set) var biometryEnabled = false
     private(set) var authenticatingDevice = false
     private(set) var appLockEnabled = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?() } }
-    private var appLockEngaged = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?() } }
+    private var appLockEngaged = false { didSet { spotlightDidChange?(); watchPrivacyDidChange?(); if !appLockEngaged { refreshNextUp() } } }
     /// Engaged, or the chosen delay ran out while Theo Notes was away: a request that arrives before any window returns sees it.
     var appLocked: Bool { appLockEngaged || (appLockEnabled && lockGrace.expired(now: lockClock(), delay: appLockDelay)) }
     private(set) var appLockDelay = 0
@@ -460,6 +460,13 @@ final class MobileLibrary {
 
     @ObservationIgnored private var observation: ObservationToken?
     @ObservationIgnored private var sessions: [String: NoteSession] = [:]
+    /// Note History: one recorder per cached session, with the Mac's cadence (`SnapshotRecorder`).
+    @ObservationIgnored private var recorders: [String: SnapshotRecorder] = [:]
+    /// Nil until the app turns reminders on (`startReminders`).
+    @ObservationIgnored var reminders: MobileNotificationScheduler?
+    /// The Next Up card, and the to-do its Done last checked.
+    var nextUp: FocusCandidate?
+    var todoUndo: TodoToggle?
     /// Times the wiki-link follower's debounce; tests set a manual one before opening a session.
     @ObservationIgnored var linkScheduler: any DebounceScheduler = TaskDebounceScheduler()
     @ObservationIgnored private var linkMonitorStorage: TitleChangeMonitor?
@@ -815,13 +822,27 @@ final class MobileLibrary {
             recoveryMessage = "Two versions of a note were recovered. Both have been kept in your library."
         }
         sessions[id] = session
+        // A locked note's history is sealed through the vault's access; the store takes the rest.
+        if let writer: any SnapshotWriting = session.wasOriginallyLocked ? privateAccess : store {
+            recorders[id] = SnapshotRecorder(session: session, writer: writer)
+        }
         _ = session.addActivityListener { [weak self] in self?.linkMonitor.sessionActivity(id, $0) }
         linkMonitor.watch(Set(sessions.keys))
         return session
     }
 
+    /// The person left the note (another note, the list, the background): its history gets the text.
+    func recordHistory(of id: String) {
+        guard !isClosed, !libraryOperationBusy else { return }
+        recorders[id]?.sessionWillClose()
+    }
+
     private func removeSession(_ id: String) {
         guard let session = sessions.removeValue(forKey: id) else { return }
+        if let recorder = recorders.removeValue(forKey: id) {
+            recorder.sessionWillClose()
+            recorder.stop()
+        }
         session.removeAllListeners()
         store.retention.release(id)
         linkMonitorStorage?.watch(Set(sessions.keys))
@@ -1326,6 +1347,7 @@ final class MobileLibrary {
         searchTask?.cancel()
         observation?.cancel()
         observation = nil
+        reminders?.stop()
         try flush()
         removeAllSessions()
         linkMonitorStorage = nil
@@ -1470,6 +1492,10 @@ final class MobileLibrary {
         try settings.set(.mobileAppLock, to: enabled)
         lockGrace = MobileLockGrace(); appLockEnabled = enabled; appLockEngaged = false
         publishRecentNotes()
+        // With App Lock on, nothing already scheduled may keep naming a note.
+        reminders?.scrub()
+        if let reminders { Task { await reminders.reconcile() } }
+        refreshNextUp()
     }
 
     func unlockApplication() async throws {
@@ -1888,10 +1914,14 @@ final class MobileLibrary {
         guard !isClosed else { return }
         let active = hasRegisteredSceneWindows ? hasActiveSceneWindows : requested
         // Leaving the front may end the app before the pause is over.
-        if !active { runPendingLinkRewrites(forced: false) }
+        if !active {
+            runPendingLinkRewrites(forced: false)
+            for id in Set(editors.allObjects.compactMap { $0.session?.noteId }) { recordHistory(of: id) }
+        }
         ocrActive = active
         if active {
             Task { await drainShareInboxOnActivation() }
+            if let reminders { Task { await reminders.catchUp() } }
         }
         if syncController != nil || MobileSyncController.hasSavedConnection(paths: paths) {
             sync.setActive(active)
@@ -1914,6 +1944,7 @@ final class MobileLibrary {
                 guard let self else { return }
                 snapshot = value
                 publishRecentNotes()
+                refreshNextUp()
                 if ocrActive && !libraryOperationBusy { Task { await ocr.startBacklog() } }
                 if !value.workspaceExists { workspace = nil; return }
                 search()
@@ -2173,6 +2204,27 @@ final class MobileLibrary {
         return note.id
     }
 
+    /// A tapped reminder: shows the note in the front window with the caret on its line. False when
+    /// it cannot be shown now (app locked, library busy).
+    func openReminderTarget(_ id: String, caret: Int?) -> Bool {
+        guard !appLocked, !isClosed, !isClosing, !libraryOperationBusy else { return false }
+        let target = preferredLegacyScene?.navigation
+        if let caret { if let target { target.pendingCaret[id] = caret } else { pendingCaret[id] = caret } }
+        do { try reveal(id) } catch { return false }
+        if let caret { placeCaretInOpenEditor(id, caret: caret, in: target) }
+        return true
+    }
+
+    /// A note that is already open does not load again, so its page takes the caret now. Only the
+    /// destination window's editor: another window may show the same note.
+    func placeCaretInOpenEditor(_ id: String, caret: Int, in navigation: MobileSceneNavigation?) {
+        guard let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (navigation == nil || $0.sceneNavigation === navigation) })
+        else { return }
+        editor.placeCaret(caret)
+        navigation?.pendingCaret.removeValue(forKey: id)
+        pendingCaret.removeValue(forKey: id)
+    }
+
     func reveal(_ id: String) throws {
         if hasRegisteredSceneWindows { try requireSceneMutation() }
         if let navigation = preferredLegacyScene?.navigation { try reveal(id, in: navigation); adoptSceneNavigationForLegacy(navigation); return }
@@ -2298,7 +2350,7 @@ final class MobileLibrary {
         }
     }
 
-    private func changeNotesAfterDraining(in navigation: MobileSceneNavigation, _ change: @escaping @MainActor () throws -> Void) async throws {
+    func changeNotesAfterDraining(in navigation: MobileSceneNavigation, _ change: @escaping @MainActor () throws -> Void) async throws {
         try requireSceneMutation()
         let owner = sceneStates[navigation.id]
         if hasRegisteredSceneWindows, owner?.navigation !== navigation { throw MobileEditorDrainError.busy }

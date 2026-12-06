@@ -179,6 +179,7 @@ private struct MobileGeneralSettings: View {
     @Binding var tagPosition: TagPosition
     @Binding var template: String
     let templates: [TemplateInfo]
+    @State private var linkPreviews = false
     private var startChoice: Binding<String> {
         Binding(get: { MobileStartChoice.value(content: library.preferences.startContent, template: template, known: templates.map(\.id)) },
                 set: { value in
@@ -208,6 +209,14 @@ private struct MobileGeneralSettings: View {
                 } header: { Text("Editor") } footer: {
                     Text(verbatim: "Autocomplete suggests tags, wiki links and emoji as you type. Checked To-Dos at Bottom moves a to-do down when you check it.")
                 }
+                Section {
+                    Toggle(LinkPreviews.toggleTitle, isOn: $linkPreviews)
+                        .onAppear { linkPreviews = library.settings.loadLinkPreviews }
+                        .onChange(of: linkPreviews) { _, value in
+                            if value != library.settings.loadLinkPreviews { library.settings.loadLinkPreviews = value }
+                        }
+                    Button(LinkPreviews.clearTitle) { library.perform { try LinkPreviews(db: library.database).clear() } }
+                } header: { Text("Link Previews") } footer: { Text(verbatim: LinkPreviews.caption) }
                 Section("Library") {
                     Toggle("Show Note Counts", isOn: $showCounts)
                     Toggle("Show Thumbnails", isOn: $library.preferences.showThumbnails)
