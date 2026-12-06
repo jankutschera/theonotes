@@ -467,7 +467,7 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// Within a tag scope that lists the note, the pin is per tag, elsewhere global.
     func setPinned(noteId: String, _ pinned: Bool) {
-        perform("pin", ids: [noteId]) { ids in
+        perform("pin", ids: [noteId], repairsFocus: false) { ids in
             if case .tag(let path) = scope, items.contains(where: { $0.id == noteId }) {
                 try store.setPinned(ids, pinned: pinned, inTag: path)
             } else {
@@ -478,7 +478,7 @@ final class LibraryModel: LinkUpdatePresenter {
 
     func setReadOnly(noteId: String, _ readOnly: Bool) {
         environment.flushAll()
-        perform("read-only", ids: [noteId]) { _ in try store.setReadOnly(noteId, readOnly: readOnly) }
+        perform("read-only", ids: [noteId], repairsFocus: false) { _ in try store.setReadOnly(noteId, readOnly: readOnly) }
     }
 
     func copyLink(noteId: String) {
@@ -529,6 +529,12 @@ final class LibraryModel: LinkUpdatePresenter {
     private func undoMerge(_ result: NoteMergeResult, of ids: [String], undoManager: UndoManager?) {
         // Typing in the merged note counts: it then goes to the Trash instead of being removed.
         environment.flushAll()
+        // Unsaved typing is not in the stored revision: undoing would remove the note with it.
+        // The merge then stays; the originals can still be restored from the Trash.
+        guard !environment.unsavedNoteIds.contains(result.mergedID) else {
+            banner = .commandFailed(action: "undo merge")
+            return
+        }
         do {
             try environment.closeSessions(ids: [result.mergedID]) { try store.undoMerge(result) }
         } catch {
@@ -1179,7 +1185,9 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// Runs `body` on the selected notes that are listed (in list order), then refreshes and,
     /// if the focused note left the list, focuses its next neighbour (or the previous one).
-    private func perform(_ name: String, ids explicit: [String]? = nil, _ body: ([String]) throws -> Void) {
+    private func perform(
+        _ name: String, ids explicit: [String]? = nil, repairsFocus: Bool = true, _ body: ([String]) throws -> Void
+    ) {
         refresh()
         let previousOrder = items.map(\.id)
         let ids = explicit ?? previousOrder.filter(selectedNoteIDs.contains)
@@ -1191,7 +1199,8 @@ final class LibraryModel: LinkUpdatePresenter {
             banner = .commandFailed(action: name)
         }
         refresh()
-        repairFocus(previousOrder: previousOrder)
+        // A change that moves nothing keeps the open note, also one the list does not show.
+        if repairsFocus { repairFocus(previousOrder: previousOrder) }
     }
 
     private func repairFocus(previousOrder: [String]) {

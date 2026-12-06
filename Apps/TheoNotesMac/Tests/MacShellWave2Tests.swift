@@ -156,7 +156,55 @@ import TheoNotesCore
         #expect(try env.store.note(id: other)?.location == .notes)
     }
 
+    @Test func pinAndReadOnlyKeepAnOpenNoteTheListNoLongerShows() throws {
+        let env = try AppSocketServerTests.Env()
+        let id = try env.store.create(text: "Kept #t").id
+        _ = try env.store.create(text: "Other #t")
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        show(id, in: main, scope: .tag("t"))
+        try env.store.removeTag("t", from: [id])
+        main.model.refresh()
+        #expect(main.model.unlistedFocusedItem?.id == id)
+
+        try entry("Pin", main).run()
+        #expect(main.model.focusedNoteID == id)
+        try entry("Make Read-Only", main).run()
+        #expect(main.model.focusedNoteID == id)
+        let note = try #require(try env.store.note(id: id))
+        #expect(note.isPinnedGlobal && note.isReadOnly)
+    }
+
     // MARK: Merge
+
+    @Test func mergeIsNotUndoneWhileTheMergedNoteCannotBeSaved() throws {
+        let env = try AppSocketServerTests.Env()
+        let a = try env.store.create(text: "A").id, b = try env.store.create(text: "B").id
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        main.model.refresh()
+        main.model.selectNotes([a, b])
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        #expect(main.model.mergeSelected(undoManager: undo))
+        undo.endUndoGrouping()
+        let merged = try #require(main.model.focusedNoteID)
+        let session = try env.environment.session(for: merged)
+        let end = session.text.utf16.count
+        _ = session.apply(
+            txId: "tx-1", baseRevision: session.revision,
+            changeSet: ChangeSet(sections: [.retain(end), .replace(deleteLength: 0, insert: " typed")]), origin: nil)
+        env.environment.sessionFlushFault = { $0 == merged ? CocoaError(.fileWriteUnknown) : nil }
+
+        undo.undo()
+
+        #expect(try env.store.note(id: merged) != nil)
+        #expect(try env.store.note(id: a)?.location == .trash)
+        #expect(session.text.hasSuffix(" typed"))
+        #expect(main.model.banner == .commandFailed(action: "undo merge"))
+        env.environment.sessionFlushFault = nil
+    }
 
     @Test func mergeTakesListOrderAndUndoesInOneStep() throws {
         let env = try AppSocketServerTests.Env()
