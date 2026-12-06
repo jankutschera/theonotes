@@ -249,6 +249,12 @@ struct TheoNotesCommands: Commands {
     private var windowState: WindowCommandState { windowCommandState ?? WindowCommandState() }
     /// The one selected note, for Export Note ▸ and Share ▸.
     private var oneNoteID: String? { state.canExportOne ? window?.selectedNoteIDsInListOrder.first : nil }
+    /// The note Export Note and Share act on: the list's one note, or the note a separate window shows.
+    private var exportNoteID: String? {
+        if window != nil { return oneNoteID }
+        return noteWindow.flatMap { $0.noteExists ? $0.noteId : nil }
+    }
+    private var exportIsBlocked: Bool { window?.isExportBlocked ?? noteWindow?.isExportBlocked ?? true }
     /// Find Next / Previous act on the key window's editor, a main or a note window.
     private var findTarget: (any FormatTarget)? { FormatRouting.target(mainWindow: window, noteWindow: noteWindow) }
 
@@ -360,16 +366,22 @@ struct TheoNotesCommands: Commands {
             Divider()
             Menu(NoteActions.exportTitle) {
                 ForEach(ExportFormat.allCases) { format in
-                    Button(format.title) { if let id = oneNoteID { window?.exportNote(id, as: format) } }
+                    Button(format.title) {
+                        guard let id = exportNoteID else { return }
+                        if let window { window.exportNote(id, as: format) } else { noteWindow?.exportNote(id, as: format) }
+                    }
                 }
             }
-            .disabled(oneNoteID == nil || window?.isExportBlocked != false)
+            .disabled(exportNoteID == nil || exportIsBlocked)
             Menu(ShareNote.menuTitle) {
                 ForEach(ExportFormat.allCases) { format in
-                    Button(format.title) { if let id = oneNoteID { window?.shareNote(id, as: format) } }
+                    Button(format.title) {
+                        guard let id = exportNoteID else { return }
+                        if let window { window.shareNote(id, as: format) } else { noteWindow?.shareNote(id, as: format) }
+                    }
                 }
             }
-            .disabled(oneNoteID == nil)
+            .disabled(exportNoteID == nil)
             Divider()
             Menu(NoteTypeMenu.submenu) {
                 NoteTypeMenuItems(state: state, shortcuts: true) { window?.model.setType($0, undoManager: window?.model.undoManager) }
