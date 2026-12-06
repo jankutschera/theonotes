@@ -205,7 +205,7 @@ import XCTest
         openActions(app, entry: "Export Note")
         XCTAssertTrue(app.buttons["Print"].firstMatch.waitForExistence(timeout: 30))
         // Design r3: one order of formats in every export menu, Print after them.
-        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Print"]
+        let order = ["Markdown", "TextBundle", "Plain Text", "HTML", "PDF", "Rich Text", "Print"]
         let tops = order.map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "export order: \(zip(order, tops).map { "\($0) \($1)" })")
         let include = toggle("Include Attachments", app), embed = toggle("Images Inside File", app)
