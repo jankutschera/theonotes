@@ -48,7 +48,14 @@ enum MobileBarSwipe: Equatable {
     static func sidewaysScrollerScript(at point: CGPoint) -> String {
         """
         (() => {
-          for (let el = document.elementFromPoint(\(point.x), \(point.y)); el && el !== document.documentElement; el = el.parentElement) {
+          // A table sits in an open shadow root: go down to the innermost element, then up through the roots.
+          let el = document.elementFromPoint(\(point.x), \(point.y));
+          while (el && el.shadowRoot) {
+            const inner = el.shadowRoot.elementFromPoint(\(point.x), \(point.y));
+            if (!inner || inner === el) break;
+            el = inner;
+          }
+          for (; el && el !== document.documentElement; el = el.parentElement || (el.getRootNode() && el.getRootNode().host)) {
             const x = getComputedStyle(el).overflowX;
             if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
           }
