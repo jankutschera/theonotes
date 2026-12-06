@@ -79,3 +79,20 @@ test("a note becomes one well-formed XHTML element with its stylesheet and headi
   expect(result.css).toContain(".bc-export span.bc-wikilink { color: inherit; text-decoration: none; }");
   if (process.env.EPUB_PAGE_OUT) writeFileSync(process.env.EPUB_PAGE_OUT, JSON.stringify(result));
 });
+
+test("the same formula twice does not repeat an id in the chapter", async ({ page }) => {
+  await page.goto("/export.html");
+  await page.waitForFunction(() => "baerchenExport" in window);
+  const twice = { ...request, text: "# Twice\n\n$x$ and $x$, then $$y$$ and $$y$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```\n", attachmentSources: {}, wikiLinks: [] };
+  const result = await page.evaluate((r) => (window as unknown as ExportWindow).baerchenExport.xhtml(r), twice);
+  const check = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const ids = [...doc.querySelectorAll("[id]")].map((e) => e.getAttribute("id")!);
+    const dangling = [...doc.querySelectorAll("use")].map((u) => u.getAttribute("xlink:href") ?? u.getAttribute("href") ?? "").filter((h) => h.startsWith("#") && !ids.includes(h.slice(1)));
+    return { svgs: doc.querySelectorAll("svg").length, ids: ids.length, unique: new Set(ids).size, dangling };
+  }, result.xhtml);
+  expect(check.svgs).toBe(4); // diagrams are pictures (data URIs), formulas are inline drawings
+  expect(check.ids).toBeGreaterThan(0);
+  expect(check.unique).toBe(check.ids);
+  expect(check.dangling).toEqual([]);
+});

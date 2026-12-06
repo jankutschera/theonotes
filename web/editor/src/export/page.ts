@@ -148,6 +148,41 @@ function queued<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * The same formula twice is the same cached drawing twice, and a drawing's ids are what its
+ * `<use>` and `url(#…)` point at. An XML document may hold an id once: a later drawing's ids
+ * that are taken get a suffix, and its references follow.
+ */
+function uniqueDrawingIds(root: HTMLElement): void {
+  const taken = new Set([...root.querySelectorAll("[id]")].filter((e) => !e.closest("svg")).map((e) => e.id));
+  root.querySelectorAll("svg").forEach((svg, drawing) => {
+    const own = new Map<string, string>();
+    for (const element of svg.querySelectorAll("[id]")) {
+      const id = element.id;
+      if (taken.has(id)) {
+        const renamed = `${id}-${drawing}`;
+        own.set(id, renamed);
+        element.id = renamed;
+        taken.add(renamed);
+      } else {
+        taken.add(id);
+      }
+    }
+    if (own.size === 0) return;
+    const escaped = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`#(${[...own.keys()].map(escaped).join("|")})(?![\\w-])`, "g");
+    const rewrite = (text: string) => text.replace(pattern, (_, id: string) => `#${own.get(id)}`);
+    for (const element of [svg, ...svg.querySelectorAll("*")]) {
+      for (const attribute of element.getAttributeNames()) {
+        const value = element.getAttribute(attribute)!;
+        const next = rewrite(value);
+        if (next !== value) element.setAttribute(attribute, next);
+      }
+      if (element.localName === "style" && element.textContent) element.textContent = rewrite(element.textContent);
+    }
+  });
+}
+
 window.baerchenExport = {
   render: (request) => queued(() => render(request)),
   docModel: (request) =>
@@ -160,6 +195,7 @@ window.baerchenExport = {
       const { headings } = await render(request);
       const body = document.getElementById("export-root")!.cloneNode(true) as HTMLElement;
       body.removeAttribute("id");
+      uniqueDrawingIds(body);
       // `render` has checked the request.
       return { xhtml: new XMLSerializer().serializeToString(body), css: exportStyle(request as RenderRequest) + bookStyle, headings };
     }),
