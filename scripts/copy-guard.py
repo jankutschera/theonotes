@@ -67,7 +67,9 @@ BEAR_GLOBS = ["README*.md", "docs/**/*.md", "docs/store/**/*", "release-notes/*.
 # Allowlist: (relative path, first 40 chars of the sentence) pairs that may name Bear alone. Empty on purpose.
 BEAR_ALLOW = set()
 # Soft line breaks stay inside a sentence; blank lines, headings, list items, quotes and table rows split.
-SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+\.)(?:\s|$))")
+SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
+BLOCK_START = re.compile(r"\s*(?:[-*+>#|]|\d+\.)(?:\s|$)")
+HEADING = re.compile(r"\s*#+(?:\s|$)")
 PROJECT_SETTING = re.compile(r"^\s*(INFOPLIST_KEY_\w+|PRODUCT_NAME)\s*:\s*(.*)$")
 
 
@@ -240,13 +242,28 @@ def swift_literals(source):
 
 
 def sentence_spans(text):
-    """(offset, sentence) pairs, split at sentence ends and line breaks."""
-    pos = 0
-    for part in SENTENCE_SPLIT.split(text):
-        offset = text.index(part, pos) if part else pos
-        pos = offset + len(part)
-        if part:
-            yield offset, part
+    """(offset, sentence) pairs: lines are joined into blocks, blocks split at sentence ends."""
+    block, start, prev_heading, pos = [], 0, False, 0
+    blocks = []
+    for line in text.split("\n"):
+        if block and (not line.strip() or prev_heading or BLOCK_START.match(line)):
+            blocks.append((start, "\n".join(block)))
+            block = []
+        if line.strip():
+            if not block:
+                start = pos
+            block.append(line)
+        prev_heading = bool(HEADING.match(line))
+        pos += len(line) + 1
+    if block:
+        blocks.append((start, "\n".join(block)))
+    for base, body in blocks:
+        at = 0
+        for part in SENTENCE_END.split(body):
+            offset = base + body.index(part, at)
+            at = offset - base + len(part)
+            if part:
+                yield offset, part
 
 
 def scan(root):
@@ -364,6 +381,7 @@ def self_test():
         # Bear rule: alone and first-in-list are reported, a late mention is not.
         for name, text, line in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
                                  ("bear first", "Import from Bear, Evernote and Notion.\n", 1),
+                                 ("bear after heading", "## Import from Evernote\nImport from Bear.\n", 2),
                                  ("bear after wrap", "Import from Evernote, Notion and\nBear.\n\nBear alone.\n", 4)):
             fresh = Path(cases) / name.replace(" ", "_")
             shutil.copytree(root, fresh)
