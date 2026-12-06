@@ -18,6 +18,8 @@ bash scripts/tests/test_release_scripts.sh
 python3 -I scripts/ip-guard.py
 python3 -I scripts/copy-guard.py --self-test
 python3 -I scripts/copy-guard.py
+python3 -I scripts/check-doc-paths.py
+python3 -I scripts/tests/test_check_doc_paths.py
 python3 -I scripts/licence-headers.py --check
 # Rename stage 2 (A1): every use of the old working-title name must be covered by scripts/name-guard.json.
 python3 -I scripts/tests/test_name_guard.py

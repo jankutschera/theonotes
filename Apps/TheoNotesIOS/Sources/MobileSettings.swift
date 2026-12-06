@@ -282,7 +282,7 @@ private struct MobileThemeSettings: View {
     var body: some View {
         Form {
                 Section("Appearance") {
-                    Picker("Appearance", selection: $library.preferences.appearance) {
+                    Picker("Mode", selection: $library.preferences.appearance) {
                         Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
                     }
                     Picker("Light Theme", selection: $library.preferences.lightThemeID) {

@@ -294,7 +294,7 @@ struct MobileInfoPanel: View {
                                 Text(heading.text).fontWeight(current ? .semibold : .regular).foregroundStyle(.primary)
                                     .padding(.leading, CGFloat(max(0, heading.level - 1) * 12))
                                 Spacer()
-                                if current { Image(systemName: "location.fill").font(.caption).foregroundStyle(Color.accentColor).accessibilityHidden(true) }
+                                if current { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor).accessibilityHidden(true) }
                             }
                         }
                         .accessibilityAddTraits(current ? [.isSelected] : [])
