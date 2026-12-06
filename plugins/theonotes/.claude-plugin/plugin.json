@@ -1,7 +1,7 @@
 {
   "name": "theonotes",
   "displayName": "Theo Notes",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Search, read and write your Theo Notes library from Claude Code. Runs the MCP server inside the Theo Notes Mac app; needs the app, opened once.",
   "author": {
     "name": "True Brew Birdie Ltd. and Theo Notes contributors",

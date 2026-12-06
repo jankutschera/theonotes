@@ -7,8 +7,8 @@
     appcast.py check <version>
     appcast.py write --app "Theo Notes.app" --dmg <dmg> --signature '<sign_update output>' --out appcast.xml
 
-The notes of a version are release-notes/<version>.md: 3 to 6 lines that each start with "- ", plain text,
-nothing else but blank lines. The app bundles the same files (What's New) and the website renders them.
+The notes of a version are release-notes/<version>.md: 3 to 60 lines that each start with "- ", plain text,
+optionally grouped under "## Heading" lines, nothing else but blank lines. The app bundles the same files (What's New) and the website renders them.
 The feed holds one item, the newest release; the script that calls this signs the DMG before and the feed
 after (scripts/release-mac.sh). Nothing is uploaded.
 """
@@ -39,22 +39,35 @@ def notes_dir() -> Path:
     return Path(os.environ.get("THEONOTES_RELEASE_NOTES_DIR") or ROOT / "release-notes")
 
 
-def bullets(version: str) -> list:
+def sections(version: str) -> list:
+    """[(heading or None, [bullet, ...]), ...] in file order."""
     if not VERSION.match(version):
         raise Refused("'%s' is not a version" % version)
     path = notes_dir() / (version + ".md")
     if not path.is_file():
-        raise Refused("no release notes: write %s (3 to 6 lines starting with '- ')" % path)
+        raise Refused("no release notes: write %s (3 to 60 lines starting with '- ')" % path)
     found = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
-        if not line.startswith("- ") or not line[2:].strip():
-            raise Refused("%s: every line must be a bullet starting with '- ', not: %s" % (path, line))
-        found.append(line[2:].strip())
-    if not 3 <= len(found) <= 6:
-        raise Refused("%s: %d bullets, 3 to 6 are allowed" % (path, len(found)))
+        if line.startswith("## ") and line[3:].strip():
+            found.append((line[3:].strip(), []))
+        elif line.startswith("- ") and line[2:].strip():
+            if not found:
+                found.append((None, []))
+            found[-1][1].append(line[2:].strip())
+        else:
+            raise Refused("%s: every line must be a '## ' heading or a bullet starting with '- ', not: %s" % (path, line))
+    if any(not group for _, group in found):
+        raise Refused("%s: a heading without bullets" % path)
+    count = sum(len(group) for _, group in found)
+    if not 3 <= count <= 60:
+        raise Refused("%s: %d bullets, 3 to 60 are allowed" % (path, count))
     return found
+
+
+def bullets(version: str) -> list:
+    return [text for _, group in sections(version) for text in group]
 
 
 def feed(info: dict, dmg_name: str, dmg_size: int, signature: str, date: str) -> str:
@@ -67,7 +80,10 @@ def feed(info: dict, dmg_name: str, dmg_size: int, signature: str, date: str) ->
         raise Refused("the signature is not the output of sign_update: %s" % signature)
     if int(match.group(2)) != dmg_size:
         raise Refused("the signed length %s is not the size of %s (%d): sign the final DMG" % (match.group(2), dmg_name, dmg_size))
-    items = "".join("<li>%s</li>" % html.escape(text, quote=False) for text in bullets(version))
+    items = "".join(
+        ("<h3>%s</h3>" % html.escape(heading, quote=False) if heading else "")
+        + "<ul>%s</ul>" % "".join("<li>%s</li>" % html.escape(text, quote=False) for text in group)
+        for heading, group in sections(version))
     return """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
@@ -81,7 +97,7 @@ def feed(info: dict, dmg_name: str, dmg_size: int, signature: str, date: str) ->
       <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{minimum}</sparkle:minimumSystemVersion>
       <sparkle:fullReleaseNotesLink>{history}</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<ul>{items}</ul>]]></description>
+      <description><![CDATA[{items}]]></description>
       <enclosure url="{base}/{name}" sparkle:edSignature="{signature}" length="{size}" type="application/octet-stream"/>
     </item>
   </channel>
