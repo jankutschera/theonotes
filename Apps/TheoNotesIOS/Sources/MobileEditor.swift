@@ -101,6 +101,10 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
     var attachmentTapTarget: MobileAttachmentTarget?
     private(set) var formatState: FormatState?
     private(set) var hasSelection = false
+    /// A `#` tag or `[[` wiki link is being typed: the bar above the keyboard offers its characters.
+    private(set) var typingKind: TypingKind?
+    /// The Contents entry the caret or the top of the page is in.
+    private(set) var currentHeading: Int?
     var previewURL: URL?
     /// The theme's page colour, so the editor column behind the bars matches the page.
     private(set) var pageBackground: Color?
@@ -278,7 +282,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
             if let retainedAttachmentNoteID { library.store.retention.release(retainedAttachmentNoteID) }
             retainedAttachmentNoteID = nil
             listener = nil; session = nil; ready = false; editable = false; canShare = false; canExport = false
-            attachmentTarget = nil; attachmentTapTarget = nil; formatState = nil; hasSelection = false
+            attachmentTarget = nil; attachmentTapTarget = nil; formatState = nil; hasSelection = false; typingKind = nil; currentHeading = nil
             previewURL = nil; linkRequest = nil; headingMenu = nil; tableMenu = nil; calloutMenu = nil; selection = nil; checksum = nil
             completions.invalidateCaches()
             webView.endEditing(true)
@@ -368,6 +372,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         documentLoadGeneration &+= 1
         settleCloseBarrier(nil)
         guard ready, let session else { return }
+        typingKind = nil; currentHeading = nil  // the page reports both again for what it loads
         do {
             guard let note = try library.store.note(id: session.noteId) else { return }
             if pageAllowsExport != !note.isLocked || note.isLocked != session.wasOriginallyLocked {
@@ -569,6 +574,26 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
             guard canExport, (try? library.store.note(id: session.noteId)?.isLocked) == false else { return }
         }
         send(.applyCommand(name: name, args: args), tracksCommand: true)
+    }
+
+    /// The typing bar's cursor keys: one character left or right; a selection collapses to that side.
+    func moveCaret(by step: Int) {
+        guard ready, editable, let session, let selection,
+              let target = Self.caretTarget(in: session.text, selection: selection, step: step) else { return }
+        self.selection = SelectionRange(anchor: target, head: target)  // so a second tap does not wait for the page
+        hasSelection = false
+        send(.selectRange(noteId: session.noteId, anchor: target, head: target))
+    }
+
+    /// Where the caret lands, in the page's UTF-16 positions; whole characters only. Nil for a stale selection.
+    static func caretTarget(in source: String, selection: SelectionRange, step: Int) -> Int? {
+        let text = TextNormalization.normalizeLineEndings(source) as NSString
+        let low = min(selection.anchor, selection.head), high = max(selection.anchor, selection.head)
+        guard low >= 0, high <= text.length else { return nil }
+        let edge = step < 0 ? low : high
+        guard low == high else { return edge }
+        if step < 0 { return edge > 0 ? text.rangeOfComposedCharacterSequence(at: edge - 1).location : 0 }
+        return edge < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: edge)) : edge
     }
 
     func setNoteType(_ type: NoteType?) async throws {
@@ -825,6 +850,10 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
             if request.noteId == session?.noteId, editable { calloutMenu = request }
         case .formatState(let id, let state):
             if id == session?.noteId, !privacyClosed { formatState = state }
+        case .completionState(let id, let kind):
+            if id == session?.noteId, !privacyClosed { typingKind = kind }
+        case .currentHeading(let id, let index):
+            if id == session?.noteId, !privacyClosed { currentHeading = index }
         case .changes, .cutAttachments: break
         case .frozenForClose(let reply):
             if let barrier = closeBarrier, barrier.requestId == reply.requestId {
