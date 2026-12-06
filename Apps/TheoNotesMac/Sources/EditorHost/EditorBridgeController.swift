@@ -336,6 +336,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     isolated deinit {
         checksumTask?.cancel()
         settingsObservation?.cancel()
+        linkPreviewObservation?.cancel()
         completionAnswer?.cancel()
         settleFreeze(nil)
         stopListening()
