@@ -18,6 +18,12 @@ final class NoteWindowState: FormatTarget {
     /// The Info panel of the note this window shows.
     let info: InfoPanelModel
     private(set) var noteId: String
+    /// Export Note and the ⋯ menu's other actions: the same models a main window has.
+    let settings: SettingsModel
+    let exporter: ExportModel
+    @ObservationIgnored var pasteboard = NSPasteboard.general
+    /// Shows a note in a new window (New Note from Selection); set by the app.
+    @ObservationIgnored var openNote: (String) -> Void = { _ in }
     private(set) var title = ""
     /// False once the note is gone (deleted, or never existed for a restored window).
     private(set) var noteExists = false
@@ -68,9 +74,20 @@ final class NoteWindowState: FormatTarget {
     /// `headingIndex` the heading a wiki link opened it at.
     init(
         environment: AppEnvironment, noteId: String, editor: EditorBridgeController? = nil, caret: Int? = nil,
-        headingIndex: Int? = nil
+        headingIndex: Int? = nil, settings: SettingsModel? = nil, exporter: ExportModel? = nil
     ) {
         self.environment = environment
+        let settings = settings ?? SettingsModel(database: environment.database)
+        self.settings = settings
+        self.exporter = exporter ?? ExportModel(
+            service: LiveExportService(environment: environment),
+            keepTags: { settings.snapshot.keepTagsOnExport },
+            panel: { title, chosen, completion, cancelled in
+                ExportPanel.choose(
+                    title: title, settings: chosen,
+                    lightThemeName: ExportPanel.lightThemeName(environment.appearance.snapshot),
+                    completion: completion, cancelled: cancelled)
+            })
         let editor = editor ?? EditorBridgeController(environment: environment)
         self.editor = editor
         links = LinkRouter(environment: environment, editor: editor)
@@ -189,6 +206,7 @@ final class NoteWindowState: FormatTarget {
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        exporter.close()
         info.close()
         notifierObservation?.cancel()
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
@@ -325,7 +343,9 @@ struct NoteWindow: View {
             .toolbar {
                 ToolbarItem(placement: .navigation) { NoteWindowTitle(title: state.title, palette: palette) }
                 ToolbarItem(placement: .primaryAction) { InfoToolbarButton(info: state.info) }
+                ToolbarItem(placement: .primaryAction) { NoteActionsToolbarMenu(state: state) }
             }
+            .modifier(ExportPresentation(exporter: state.exporter))
             .focusedSceneValue(\.windowCommandState, WindowCommandState(
                 canGoBack: state.canGoBack, canGoForward: state.canGoForward, isFloating: state.isFloating
             ))

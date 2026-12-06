@@ -225,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             openAppHotKey?.apply()
         }
         app?.environment.startOCR()
+        AppIconChoice.applyStored()
         if let app { MacSystemSearch.start(app) }
         startAutomationSocket()
         diagnostics?.start()
