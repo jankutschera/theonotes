@@ -101,6 +101,14 @@
         "why": "app icon made by Jan (docs/brand/PROVENANCE.md)"
       },
       {
+        "pattern": "AppIcon-*.icns",
+        "why": "alternate app icons drawn for the app (docs/brand/PROVENANCE.md)"
+      },
+      {
+        "pattern": "Metadata.appintents/*",
+        "why": "App Intents metadata that Xcode generates from our own code"
+      },
+      {
         "pattern": "Assets.car",
         "why": "compiled asset catalog: app icon and accent colour (docs/brand/PROVENANCE.md)"
       },
@@ -191,6 +199,10 @@
       {
         "pattern": "Helpers/theonotes",
         "why": "our command line tool and MCP server"
+      },
+      {
+        "pattern": "PlugIns/TheoNotesMacWidgets.appex/*",
+        "why": "our widget extension (Mac widgets), no third-party code"
       },
       {
         "pattern": "PlugIns/TheoNotesMacTests.xctest/*",
