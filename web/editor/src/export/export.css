@@ -27,11 +27,15 @@ body {
   box-sizing: border-box;
   max-width: var(--bc-line-width);
   margin: 0 auto;
-  padding: 32px 24px 64px;
+  padding: 32px 24px;
 }
 
 .bc-export > :first-child {
   margin-top: 0;
+}
+
+.bc-export > :last-child {
+  margin-bottom: 0;
 }
 
 /* ---------- Text ---------- */

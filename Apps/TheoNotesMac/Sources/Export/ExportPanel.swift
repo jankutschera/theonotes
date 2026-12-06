@@ -8,7 +8,7 @@ import TheoNotesCore
 /// format and its options ("Convert note links to HTML links" and "Embed images" for HTML
 /// only, a theme for PDF and JPG; A9: "Include attachments" for Markdown, TextBundle, HTML, Rich
 /// Text (pictures make an RTFD package) and Word, "Put images inside the file" for Markdown only;
-/// B1: "Merge into one file" when there are several notes).
+/// B1: "Merge into one file" when there are several notes, which as ePub are always one book).
 ///
 /// One note asks the other way round (W1): the same options in a small chooser first, then a
 /// plain folder panel.
@@ -128,6 +128,8 @@ final class ExportPanelAccessory: NSObject {
     private let themeLabel = NSTextField(labelWithString: "Theme:")
     private let themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let mergeCheckbox = NSButton(checkboxWithTitle: "Merge into one file", target: nil, action: nil)
+    /// Stands where the merge box is for ePub: there is nothing to choose.
+    private let bookNote = NSTextField(labelWithString: "One book, a chapter for each note")
     private let optionsStack = NSStackView()
 
     /// The popup's first item: the light-slot theme, which is also what a nil id means.
@@ -171,7 +173,6 @@ final class ExportPanelAccessory: NSObject {
         attachmentsCheckbox.state = settings.includeAttachments ? .on : .off
         markdownEmbedCheckbox.state = settings.markdownEmbedImages ? .on : .off
         mergeCheckbox.state = settings.mergeIntoOneFile ? .on : .off
-        attachmentsCheckbox.setAccessibilityLabel("Include attachments")
 
         let formatLabel = NSTextField(labelWithString: "Format:")
         // VoiceOver reads the visible label as the popup's name.
@@ -197,7 +198,10 @@ final class ExportPanelAccessory: NSObject {
         let embedRow = Self.indented(embedCheckbox)
         markdownEmbedRow.identifier = NSUserInterfaceItemIdentifier("markdownEmbedRow")
         embedRow.identifier = NSUserInterfaceItemIdentifier("embedRow")
-        let offered: [NSView] = settings.offersMerge ? [mergeCheckbox] : []
+        bookNote.textColor = .secondaryLabelColor
+        // One row for both, so the fixed height counts it once.
+        bookNote.isHidden = true
+        let offered: [NSView] = settings.offersMerge ? [NSStackView(views: [mergeCheckbox, bookNote])] : []
         optionsStack.setViews([formatRow, attachmentsCheckbox, markdownEmbedRow, linksCheckbox, embedRow, themeRow] + offered, in: .top)
         optionsStack.edgeInsets = NSEdgeInsets(top: 10, left: sideInset, bottom: 10, right: sideInset)
         optionsStack.translatesAutoresizingMaskIntoConstraints = false
@@ -228,6 +232,12 @@ final class ExportPanelAccessory: NSObject {
         let format = selectedFormat
         linksCheckbox.isHidden = format != .html
         attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html, .rtf, .docx].contains(format)
+        // Rich Text and Word carry the pictures only.
+        attachmentsCheckbox.title = format == .rtf || format == .docx ? "Include pictures" : "Include attachments"
+        // Several notes as ePub are always one book (C1).
+        let isBook = format == .epub
+        mergeCheckbox.isHidden = isBook
+        bookNote.isHidden = !isBook
         markdownEmbedCheckbox.superview?.isHidden = format != .markdown
         embedCheckbox.superview?.isHidden = format != .html
         // Nothing to put inside the file while attachments are left out.

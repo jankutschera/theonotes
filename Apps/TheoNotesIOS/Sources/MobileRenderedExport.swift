@@ -14,7 +14,7 @@ struct MobileRenderedNote: Sendable {
 
 /// The case order is the order of every export menu (design r3).
 enum MobileExportFormat: String, CaseIterable {
-    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg
+    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg, epub
     var title: String {
         switch self {
         case .markdown: "Markdown"
@@ -25,13 +25,14 @@ enum MobileExportFormat: String, CaseIterable {
         case .rtf: "Rich Text"
         case .docx: "Word (DOCX)"
         case .jpeg: "JPG Image"
+        case .epub: "ePub"
         }
     }
     var fileExtension: String {
-        switch self { case .markdown: "md"; case .textBundle: "textbundle"; case .plainText: "txt"; case .html: "html"; case .pdf: "pdf"; case .rtf: "rtf"; case .docx: "docx"; case .jpeg: "jpg" }
+        switch self { case .markdown: "md"; case .textBundle: "textbundle"; case .plainText: "txt"; case .html: "html"; case .pdf: "pdf"; case .rtf: "rtf"; case .docx: "docx"; case .jpeg: "jpg"; case .epub: "epub" }
     }
     var contentType: UTType {
-        switch self { case .markdown, .plainText: .plainText; case .textBundle: .textBundle; case .html: .html; case .pdf: .pdf; case .rtf: .rtf; case .docx: .wordDocument; case .jpeg: .jpeg }
+        switch self { case .markdown, .plainText: .plainText; case .textBundle: .textBundle; case .html: .html; case .pdf: .pdf; case .rtf: .rtf; case .docx: .wordDocument; case .jpeg: .jpeg; case .epub: .epub }
     }
     /// Rich text with pictures is an RTFD package (a folder), and a JPG export of a very tall note is
     /// a ZIP of its parts, so name and type follow the wrapper.

@@ -162,6 +162,14 @@ final class NoteRenderer: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// `request` as XML with its stylesheet and headings, for ePub export (`EpubWriter`).
+    func epubPage(_ request: RenderRequest) async throws -> EpubWriter.Page {
+        try await exclusively {
+            try await self.ensurePage()
+            return try await self.evaluate("return await window.baerchenExport.xhtml(request)", request: request)
+        }
+    }
+
     /// Renders `request` and photographs the page as JPG, top to bottom; a very tall note comes
     /// as several parts (`NoteImage`).
     func jpegParts(_ request: RenderRequest) async throws -> [Data] {
