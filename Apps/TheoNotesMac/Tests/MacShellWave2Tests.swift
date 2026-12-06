@@ -24,6 +24,14 @@ import TheoNotesCore
         return found
     }
 
+    /// The window's palette for a snapshot: the app's own follows the test host, which stays light.
+    private static func palette(_ appearance: NSAppearance.Name) throws -> ShellPalette {
+        let id = appearance == .darkAqua ? "baerchen-dark" : "baerchen-red"
+        let theme = try #require(ThemeCatalog.all().first { $0.id == id })
+        return ShellPalette.resolve(
+            ResolvedAppearance(theme: theme, reduceMotion: false, reduceTransparency: false, increaseContrast: false))
+    }
+
     private func titles(_ entries: [NoteActionEntry]) -> [String] { entries.map(\.title) }
 
     private func entry(_ title: String, _ window: MainWindowState) throws -> NoteActionEntry {
@@ -363,8 +371,9 @@ import TheoNotesCore
 
         for (name, appearance) in [("contents-current-light", NSAppearance.Name.aqua), ("contents-current-dark", .darkAqua)] {
             for detached in [false, true] {
+                let palette = try Self.palette(appearance)
                 try await UISnapshot.write(
-                    InfoPanelView(info: main.info, isDetached: detached).shellPalette(from: env.environment.appearance),
+                    InfoPanelView(info: main.info, isDetached: detached).environment(\.shellPalette, palette),
                     size: CGSize(width: 320, height: 300), name: detached ? name + "-detached" : name, appearance: appearance)
             }
         }
@@ -382,8 +391,9 @@ import TheoNotesCore
         let shown = model()
         #expect(shown.visibleStrings.contains(PasswordHintLine.text("the blue house by the ferry, second floor")))
         for (name, appearance) in [("locked-note-hint-light", NSAppearance.Name.aqua), ("locked-note-hint-dark", .darkAqua)] {
+            let palette = try Self.palette(appearance)
             try await UISnapshot.write(
-                LockedNoteView(model: shown).shellPalette(from: fixture.environment.appearance),
+                LockedNoteView(model: shown).environment(\.shellPalette, palette),
                 size: CGSize(width: 480, height: 360), name: name, appearance: appearance)
         }
     }
