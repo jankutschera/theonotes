@@ -48,6 +48,8 @@ describe("bridge message fixtures", () => {
         "host:scrollToHeading",
         "host:completionResults",
         "host:tagIcons",
+        "host:linkPreview",
+        "editor:requestLinkPreview",
         "host:setSettings",
         "host:selectRange",
         "host:freezeForClose",
@@ -267,14 +269,14 @@ describe("sanitizeFolds", () => {
 });
 
 describe("bridge v4", () => {
-  test("the version is 4", () => {
-    expect(BRIDGE_VERSION).toBe(6);
+  test("the version is 7", () => {
+    expect(BRIDGE_VERSION).toBe(7);
   });
 
   test("setSettings-all carries every setting, and the v4 fixtures are setSettings messages", () => {
     const all = messages["../../../Fixtures/bridge/messages-setSettings-all.json"] as Record<string, unknown>;
     expect(Object.keys(all).sort()).toEqual(
-      ["type", "hideMarkdown", "autoSortTodos", "showHeadingLevels", "autocomplete", "typewriterMode", "typography", "theme", "appearance", "reduceMotion"].sort(),
+      ["type", "linkPreviews", "hideMarkdown", "autoSortTodos", "showHeadingLevels", "autocomplete", "typewriterMode", "typography", "theme", "appearance", "reduceMotion"].sort(),
     );
     expect(Object.keys(all.typography as object).sort()).toEqual(
       ["fontSize", "lineHeight", "lineWidth", "paragraphSpacing", "paragraphIndent", "fontText", "fontHeading", "fontCode"].sort(),

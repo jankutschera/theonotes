@@ -10,6 +10,7 @@ import {
   type HostToEditor,
   isChangesReply,
   isHostToEditor,
+  type LinkPreviewData,
 } from "./protocol";
 import { attachmentLink } from "../editor/features/attachments";
 
@@ -77,6 +78,8 @@ export class MockHost implements Host {
    * (case-insensitive), in order. Empty by default.
    */
   completions: Partial<Record<CompletionKind, CompletionItem[]>> = {};
+  /** What `requestLinkPreview` is answered with, by URL; none for others. */
+  linkPreviews: Record<string, LinkPreviewData> = {};
   private doc: Text;
   private readonly seen = new Set<string>();
   private cb: ((msg: HostToEditor) => void | Promise<void>) | null = null;
@@ -107,6 +110,10 @@ export class MockHost implements Host {
       const query = msg.query.toLowerCase();
       const items = (this.completions[msg.kind] ?? []).filter((item) => item.label.toLowerCase().includes(query));
       setTimeout(() => this.deliver({ type: "completionResults", requestId: msg.requestId, items }));
+    }
+    if (msg.type === "requestLinkPreview") {
+      const { requestId, url } = msg;
+      setTimeout(() => this.deliver({ type: "linkPreview", requestId, url, ...this.linkPreviews[url] }));
     }
     if (msg.type === "recoveryText") {
       if (this.offline) throw new Error("mock host offline");
