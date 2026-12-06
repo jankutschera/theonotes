@@ -225,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             openAppHotKey?.apply()
         }
         app?.environment.startOCR()
+        if let app { MacSystemSearch.start(app) }
         startAutomationSocket()
         diagnostics?.start()
         if DiagnosticsDebugHooks.simulatedHangRequested(arguments: ProcessInfo.processInfo.arguments) {

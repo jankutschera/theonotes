@@ -690,18 +690,25 @@ final class LibraryModel: LinkUpdatePresenter {
         ((try? store.note(id: id)) ?? nil) != nil
     }
 
-    /// Selects and shows `noteId`; when the selected scope doesn't list it, switches to the
-    /// section holding it (Notes, Archive or Trash), leaving a workspace it is not part of.
+    /// Selects and shows `noteId`; when the list doesn't have it, ends the search (its results
+    /// would replace the note), then switches to the section holding it (Notes, Archive or Trash)
+    /// if the scope doesn't list it either, leaving a workspace it is not part of.
     func reveal(noteId: String) {
         leaveWorkspaceUnlessItHolds(noteId)
         if !items.contains(where: { $0.id == noteId }) {
             guard let note = (try? store.note(id: noteId)) ?? nil else { return }
-            switch note.location {
-            case .notes: scope = .notes
-            case .archive: scope = .archive
-            case .trash: scope = .trash
+            if search.isActive {
+                search.clear()
+                refresh()
             }
-            refresh()
+            if !items.contains(where: { $0.id == noteId }) {
+                switch note.location {
+                case .notes: scope = .notes
+                case .archive: scope = .archive
+                case .trash: scope = .trash
+                }
+                refresh()
+            }
         }
         selectedNoteIDs = [noteId]
         focusedNoteID = noteId

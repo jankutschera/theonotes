@@ -51,9 +51,10 @@ enum NoteActions {
             NoteActionEntry(title: format.title) { window.shareNote(id, as: format) }
         }
 
-        // Removing a lock works on the list's selection, so it needs the note in the list.
+        // Removing a lock works on the list's selection: a note that left the list is shown there first.
         let lock = item.isLocked
-            ? NoteActionEntry(title: NotePrivacyMenu.removeLock, isEnabled: listed && !inTrash) {
+            ? NoteActionEntry(title: NotePrivacyMenu.removeLock, isEnabled: !inTrash) {
+                if !listed { model.reveal(noteId: id) }
                 if model.selectedNoteIDs != [id] { model.selectNotes([id]) }
                 Task { await window.privacy.removeLockFromSelectedNote() }
             }

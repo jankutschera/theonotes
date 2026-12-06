@@ -247,6 +247,7 @@ private struct GeneralSettings: View {
                 Toggle("Show note counts", isOn: settings.binding(.showNoteCounts, \.showNoteCounts))
                 Toggle("Keep tags when exporting and copying", isOn: settings.binding(.keepTagsOnExport, \.keepTagsOnExport))
             }
+            LinkPreviewSettingsSection(database: environment.database)
             if let updates, updates.isAvailable { UpdateSettingsSection(controller: updates) }
         }
         .formStyle(.grouped)

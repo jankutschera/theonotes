@@ -442,6 +442,8 @@ struct TheoNotesCommands: Commands {
             // No keyboard shortcut: its buttons use single keys inside the sheet.
             Button("Sort Inbox") { window?.showSortInbox() }
                 .disabled(window == nil || !state.canSortInbox)
+            Button(AttachmentBrowserText.title) { window?.showsAttachments = true }
+                .disabled(window == nil)
             Divider()
             // M7 Task 10: one app-wide editor zoom (`EditorZoom`) under View ▸ Zoom. ⌘+ is its
             // own key on German layouts; a ⌘= item would be ⇧⌘0 there (Dismiss Workspace), so there is none.
