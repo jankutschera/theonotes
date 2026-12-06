@@ -577,7 +577,7 @@ struct MainWindow: View {
         }
         .sheet(isPresented: $state.showsAttachments) {
             AttachmentBrowser(
-                database: state.model.environment.database, open: state.openFromAttachments,
+                environment: state.model.environment, open: state.openFromAttachments,
                 close: { state.showsAttachments = false })
         }
         .sheet(item: Binding(get: { state.whatsNew }, set: { state.whatsNew = $0 })) { notes in

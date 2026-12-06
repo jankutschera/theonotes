@@ -75,6 +75,21 @@ import Testing
         #expect(main.model.items.contains { $0.id == id })
     }
 
+    @Test func listFollowsWritesOfAnotherProcess() async throws {
+        let env = try AppSocketServerTests.Env()
+        let list = AttachmentList()
+        let following = Task { await list.followOtherProcesses(env.environment) }
+        defer { following.cancel() }
+        // A second connection with no notifier: only the post below tells the list.
+        let other = NoteStore(db: try AppDatabase(path: env.environment.paths.database), notifier: nil, paths: env.environment.paths)
+        _ = try other.create(text: "# CLI\n" + AttachmentMarkdown.link(for: "from-cli.pdf"))
+
+        try await waitUntil("the file written elsewhere") {
+            env.environment.notifier.post()
+            return list.files?.map(\.filename) == ["from-cli.pdf"]
+        }
+    }
+
     @Test func attachmentBrowserRenders() async throws {
         let env = try AppSocketServerTests.Env()
         for (title, name) in [
@@ -83,13 +98,13 @@ import Testing
         ] {
             _ = try env.store.create(text: "# \(title)\n" + AttachmentMarkdown.link(for: name))
         }
-        let browser = AttachmentBrowser(database: env.environment.database, open: { _ in }, close: {})
+        let browser = AttachmentBrowser(environment: env.environment, open: { _ in }, close: {})
         try await UISnapshot.write(browser, size: AttachmentBrowser.size, name: "attachments-light")
         try await UISnapshot.write(browser, size: AttachmentBrowser.size, name: "attachments-dark", appearance: .darkAqua)
 
         let empty = try AppSocketServerTests.Env()
         try await UISnapshot.write(
-            AttachmentBrowser(database: empty.environment.database, open: { _ in }, close: {}),
+            AttachmentBrowser(environment: empty.environment, open: { _ in }, close: {}),
             size: AttachmentBrowser.size, name: "attachments-empty")
 
         let (main, _, _) = try env.mainWindow()
