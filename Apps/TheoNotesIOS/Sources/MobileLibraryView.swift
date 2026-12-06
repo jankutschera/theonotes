@@ -2125,7 +2125,10 @@ struct MobileLibraryView: View {
             if recoveryFromSettings {
                 recoveryFromSettings = false; Task { await refreshSketchRecovery(force: true) }
             }
-        }) { MobileSettings(library: library, showTag: { selectScope(.tag($0)) }) }
+        }) {
+            // Page size on iPad: the form sheet is short enough to cut the App Icon list in half.
+            MobileSettings(library: library, showTag: { selectScope(.tag($0)) }).presentationSizing(.page)
+        }
         .sheet(isPresented: $showingQuickOpen, onDismiss: { [generation = captureTransitionGeneration] in
             guard generation == captureTransitionGeneration else {
                 if pendingQuickOpenTemplateGeneration == generation {

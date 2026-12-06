@@ -255,8 +255,8 @@ import XCTest
         let export = app.buttons["Export Listed Notes"].firstMatch
         XCTAssertTrue(export.waitForExistence(timeout: 30)); export.tap()
         XCTAssertTrue(app.descendants(matching: .any)["Note Links in HTML"].firstMatch.waitForExistence(timeout: 30))
-        // Design r3: the same format order as Note Actions ▸ Export.
-        let order = ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text"]
+        // The same grouped format order as Note Actions ▸ Export (text, documents, then the rest).
+        let order = ["Markdown", "TextBundle", "Plain Text", "HTML", "PDF", "Rich Text"]
         let tops = order.map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "export order: \(zip(order, tops).map { "\($0) \($1)" })")
         shot("Export Listed Notes menu", app)
