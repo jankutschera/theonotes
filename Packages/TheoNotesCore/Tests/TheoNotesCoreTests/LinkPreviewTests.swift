@@ -227,6 +227,14 @@ private func localFetcher() -> LinkPreviewFetcher {
         #expect(server.requests.count == 1)
         fetcher.peerIsPublic = { _ in true }
         #expect(await fetcher.preview(of: server.base.appendingPathComponent("page"))?.title == "Page")
+        // A page cut at the size limit is judged by its peer too.
+        let long = try await LocalServer(["/page": LocalServer.page("<title>Page</title>" + String(repeating: "x", count: 5000))])
+        defer { long.stop() }
+        fetcher.maxHTMLBytes = 200
+        fetcher.peerIsPublic = { LinkPreviewFetcher.isPublicAddress($0) }
+        #expect(await fetcher.preview(of: long.base.appendingPathComponent("page")) == nil)
+        fetcher.peerIsPublic = { _ in true }
+        #expect(await fetcher.preview(of: long.base.appendingPathComponent("page"))?.title == "Page")
     }
 
     @Test func peerAddressesAreJudgedLikeResolvedOnes() {

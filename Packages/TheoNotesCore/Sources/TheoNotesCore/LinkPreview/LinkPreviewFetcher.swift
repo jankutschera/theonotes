@@ -169,12 +169,13 @@ struct LinkPreviewFetcher: Sendable {
             for try await byte in bytes {
                 if data.count == limit {
                     guard truncate else { return nil }
+                    bytes.task.cancel()  // the metrics are delivered for a cancelled task too
                     break
                 }
                 data.append(byte)
             }
-            // The metrics arrive before the transfer completes, i.e. before the stream above ends.
-            guard !redirects.refusedPeer else { return nil }
+            // Nothing is used before the connection's peer was seen: a cut-off page waits for the metrics.
+            guard await redirects.peerWasPublic() else { return nil }
             return Body(data: data, url: http.url ?? url, encoding: http.textEncodingName)
         } catch {
             return nil
@@ -189,8 +190,16 @@ struct LinkPreviewFetcher: Sendable {
         let resolvesPublic: @Sendable (String) async -> Bool
         let peerIsPublic: @Sendable (String) -> Bool
         private let refused = Mutex(false)
-        /// A connection went to a non-public address (or to none that could be read).
-        var refusedPeer: Bool { refused.withLock { $0 } }
+        private let seen = Mutex(false)
+
+        /// True once the metrics arrived (at most 2 s are waited for) and every connection went to a public address.
+        func peerWasPublic() async -> Bool {
+            for _ in 0..<100 {
+                if seen.withLock({ $0 }) { return !refused.withLock { $0 } }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
 
         init(
             allows: @escaping @Sendable (URL) -> Bool, resolvesPublic: @escaping @Sendable (String) async -> Bool,
@@ -205,6 +214,7 @@ struct LinkPreviewFetcher: Sendable {
             for transaction in metrics.transactionMetrics where transaction.resourceFetchType == .networkLoad {
                 if !(transaction.remoteAddress.map(peerIsPublic) ?? false) { refused.withLock { $0 = true } }
             }
+            seen.withLock { $0 = true }
         }
 
         func urlSession(
