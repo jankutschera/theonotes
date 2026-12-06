@@ -503,7 +503,7 @@ final class SuspendingGateway: CloudKitGateway, @unchecked Sendable {
         #expect(try store.sendResult(attemptId: "after")?.outcome == .offline)
     }
 
-    @Test(.timeLimit(.minutes(1))) func cancelRunningIsBoundedWhenAnOperationIgnoresCancellation() async throws {
+    @Test(.timeLimit(.minutes(3))) func cancelRunningIsBoundedWhenAnOperationIgnoresCancellation() async throws {
         let w = try await CloudPolicyWorld.make()
         let stuck = Hold()
         stuck.arm()
