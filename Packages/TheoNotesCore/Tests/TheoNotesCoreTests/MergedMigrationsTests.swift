@@ -18,7 +18,7 @@ import Testing
     ]
 
     /// What a fresh library records today: Jan's list plus the migrations added after the merge.
-    static let currentExpected = janLibrary + ["v15-focus", "v16-cloudkit-native", "v17-cloudkit-attempt-chain", "v18-cloudkit-key-bundle-cache", "v19-note-type", "v20-watch-capture"]
+    static let currentExpected = janLibrary + ["v15-focus", "v16-cloudkit-native", "v17-cloudkit-attempt-chain", "v18-cloudkit-key-bundle-cache", "v19-note-type", "v20-watch-capture", "v21-link-preview"]
 
     @Test func janLibraryIsAPrefixOfTheCurrentList() {
         #expect(Array(Self.currentExpected.prefix(Self.janLibrary.count)) == Self.janLibrary)
