@@ -13,6 +13,8 @@ words "ADHD" or "ADHS" (whole words, any case). Internal names (code identifiers
 names, spec files) may describe the feature and are not scanned.
 
 Scope:
+  Bear rule     README*.md, docs/**/*.md, docs/store/**, release-notes/*.md, website/**: a sentence naming
+                Bear needs another import source (Evernote, Notion, Apple Notes) before it
   whole files   Apps/**/Info.plist, *.strings, *.xcstrings, *.entitlements; Fixtures/cli/help-prose.json,
                 Fixtures/mcp/descriptions.json, Fixtures/mcp/extension-tools.json; website/**; docs/store/**; release-notes/*.md;
                 the bundled getting started notes (Packages/TheoNotesCore/Sources/TheoNotesCore/Resources/getting-started-*.md)
@@ -56,6 +58,15 @@ SWIFT_GLOBS = [
     "Packages/TheoNotesCore/Sources/TheoNotesCore/Focus/**/*.swift",
     "Packages/TheoNotesCore/Sources/TheoNotesVoice/**/*.swift",
 ]
+# Bear rule (Jan, 2026-11-25): public prose may name Bear only next to other import sources and never
+# first, so the app does not read as if it started from Bear's idea. Code identifiers (bear-oracle,
+# BearImporter, file paths) are not prose: the match skips word characters, hyphens and dots around it.
+BEAR_PATTERN = re.compile(r"(?<![\w./-])Bear(?![\w/-])")
+OTHER_SOURCES = re.compile(r"Evernote|Notion|Apple Notes|Apple Notizen")
+BEAR_GLOBS = ["README*.md", "docs/**/*.md", "docs/store/**/*", "release-notes/*.md", "website/**/*"]
+# Allowlist: (relative path, first 40 chars of the sentence) pairs that may name Bear alone. Empty on purpose.
+BEAR_ALLOW = set()
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n")
 PROJECT_SETTING = re.compile(r"^\s*(INFOPLIST_KEY_\w+|PRODUCT_NAME)\s*:\s*(.*)$")
 
 
@@ -227,6 +238,16 @@ def swift_literals(source):
     return found
 
 
+def sentence_spans(text):
+    """(offset, sentence) pairs, split at sentence ends and line breaks."""
+    pos = 0
+    for part in SENTENCE_SPLIT.split(text):
+        offset = text.index(part, pos) if part else pos
+        pos = offset + len(part)
+        if part:
+            yield offset, part
+
+
 def scan(root):
     """All findings under `root` as (relative path, line, kind, matched word)."""
     findings = []
@@ -242,6 +263,22 @@ def scan(root):
         starts = line_starts(text)
         for match in PATTERN.finditer(text):
             findings.append((str(path.relative_to(root)), line_at(starts, match.start()), "file", match.group(0)))
+
+    for path in files(root, BEAR_GLOBS):
+        text = read_text(path)
+        if text is None:
+            continue
+        rel = str(path.relative_to(root))
+        starts = line_starts(text)
+        for offset, sentence in sentence_spans(text):
+            bear = BEAR_PATTERN.search(sentence)
+            if not bear or (rel, sentence[:40]) in BEAR_ALLOW:
+                continue
+            other = OTHER_SOURCES.search(sentence)
+            if not other:
+                findings.append((rel, line_at(starts, offset + bear.start()), "bear alone", "Bear"))
+            elif bear.start() < other.start():
+                findings.append((rel, line_at(starts, offset + bear.start()), "bear listed first", "Bear"))
 
     project = root / "project.yml"
     if project.is_file():
@@ -292,6 +329,7 @@ def self_test():
         write(root, "project.yml", "settings:\n  INFOPLIST_KEY_CFBundleDisplayName: Theo Notes\n  OTHER_KEY: adhd\n")
         write(root, "docs/store/listing.txt", "Capture and return.\n")
         write(root, "website/index.html", "<p>Notes</p>\n")
+        write(root, "README.md", "Import from Apple Notes, Evernote, Notion and Bear.\n\nThe bear-oracle tool and Fixtures/Bear/x are code.\n")
         clean = scan(root)
         if clean:
             failures.append(f"clean tree reported: {clean}")
@@ -322,6 +360,14 @@ def self_test():
                 failures.append(f"{name}: expected {relative}:{line}, got {result}")
             elif any(r[0] != relative for r in result):
                 failures.append(f"{name}: unrelated file reported: {result}")
+        # Bear rule: alone and first-in-list are reported, a late mention is not.
+        for name, text, line in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
+                                 ("bear first", "Import from Bear, Evernote and Notion.\n", 1)):
+            fresh = Path(cases) / name.replace(" ", "_")
+            shutil.copytree(root, fresh)
+            write(fresh, "docs/bad.md", text)
+            if not any(r[0] == "docs/bad.md" and r[1] == line and r[2].startswith("bear") for r in scan(fresh)):
+                failures.append(f"{name}: not reported")
         # Encodings of a .strings file: each must be decoded and the word found.
         encodings = {
             "utf-16 with BOM": "utf-16",
