@@ -65,7 +65,7 @@ import UIKit
     @Test func eachImportSourceOffersItsOwnFileTypes() {
         #expect(MobileImportSource.obsidian.allowedTypes.contains(.folder) && MobileImportSource.obsidian.allowedTypes.contains(.zip))
         #expect(MobileImportSource.drafts.allowedTypes.count == 2 && MobileImportSource.drafts.allowedTypes.contains { $0.preferredFilenameExtension == "json" })
-        #expect(MobileImportSource.dayOne.allowedTypes.contains(.json) && MobileImportSource.dayOne.allowedTypes.contains(.folder))
+        #expect(MobileImportSource.dayOne.allowedTypes == [.zip, .folder])
         #expect(MobileImportSource.notes.allowedTypes == [.item])
         #expect(!MobileImportSource.obsidian.offersFirstLineTitle && MobileImportSource.drafts.offersFirstLineTitle)
     }

@@ -15,7 +15,8 @@ enum MobileImportSource: Equatable {
         case .notes: [.item]
         case .obsidian: [.zip, .folder]
         case .drafts: ["draftsExport", "json"].compactMap { UTType(filenameExtension: $0) }
-        case .dayOne: [.zip, .json, .folder]
+        // No lone .json: the picker would grant that file only, not the photos folders beside it.
+        case .dayOne: [.zip, .folder]
         }
     }
 
@@ -34,7 +35,7 @@ enum MobileImportSource: Equatable {
         case .notes: nil
         case .obsidian: "Folders become tags and links between notes keep working."
         case .drafts: "A .draftsExport backup, or the JSON file you exported from Drafts."
-        case .dayOne: "Photos and other files come along."
+        case .dayOne: "Choose the zip from Day One's JSON export, or the folder you unpacked it into. Photos and other files come along."
         }
     }
 
