@@ -597,6 +597,22 @@ enum Migrations {
                 """)
         }
 
+        // Link previews: a device-local cache, never synced or exported. Locking a note forgets the
+        // pages it linked, so their titles and images do not outlive the note's readable text.
+        migrator.registerMigration("v21-link-preview") { db in
+            try db.execute(sql: """
+                CREATE TABLE link_preview (
+                    url TEXT NOT NULL PRIMARY KEY, title TEXT, summary TEXT, image BLOB,
+                    fetched_at DATETIME NOT NULL, status TEXT NOT NULL);
+                CREATE TRIGGER link_preview_forget_locked AFTER UPDATE OF isLocked ON note
+                WHEN NEW.isLocked = 1 AND OLD.isLocked = 0
+                BEGIN
+                    DELETE FROM link_preview WHERE instr(OLD.text, url) > 0
+                        OR instr(replace(replace(OLD.text, '(', '%28'), ')', '%29'), url) > 0;
+                END;
+                """)
+        }
+
         // Future migrations: keep the index name `note_on_modifiedAt`. NoteTitleIndex reads the
         // completion fingerprint `INDEXED BY note_on_modifiedAt`, so a migration that rebuilds
         // `note` must recreate the index under that name (or every note completion fails with
