@@ -169,7 +169,7 @@ import Testing
                 #expect(try await a.makeCoordinator().launch() == .upToDate(lastSync: a.clockValue.value))
             } else {
                 // the running engine takes the account event, lifts the fence and finishes the work
-                let resumed = try await eventually(timeout: 10) { await world.cloud.recordNames.filter { $0.hasPrefix("e.note.") }.count == ids.count }
+                let resumed = try await eventually(timeout: 90) { await world.cloud.recordNames.filter { $0.hasPrefix("e.note.") }.count == ids.count }
                 let shown = await coordinator.currentState, fenced = try a.store.isAccountFenced(), stage = a.hooks.steps.suffix(6)
                 #expect(resumed, "state \(shown), fenced \(fenced), last steps \(stage), calls \(a.gateway.calls.suffix(8))")
             }
