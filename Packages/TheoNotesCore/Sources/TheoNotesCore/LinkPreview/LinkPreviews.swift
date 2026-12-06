@@ -117,7 +117,7 @@ public struct LinkPreviews: Sendable {
 
     /// The permission is read in the writing transaction itself: a lock that commits first leaves
     /// nothing to insert, one that commits after it runs `link_preview_forget_locked`.
-    private func store(_ url: String, _ preview: LinkPreview?, noteId: String) -> Bool {
+    func store(_ url: String, _ preview: LinkPreview?, noteId: String) -> Bool {
         do {
             return try db.pool.write { db in
                 guard try Settings.value(.loadLinkPreviews, in: db),
