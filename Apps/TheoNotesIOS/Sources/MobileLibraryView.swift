@@ -2673,6 +2673,7 @@ struct MobileLibraryView: View {
                 // One background colour behind the status bar, the page and the bar's edges.
                 .background { (editor.pageBackground ?? Color(.systemBackground)).ignoresSafeArea() }
                 .navigationTitle("")
+                .openNoteActivity(noteID: sceneNavigation.selectedID)
                 .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let reason = editor.readOnlyReason {
