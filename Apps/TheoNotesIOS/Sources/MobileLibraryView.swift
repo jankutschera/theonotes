@@ -292,6 +292,8 @@ struct MobileLibraryView: View {
     @State private var importSource = MobileImportSource.notes
     @State private var importBusy = false
     @State private var pendingNotesImport: MobilePendingImport?
+    /// The notes of this version, up once at the first launch after an update.
+    @State private var whatsNewNotes: ReleaseNotes?
     @State private var sharedExport: MobileSharedExport?
     @State private var expandedTags: Set<String> = []
     /// The typing bar is for a keyboard on screen; its own dismiss key brings the formatting bar back.
@@ -1053,6 +1055,8 @@ struct MobileLibraryView: View {
             if isNotesImport { importingNotes = false }
             else { cancelUnfinishedMedia(operationID: operationID) }
         })
+        .sheet(item: $whatsNewNotes) { notes in MobileWhatsNewSheet(notes: notes) { whatsNewNotes = nil } }
+        .task(id: sceneRegistered && !modalPresented && !library.appLocked) { showWhatsNewIfDue() }
         // A14: the options step between the file picker and the import.
         .sheet(item: $pendingNotesImport, onDismiss: { handleCapturePresentation() }) { pending in
             MobileImportOptionsSheet(urls: pending.urls, source: pending.source) { options in
@@ -1062,12 +1066,18 @@ struct MobileLibraryView: View {
         }
     }
 
+    /// `takeDue()` hands the notes out once, so with several windows only the first shows them.
+    private func showWhatsNewIfDue() {
+        guard sceneRegistered, !modalPresented, !library.appLocked, whatsNewNotes == nil else { return }
+        whatsNewNotes = library.whatsNew?.takeDue()
+    }
+
     /// A sheet, picker or exporter of this window is up: its own keys apply, ours wait.
     private var modalPresented: Bool {
         showingSettings || showingQuickOpen || showingTemplates || showingInfo || focusSheet != nil || showingVoice || showingNewSketch ||
             showingAttachmentEdit || showingCamera || showingDocumentScanner || showingPhotos || importingFile || exporting ||
             editingTag != nil || passwordAction != nil || sortInbox != nil || editor.linkRequest != nil ||
-            pendingNotesImport != nil || sharedExport != nil
+            pendingNotesImport != nil || sharedExport != nil || whatsNewNotes != nil
     }
 
     private func selectAllFromKeyboard() {
