@@ -259,8 +259,17 @@ import TheoNotesCore
             attachments: [ImportedAttachment(filename: "photo.png", data: Data([0x89, 0x50, 0x4E, 0x47]))]))
         let urls = try await ShareNote.items(
             noteId: note.id, format: .markdown, keepTags: true, environment: env.environment, root: root)
-        #expect(Set(urls.map(\.pathExtension)) == ["md", "png"], "\(urls)")
-        #expect(urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        // The Markdown links to `Trip/photo.png`, so both travel in one archive that keeps the folder.
+        #expect(urls.map(\.lastPathComponent) == ["Trip.zip"], "\(urls)")
+        let archive = try Data(contentsOf: try #require(urls.first))
+        for entry in ["Trip/Trip.md", "Trip/Trip/photo.png"] {
+            #expect(archive.range(of: Data(entry.utf8)) != nil, "missing \(entry)")
+        }
+
+        let plain = try env.store.create(text: "# Plain").id
+        let single = try await ShareNote.items(
+            noteId: plain, format: .markdown, keepTags: true, environment: env.environment, root: root)
+        #expect(single.map(\.lastPathComponent) == ["Plain.md"])
 
         // A fresh copy survives, an old one goes.
         ShareNote.removeCopies(in: root, olderThan: ShareNote.keptFor)

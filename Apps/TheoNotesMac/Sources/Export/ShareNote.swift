@@ -29,8 +29,9 @@ enum ShareNote {
         ExportSettings(format: format, keepTags: keepTags, htmlEmbedImages: true, includeAttachments: true)
     }
 
-    /// The files to hand to the share targets: loose files one by one (a note's attachments sit in
-    /// a folder beside it), file packages (TextBundle, RTFD) whole. Empty when nothing was exported.
+    /// The files to hand to the share targets: the exported files (file packages such as TextBundle
+    /// whole), or one zip when the note's attachments sit in a folder the document links to.
+    /// Empty when nothing was exported.
     static func items(
         noteId: String, format: ExportFormat, keepTags: Bool, environment: AppEnvironment, root: URL = root
     ) async throws -> [URL] {
@@ -39,26 +40,49 @@ enum ShareNote {
         environment.flushAll()
         let plan = ExportPlan.selection(try environment.store.exportCandidates(ids: [noteId]))
         guard !plan.items.isEmpty else { return [] }
-        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let copy = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = copy.appendingPathComponent("export", isDirectory: true)
         try FileManager.default.createDirectory(
             at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let report = await ExportJob(environment: environment, renderer: environment.renderer).run(
             plan, settings: settings(format: format, keepTags: keepTags), destination: folder,
             progress: { _, _ in }, isCancelled: { Task.isCancelled })
         guard report.exported > 0 else {
-            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: copy)
             return []
         }
-        return files(in: folder)
+        return try await Task.detached { try shareable(folder) }.value
     }
 
-    static func files(in folder: URL) -> [URL] {
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
-        return entries.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap { url -> [URL] in
-            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            return isFolder && !["textbundle", "rtfd"].contains(url.pathExtension.lowercased()) ? files(in: url) : [url]
+    /// Share targets take files, not a hierarchy, so a folder of attachments travels with its
+    /// document in one archive, which keeps the document's links working.
+    nonisolated static func shareable(_ folder: URL) throws -> [URL] {
+        let fm = FileManager.default
+        let entries = try fm.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        func isAttachmentFolder(_ url: URL) -> Bool {
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                && !["textbundle", "rtfd"].contains(url.pathExtension.lowercased())
         }
+        guard entries.contains(where: isAttachmentFolder),
+              let document = entries.first(where: { !isAttachmentFolder($0) }) else { return entries }
+        // The archive's top folder and file carry the document's name.
+        let name = document.deletingPathExtension().lastPathComponent
+        let copy = folder.deletingLastPathComponent()
+        let named = copy.appendingPathComponent("zip", isDirectory: true).appendingPathComponent(name, isDirectory: true)
+        try fm.createDirectory(at: named.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: folder, to: named)
+        defer { try? fm.removeItem(at: named.deletingLastPathComponent()) }
+        let archive = copy.appendingPathComponent(name + ".zip")
+        var coordination: NSError?
+        var failure: Error?
+        // `.forUploading` is the system's way to zip a folder; its file lives only inside the block.
+        NSFileCoordinator().coordinate(readingItemAt: named, options: .forUploading, error: &coordination) { zipped in
+            do { try fm.copyItem(at: zipped, to: archive) } catch { failure = error }
+        }
+        if let error = coordination ?? failure { throw error }
+        return [archive]
     }
 
     private static var running: Task<Void, Never>?
