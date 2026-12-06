@@ -83,6 +83,7 @@ extension MobileLibrary {
         }
         if let caret { navigation.pendingCaret[candidate.noteId] = caret }
         try reveal(candidate.noteId, in: navigation)
+        if let caret { placeCaretInOpenEditor(candidate.noteId, caret: caret, in: navigation) }
         try FocusCard(store: store).opened(candidate)
         refreshNextUp()
     }

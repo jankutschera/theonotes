@@ -144,6 +144,14 @@ import UserNotifications
         #expect(library.reminders?.willPresent(requestIdentifier: identifier) == true)
     }
 
+    @Test func aLibraryWithoutRemindersStillSweepsNotificationsOfAnother() async throws {
+        let (library, paths) = try makeLibrary(); defer { clean(library, paths) }
+        let center = reminders(library)
+        center.delivered = ["reminder:ghost-ping:ghost-note"]
+        await library.reminders?.reconcile()
+        #expect(center.delivered.isEmpty)
+    }
+
     @Test func aTapOpensTheNoteAtItsLineAndHandlesTheReminder() async throws {
         let (library, paths) = try makeLibrary(); defer { clean(library, paths) }
         let center = reminders(library)

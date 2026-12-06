@@ -2211,14 +2211,18 @@ final class MobileLibrary {
         let target = preferredLegacyScene?.navigation
         if let caret { if let target { target.pendingCaret[id] = caret } else { pendingCaret[id] = caret } }
         do { try reveal(id) } catch { return false }
-        // A note that is already open does not load again; its page moves the caret itself.
-        // Only the destination window's editor: another window may show the same note.
-        if let caret, let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (target == nil || $0.sceneNavigation === target) }) {
-            editor.placeCaret(caret)
-            target?.pendingCaret.removeValue(forKey: id)
-            pendingCaret.removeValue(forKey: id)
-        }
+        if let caret { placeCaretInOpenEditor(id, caret: caret, in: target) }
         return true
+    }
+
+    /// A note that is already open does not load again, so its page takes the caret now. Only the
+    /// destination window's editor: another window may show the same note.
+    func placeCaretInOpenEditor(_ id: String, caret: Int, in navigation: MobileSceneNavigation?) {
+        guard let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (navigation == nil || $0.sceneNavigation === navigation) })
+        else { return }
+        editor.placeCaret(caret)
+        navigation?.pendingCaret.removeValue(forKey: id)
+        pendingCaret.removeValue(forKey: id)
     }
 
     func reveal(_ id: String) throws {

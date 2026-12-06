@@ -175,7 +175,6 @@ enum MobileReminderCategory {
             // Denied: nothing stays scheduled; the reminders themselves are kept.
             let planned = authorized ? Array(try PingPlanner.plan(store: store, appLockEnabled: appLock, now: current).prefix(Self.scheduleCap)) : []
             let known = Dictionary(try ledger.entries().map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
-            if planned.isEmpty && known.isEmpty { return false }
             var (add, remove) = try ledger.reconcile(planned: planned, now: current)
             // A banner not dealt with yet stays; so does a due request not delivered yet, while it
             // still says what the plan would say.
