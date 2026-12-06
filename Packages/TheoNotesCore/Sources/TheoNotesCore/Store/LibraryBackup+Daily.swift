@@ -21,6 +21,10 @@ extension LibraryBackup {
             do {
                 try destination.writeWithoutTransaction { target in
                     try db.backup(to: target, pagesPerStep: 256) { _ in try Task.checkCancellation() }
+                    // The link preview cache is local to the device and in no backup.
+                    if try target.tableExists("link_preview") {
+                        try target.execute(sql: "PRAGMA secure_delete=ON; DELETE FROM link_preview")
+                    }
                     guard try String.fetchOne(target, sql: "PRAGMA integrity_check") == "ok" else { throw BackupError.invalidManifest }
                     try target.execute(sql: "PRAGMA journal_mode=DELETE")
                 }

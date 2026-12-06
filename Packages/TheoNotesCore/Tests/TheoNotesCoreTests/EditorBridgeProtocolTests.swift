@@ -16,7 +16,7 @@ import Testing
         "ready", "changes", "scrollChanged", "selectionChanged", "checksum", "error", "headingMenu", "formatState", "openLink", "editLinkRequest",
         "insertAttachments", "quickLook", "attachmentMenu", "pasteAttachments", "attachmentsRefused", "cutAttachments",
         "copyText",
-        "requestCompletions", "tableMenu", "calloutMenu", "foldState", "frozenForClose", "completionState", "currentHeading",
+        "requestCompletions", "requestLinkPreview", "tableMenu", "calloutMenu", "foldState", "frozenForClose", "completionState", "currentHeading",
     ]
     private static let noteId = "0192f3a4-5b6c-7d8e-9f01-23456789abcd"
 
@@ -44,8 +44,8 @@ import Testing
         }
         #expect(decoded == Self.editorToHostTypes.count + 9) // formatState-, openLink-, requestCompletions-minimal, copyText-html, frozenForClose-untouched, -failed, completionState-none, currentHeading-none, tableMenu-alignment
 
-        #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("ready")) == .ready(version: 6))
-        #expect(EditorBridge.version == 6, "version is 6 on both sides")
+        #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("ready")) == .ready(version: 7))
+        #expect(EditorBridge.version == 7, "version is 7 on both sides")
         #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("changes")) == .changes(
             noteId: Self.noteId, txId: "5f0c1d2e-3a4b-4c5d-8e6f-708192a3b4c5", baseRevision: 7, revision: 8,
             changeSet: ChangeSet(sections: [.retain(6), .replace(deleteLength: 5, insert: "there\nfriend"), .retain(4)])
@@ -124,8 +124,14 @@ import Testing
                 fontSize: 18, lineHeight: 1.5, lineWidth: 640, paragraphSpacing: 0.5, paragraphIndent: 1.5,
                 fontText: "Iowan Old Style", fontHeading: "Avenir Next", fontCode: "Menlo"),
             theme: ["--bc-color-text": "#eeeeee", "--bc-color-bg": "#1e1e1e"],
-            appearance: .dark, reduceMotion: true
+            appearance: .dark, reduceMotion: true, linkPreviews: true
         )), equalsFixture: "setSettings-all")
+        try expectJSON(HostToEditorMessage.linkPreview(LinkPreviewReply(
+            requestId: "preview-k3x9-9", url: "https://example.org/page", title: "Example Page",
+            summary: "What the page says about itself.", image: "iVBORw0KGgo="
+        )), equalsFixture: "linkPreview")
+        #expect(try JSONDecoder().decode(EditorToHostMessage.self, from: fixture("requestLinkPreview")) == .requestLinkPreview(
+            LinkPreviewRequest(noteId: Self.noteId, requestId: "preview-k3x9-9", url: "https://example.org/page", mode: .paste)))
         try expectJSON(HostToEditorMessage.setSettings(EditorSettings(
             theme: [
                 "--bc-color-text": "#d8dee9", "--bc-color-bg": "#2e3440", "--bc-color-selection": "#434c5eb3",

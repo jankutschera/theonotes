@@ -26,6 +26,8 @@ export type ResolvedSettings = {
   theme: Record<string, string>;
   appearance: EditorAppearance;
   reduceMotion: boolean;
+  /** Title on paste and preview cards (link-cards.ts reads `linkPreviewsSetting`). */
+  linkPreviews: boolean;
 };
 
 export const DEFAULT_SETTINGS: ResolvedSettings = {
@@ -37,8 +39,10 @@ export const DEFAULT_SETTINGS: ResolvedSettings = {
   theme: {},
   appearance: "light",
   reduceMotion: false,
+  linkPreviews: false,
 };
 
+export const linkPreviewsSetting = Facet.define<boolean, boolean>({ combine: (values) => values[0] ?? false });
 export const typewriterModeSetting = Facet.define<boolean, boolean>({ combine: (values) => values[0] ?? false });
 const typographyFacet = Facet.define<EditorTypography, EditorTypography>({ combine: (values) => values[0] ?? {} });
 const themeFacet = Facet.define<Record<string, string>, Record<string, string>>({ combine: (values) => values[0] ?? {} });
@@ -71,6 +75,7 @@ const compartments = {
   theme: new Compartment(),
   appearance: new Compartment(),
   reduceMotion: new Compartment(),
+  linkPreviews: new Compartment(),
 };
 
 /** Number fields → CSS variable (typography.ts defines the defaults). */
@@ -110,6 +115,7 @@ const extensionsFor = {
   autoSortTodos: (v: boolean): Extension => autoSortTodos.of(v),
   showHeadingLevels: (v: boolean): Extension => showHeadingLevels.of(v),
   typewriterMode: (v: boolean): Extension => typewriterModeSetting.of(v),
+  linkPreviews: (v: boolean): Extension => linkPreviewsSetting.of(v),
   typography: (t: EditorTypography): Extension => [typographyFacet.of(t), styled(typographyDeclarations(t))],
   theme: (tokens: Record<string, string>): Extension => [themeFacet.of(tokens), styled(themeDeclarations(tokens))],
   appearance: (a: EditorAppearance): Extension => [
@@ -134,6 +140,7 @@ export function settingsExtensions(settings: ResolvedSettings = DEFAULT_SETTINGS
     compartments.theme.of(extensionsFor.theme(settings.theme)),
     compartments.appearance.of(extensionsFor.appearance(settings.appearance)),
     compartments.reduceMotion.of(extensionsFor.reduceMotion(settings.reduceMotion)),
+    compartments.linkPreviews.of(extensionsFor.linkPreviews(settings.linkPreviews)),
     reduceMotionTheme,
   ];
 }
@@ -148,6 +155,7 @@ export function currentSettings(state: EditorState): ResolvedSettings {
     theme: state.facet(themeFacet),
     appearance: state.facet(appearanceFacet),
     reduceMotion: state.facet(reduceMotionFacet),
+    linkPreviews: state.facet(linkPreviewsSetting),
   };
 }
 
@@ -189,6 +197,9 @@ export function settingsTransaction(state: EditorState, patch: EditorSettings): 
   }
   if (patch.reduceMotion !== undefined && patch.reduceMotion !== current.reduceMotion) {
     effects.push(compartments.reduceMotion.reconfigure(extensionsFor.reduceMotion(patch.reduceMotion)));
+  }
+  if (patch.linkPreviews !== undefined && patch.linkPreviews !== current.linkPreviews) {
+    effects.push(compartments.linkPreviews.reconfigure(extensionsFor.linkPreviews(patch.linkPreviews)));
   }
   return effects.length ? { effects } : null;
 }

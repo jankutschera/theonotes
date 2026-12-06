@@ -151,6 +151,8 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     private var editorSettings: EditorSettings
     private var pageSettings = EditorBridgeController.editorDefaults
     private var settingsObservation: Task<Void, Never>?
+    private let linkPreviews: LinkPreviews
+    private var linkPreviewObservation: Task<Void, Never>?
     /// The look the page boots in and is settled to (`EditorBoot`).
     private var currentLook: EditorLook
     /// The `autocomplete` setting (M3 Task 7): completion requests get empty answers while off.
@@ -165,7 +167,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     /// completion bridge's `autocomplete` default).
     static let editorDefaults = EditorSettings(
         hideMarkdown: true, autoSortTodos: false, showHeadingLevels: true, autocomplete: true, typewriterMode: false,
-        typography: EditorTypography(), theme: [:], appearance: .light, reduceMotion: false)
+        typography: EditorTypography(), theme: [:], appearance: .light, reduceMotion: false, linkPreviews: false)
 
     private struct PendingDeliveries: Equatable {
         var loads = 0
@@ -188,6 +190,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         let store = AttachmentStore(paths: environment.paths, database: environment.database)
         attachments = AttachmentController(store: store)
         completions = CompletionProvider(db: environment.database)
+        linkPreviews = LinkPreviews(db: environment.database)
         let settings = TheoNotesCore.Settings(db: environment.database)
         let initialSnapshot = (try? settings.snapshot()) ?? TheoNotesCore.Settings.Snapshot()
         var initialSettings = Self.editorSettings(from: initialSnapshot)
@@ -197,6 +200,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         initialSettings.theme = look.theme
         initialSettings.appearance = look.appearance
         initialSettings.reduceMotion = look.reduceMotion
+        initialSettings.linkPreviews = settings.loadLinkPreviews
         editorSettings = initialSettings
         currentLook = look
         let webView = Self.makeWebView(
@@ -227,6 +231,13 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
                 }
             } catch {
                 editorLogger.error("settings observation failed: \(error)")
+            }
+        }
+        linkPreviewObservation = Task { [weak self, linkPreviews] in
+            do {
+                for try await enabled in linkPreviews.observeEnabled() { self?.linkPreviewsChanged(enabled) }
+            } catch {
+                editorLogger.error("link preview setting observation failed: \(error)")
             }
         }
         self.page.loadBundle()
@@ -325,6 +336,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
     isolated deinit {
         checksumTask?.cancel()
         settingsObservation?.cancel()
+        linkPreviewObservation?.cancel()
         completionAnswer?.cancel()
         settleFreeze(nil)
         stopListening()
@@ -1105,6 +1117,10 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         case .requestCompletions(let request):
             answerCompletions(request)
             return nil
+
+        case .requestLinkPreview(let request):
+            answerLinkPreview(request)
+            return nil
         }
     }
 
@@ -1196,9 +1212,28 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         next.theme = editorSettings.theme
         next.appearance = editorSettings.appearance
         next.reduceMotion = editorSettings.reduceMotion
+        next.linkPreviews = editorSettings.linkPreviews
         guard next != editorSettings else { return }
         editorSettings = next
         sendEditorSettings()
+    }
+
+    private func linkPreviewsChanged(_ enabled: Bool) {
+        guard enabled != editorSettings.linkPreviews else { return }
+        editorSettings.linkPreviews = enabled
+        sendEditorSettings()
+    }
+
+    /// Only for the note this editor shows; `LinkPreviews` enforces the switch and locked notes.
+    private func answerLinkPreview(_ request: LinkPreviewRequest) {
+        guard session?.noteId == request.noteId else { return }
+        Task { [weak self, linkPreviews] in
+            let reply = await linkPreviews.answer(request)
+            guard let self, self.session?.noteId == request.noteId, self.isEditorReady else { return }
+            self.page.deliver(reply) { error in
+                if let error { editorLogger.error("linkPreview failed: \(error)") }
+            }
+        }
     }
 
     /// The stored editor zoom (View ▸ Zoom), snapped to a step, as the web view's page zoom.
@@ -1270,6 +1305,7 @@ final class EditorBridgeController: NSObject, WKScriptMessageHandlerWithReply, W
         if appearance != (pageSettings.appearance ?? .light) { diff.appearance = appearance }
         let reduceMotion = editorSettings.reduceMotion ?? false
         if reduceMotion != (pageSettings.reduceMotion ?? false) { diff.reduceMotion = reduceMotion }
+        if editorSettings.linkPreviews != pageSettings.linkPreviews { diff.linkPreviews = editorSettings.linkPreviews }
         guard diff != EditorSettings() else { return }
         pageSettings = editorSettings
         page.deliver(.setSettings(diff)) { error in

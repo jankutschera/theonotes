@@ -12,10 +12,11 @@
 // v5 (integration merge 2026-10-26): the union of Baerchen's v4 (M6/M8) and ios-iphone-ipad's v4,
 // which added `scrollChanged` without a bump; one number above both, so a stale bundle is refused.
 // v6 (1.3): `completionState`, `currentHeading`, `tableAlignColumn` and `tableMenu.alignment`.
+// v7 (1.3): `requestLinkPreview`, `linkPreview` and `setSettings.linkPreviews`.
 
 import { editorTokens } from "../../../../Fixtures/themes/theme-schema.json";
 
-export const BRIDGE_VERSION = 6;
+export const BRIDGE_VERSION = 7;
 
 /** Editor commands the host can run with `applyCommand` (Fixtures/bridge/command-names.json). */
 export const COMMAND_NAMES = [
@@ -189,6 +190,17 @@ export type CompletionKind = (typeof COMPLETION_KINDS)[number];
 export type CompletionItem = { label: string; insert: string; detail?: string; icon?: string };
 
 /**
+ * What `requestLinkPreview` asks for. `cache`: only what the device already knows (cards of the
+ * shown note, never a request to a website); `paste`: a link was just pasted; `refresh`: Refresh
+ * Preview.
+ */
+export const LINK_PREVIEW_MODES = ["cache", "paste", "refresh"] as const;
+export type LinkPreviewMode = (typeof LINK_PREVIEW_MODES)[number];
+
+/** `image`: a base64 PNG. */
+export type LinkPreviewData = { title: string; summary?: string; image?: string };
+
+/**
  * `setSettings` typography: sizes in CSS px, `lineHeight` a multiple of the size, `paragraphSpacing`
  * and `paragraphIndent` (0-4) in em. A font is a family name (1-100 characters, none of `;{}<>\"`
  * or a line break); the editor puts its default font stack behind it.
@@ -230,6 +242,8 @@ export type EditorSettings = {
   appearance?: EditorAppearance;
   /** No transitions or animations (default off; the host sends the system's Reduce Motion). */
   reduceMotion?: boolean;
+  /** Settings "Load link previews" (default off): title on paste and preview cards. */
+  linkPreviews?: boolean;
 };
 
 export type HostToEditor =
@@ -269,6 +283,8 @@ export type HostToEditor =
    * map. Shown next to tag pills, loaded from `baerchen-asset://tagcon/v2/<symbol>.png`.
    */
   | { type: "tagIcons"; icons: Record<string, string> }
+  /** The answer to `requestLinkPreview` `requestId`; without a `title` there is nothing to show. */
+  | { type: "linkPreview"; requestId: string; url: string; title?: string; summary?: string; image?: string }
   | ({ type: "setSettings" } & EditorSettings)
   /**
    * Selects the UTF-16 range `anchor`...`head` (`anchor` > `head`: a backwards selection; equal: a
@@ -399,7 +415,9 @@ export type EditorToHost =
    */
   | { type: "copyText"; text: string; html?: string }
   /** Asks for completions (`noteTitle`: headings of that note; empty: this note); answered with `completionResults`. */
-  | { type: "requestCompletions"; noteId: string; requestId: string; kind: CompletionKind; query: string; noteTitle?: string };
+  | { type: "requestCompletions"; noteId: string; requestId: string; kind: CompletionKind; query: string; noteTitle?: string }
+  /** Asks for the preview of an http(s) URL in the note; answered with `linkPreview`. */
+  | { type: "requestLinkPreview"; noteId: string; requestId: string; url: string; mode: LinkPreviewMode };
 
 export type ChangesReply =
   | { status: "acked" | "duplicate"; revision: number }
@@ -475,6 +493,9 @@ const tableAlignments: ReadonlySet<string> = new Set(TABLE_ALIGNMENTS);
 const tableAlignment: Check = (v) => typeof v === "string" && tableAlignments.has(v);
 const typingKinds: ReadonlySet<string> = new Set(TYPING_KINDS);
 const typingKind: Check = (v) => typeof v === "string" && typingKinds.has(v);
+const linkPreviewModes: ReadonlySet<string> = new Set(LINK_PREVIEW_MODES);
+const linkPreviewMode: Check = (v) => typeof v === "string" && linkPreviewModes.has(v);
+const webURL: Check = (v) => typeof v === "string" && v.length <= 4096 && /^https?:\/\//i.test(v);
 const completionKind: Check = (v) => typeof v === "string" && completionKinds.has(v);
 const completionItem: Check = (v) => shape(v, { label: str, insert: str }, { detail: str, icon: str });
 const completionItems: Check = (v) => Array.isArray(v) && v.every(completionItem);
@@ -514,9 +535,10 @@ const hostToEditor: Record<HostToEditor["type"], Spec> = {
   scrollToHeading: [{ type: lit("scrollToHeading"), noteId: str, index: uint }],
   completionResults: [{ type: lit("completionResults"), requestId: str, items: completionItems }],
   tagIcons: [{ type: lit("tagIcons"), icons: stringMap }],
+  linkPreview: [{ type: lit("linkPreview"), requestId: nonEmpty, url: str }, { title: str, summary: str, image: base64 }],
   setSettings: [
     { type: lit("setSettings") },
-    { hideMarkdown: bool, autoSortTodos: bool, showHeadingLevels: bool, autocomplete: bool, typewriterMode: bool, typography, theme: themeTokens, appearance, reduceMotion: bool },
+    { hideMarkdown: bool, autoSortTodos: bool, showHeadingLevels: bool, autocomplete: bool, typewriterMode: bool, typography, theme: themeTokens, appearance, reduceMotion: bool, linkPreviews: bool },
   ],
   selectRange: [{ type: lit("selectRange"), noteId: str, anchor: uint, head: uint }],
   freezeForClose: [{ type: lit("freezeForClose"), requestId: nonEmpty, noteId: str }],
@@ -575,6 +597,7 @@ const editorToHost: Record<EditorToHost["type"], Spec> = {
     { type: lit("requestCompletions"), noteId: str, requestId: str, kind: completionKind, query: str },
     { noteTitle: str },
   ],
+  requestLinkPreview: [{ type: lit("requestLinkPreview"), noteId: str, requestId: nonEmpty, url: webURL, mode: linkPreviewMode }],
 };
 
 /** Checks across fields, after the shape. */
