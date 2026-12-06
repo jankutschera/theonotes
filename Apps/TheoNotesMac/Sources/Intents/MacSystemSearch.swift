@@ -104,7 +104,7 @@ extension AppEnvironment {
 }
 
 enum OpenNoteActivity {
-    static let type = "com.truebrewbirdie.theonotes.view-note"
+    static let type = AppIdentity.current.bundleIdentifier + ".view-note"
 
     /// Names the note on screen. It is not searchable or handed off: Spotlight has its own index.
     @MainActor static func describe(_ activity: NSUserActivity, note: Note) {
