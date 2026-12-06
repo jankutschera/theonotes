@@ -2,6 +2,8 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import AppIntents
+import CoreSpotlight
+import SwiftUI
 import TheoNotesCore
 import Foundation
 import UIKit
@@ -30,13 +32,14 @@ private struct MobileShortcutUnavailable: LocalizedError {
     var errorDescription: String? { "Open Theo Notes and unlock your library, then run the shortcut again." }
 }
 
-struct ShortcutNote: AppEntity, Sendable {
+struct ShortcutNote: AppEntity, IndexedEntity, Sendable {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Note"
     static let defaultQuery = ShortcutNoteQuery()
     let id: String
     let title: String
 
-    init(_ note: Note) { id = note.id; title = note.title }
+    init(_ note: Note) { self.init(id: note.id, title: note.title) }
+    init(id: String, title: String) { self.id = id; self.title = title }
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(title.isEmpty ? "Untitled Note" : title)")
@@ -375,6 +378,29 @@ enum ShortcutExportFormat: String, CaseIterable, AppEnum {
     }
 }
 
+enum OpenNoteActivity {
+    static let type = "com.truebrewbirdie.theonotes.view-note"
+
+    /// Names the note on screen. It is not searchable or handed off: Spotlight has its own index.
+    @MainActor static func describe(_ activity: NSUserActivity, note: Note) {
+        let entity = ShortcutNote(note)
+        activity.title = entity.title
+        activity.appEntityIdentifier = EntityIdentifier(for: entity)
+        activity.isEligibleForSearch = false
+        activity.isEligibleForHandoff = false
+    }
+}
+
+extension View {
+    /// Tells the system which note this view shows, so "this note" works in Siri and Shortcuts.
+    @MainActor func openNoteActivity(noteID: String?) -> some View {
+        let note = noteID.flatMap { MobileShortcutRuntime.service?.noteOnScreen(id: $0) }
+        return userActivity(OpenNoteActivity.type, isActive: note != nil) { activity in
+            if let note { OpenNoteActivity.describe(activity, note: note) }
+        }
+    }
+}
+
 struct BaerchenAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SaveToBaerchen(), phrases: ["Save content to \(.applicationName)"],
@@ -383,6 +409,12 @@ struct BaerchenAppShortcuts: AppShortcutsProvider {
                     shortTitle: "New Note", systemImageName: "square.and.pencil")
         AppShortcut(intent: FindShortcutNotes(), phrases: ["Find notes in \(.applicationName)"],
                     shortTitle: "Find Notes", systemImageName: "magnifyingglass")
+        AppShortcut(intent: OpenShortcutNote(), phrases: ["Open a note in \(.applicationName)"],
+                    shortTitle: "Open Note", systemImageName: "doc.text")
+        AppShortcut(intent: AppendToShortcutNote(), phrases: ["Append to a note in \(.applicationName)"],
+                    shortTitle: "Append to Note", systemImageName: "text.append")
+        AppShortcut(intent: PinShortcutNote(), phrases: ["Pin a note in \(.applicationName)"],
+                    shortTitle: "Pin Note", systemImageName: "pin")
         AppShortcut(intent: OpenBaerchenShortcut(), phrases: ["Open \(.applicationName)"],
                     shortTitle: "Open Theo Notes", systemImageName: "note.text")
     }
