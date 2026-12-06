@@ -66,7 +66,8 @@ OTHER_SOURCES = re.compile(r"Evernote|Notion|Apple Notes|Apple Notizen")
 BEAR_GLOBS = ["README*.md", "docs/**/*.md", "docs/store/**/*", "release-notes/*.md", "website/**/*"]
 # Allowlist: (relative path, first 40 chars of the sentence) pairs that may name Bear alone. Empty on purpose.
 BEAR_ALLOW = set()
-SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n")
+# Soft line breaks stay inside a sentence; blank lines, headings, list items, quotes and table rows split.
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n\s*\n|\n(?=\s*(?:[-*+>#|]|\d+\.)(?:\s|$))")
 PROJECT_SETTING = re.compile(r"^\s*(INFOPLIST_KEY_\w+|PRODUCT_NAME)\s*:\s*(.*)$")
 
 
@@ -362,7 +363,8 @@ def self_test():
                 failures.append(f"{name}: unrelated file reported: {result}")
         # Bear rule: alone and first-in-list are reported, a late mention is not.
         for name, text, line in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
-                                 ("bear first", "Import from Bear, Evernote and Notion.\n", 1)):
+                                 ("bear first", "Import from Bear, Evernote and Notion.\n", 1),
+                                 ("bear after wrap", "Import from Evernote, Notion and\nBear.\n\nBear alone.\n", 4)):
             fresh = Path(cases) / name.replace(" ", "_")
             shutil.copytree(root, fresh)
             write(fresh, "docs/bad.md", text)
