@@ -96,11 +96,12 @@ struct MobileAppIconSection: View {
                                 .accessibilityHidden(true)
                             Text(icon.title).foregroundStyle(.primary)
                             Spacer(minLength: 8)
-                            if model.selected == icon { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
+                            if model.selected == icon { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)  // plain text, not a tinted button: only the check carries the accent
                     .accessibilityAddTraits(model.selected == icon ? .isSelected : [])
                     .accessibilityIdentifier("app-icon-\(icon.rawValue)")
                 }
