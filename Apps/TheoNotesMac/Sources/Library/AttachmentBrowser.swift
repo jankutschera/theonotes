@@ -78,7 +78,8 @@ struct AttachmentBrowser: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             HStack {
-                if files != nil { Text(AttachmentBrowserText.count(shown.count)).foregroundStyle(.secondary) }
+                // The empty states speak for themselves.
+                if !shown.isEmpty { Text(AttachmentBrowserText.count(shown.count)).foregroundStyle(.secondary) }
                 Spacer()
                 Button("Close", action: close).keyboardShortcut(.cancelAction)
                 Button(AttachmentBrowserText.openNote) { openSelected(in: shown) }
