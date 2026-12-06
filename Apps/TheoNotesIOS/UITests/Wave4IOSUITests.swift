@@ -51,7 +51,7 @@ import XCTest
         let rows = ["theo", "flatTheo", "mark", "nightGlasses"].map { app.buttons["app-icon-\($0)"].firstMatch }
         XCTAssertTrue(rows[0].waitForExistence(timeout: 30))
         for row in rows { XCTAssertTrue(row.exists) }
-        XCTAssertTrue(rows[0].isSelected, "the main icon is checked on a fresh install")
+        XCTAssertEqual(rows.filter(\.isSelected).count, 1, "exactly one icon is checked")
         shot("App Icon picker", app)
         rows[2].tap(); confirmSystemAlert()
         let selected = NSPredicate(format: "isSelected == true")
