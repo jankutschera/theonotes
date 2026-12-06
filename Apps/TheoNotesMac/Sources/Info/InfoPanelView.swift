@@ -62,10 +62,14 @@ struct InfoPanelView: View {
             switch info.tab {
             case .statistics: StatisticsTab(info: info)
             case .contents:
-                // The tint needs more weight on dark glass to read as a mark.
-                ContentsTab(info: info, highlight: isDetached ? AnyShapeStyle(palette.selection)
-                                : AnyShapeStyle(palette.accent.opacity(colorScheme == .dark ? 0.4 : 0.18)),
-                            highlightText: isDetached ? AnyShapeStyle(palette.selectionText) : AnyShapeStyle(.primary))
+                // The tint needs more weight in dark mode to read as a mark; there the detached panel's
+                // list selection colour is too faint as well.
+                let tinted = !isDetached || colorScheme == .dark
+                ContentsTab(info: info, highlight: tinted
+                                ? AnyShapeStyle(palette.accent.opacity(colorScheme == .dark ? 0.4 : 0.18))
+                                : AnyShapeStyle(palette.selection),
+                            highlightText: !tinted ? AnyShapeStyle(palette.selectionText)
+                                : isDetached ? AnyShapeStyle(palette.text) : AnyShapeStyle(.primary))
             case .backlinks: BacklinksTab(info: info, secondary: secondary)
             }
         }

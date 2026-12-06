@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
+
+import AppKit
+import GRDB
+import SwiftUI
+import Testing
+@testable import TheoNotesCore
+@testable import TheoNotes
+
+/// 1.3 wave 3, Mac shell: the attachment browser and the fixes from the wave-2 design pass.
+@MainActor
+@Suite(.serialized) struct MacShellWave3Tests {
+    private func file(_ name: String, note: String, size: Int? = 1_200_000, uti: String? = nil) -> LibraryAttachment {
+        LibraryAttachment(
+            id: name, noteId: note, noteTitle: note, filename: name, uti: uti, byteSize: size,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test func viewMenuHasAttachments() {
+        let view = NSApp.mainMenu?.items.first { $0.submenu?.title == "View" }?.submenu
+        view?.delegate?.menuNeedsUpdate?(view!)
+        #expect(view?.items.contains { $0.title == AttachmentBrowserText.title } == true)
+    }
+
+    @Test func browserFiltersByFileAndNoteNameAndDescribesARow() {
+        let files = [file("Map.pdf", note: "Trip"), file("photo.png", note: "Holiday", size: nil)]
+        #expect(AttachmentBrowserText.matching(files, query: "  ") == files)
+        #expect(AttachmentBrowserText.matching(files, query: "map").map(\.filename) == ["Map.pdf"])
+        #expect(AttachmentBrowserText.matching(files, query: "holi").map(\.filename) == ["photo.png"])
+        #expect(AttachmentBrowserText.matching(files, query: "zzz").isEmpty)
+        #expect(AttachmentBrowserText.detail(files[0]).hasPrefix("Trip · "))
+        #expect(AttachmentBrowserText.detail(files[0]).components(separatedBy: " · ").count == 3)
+        #expect(AttachmentBrowserText.detail(files[1]).components(separatedBy: " · ").count == 2)
+        #expect(AttachmentBrowserText.detail(file("a", note: "")).hasPrefix("Untitled · "))
+        #expect(AttachmentBrowserText.symbol(files[0]) == "doc.richtext")
+        #expect(AttachmentBrowserText.symbol(files[1]) == "photo")
+        #expect(AttachmentBrowserText.symbol(file("noextension", note: "x")) == "doc")
+        #expect(AttachmentBrowserText.count(1) == "1 file" && AttachmentBrowserText.count(2) == "2 files")
+    }
+
+    @Test func openingFromTheBrowserClosesItAndShowsTheNote() throws {
+        let env = try AppSocketServerTests.Env()
+        let id = try env.store.create(text: "Filed").id
+        _ = try env.store.create(text: "Other")
+        try env.store.archive([id])
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        main.model.refresh()
+        main.showsAttachments = true
+
+        main.openFromAttachments(id)
+
+        #expect(!main.showsAttachments)
+        #expect(main.model.scope == .archive)
+        #expect(main.model.focusedNoteID == id)
+    }
+
+    @Test func attachmentBrowserRenders() async throws {
+        let env = try AppSocketServerTests.Env()
+        for (title, name) in [
+            ("Trip to Lisbon", "boarding-pass.pdf"), ("Trip to Lisbon", "tram-map.png"), ("Interview", "recording.m4a"),
+            ("Invoices", "a-very-long-file-name-for-the-invoice-of-the-first-quarter-final-version.zip"),
+        ] {
+            _ = try env.store.create(text: "# \(title)\n" + AttachmentMarkdown.link(for: name))
+        }
+        let browser = AttachmentBrowser(database: env.environment.database, open: { _ in }, close: {})
+        try await UISnapshot.write(browser, size: AttachmentBrowser.size, name: "attachments-light")
+        try await UISnapshot.write(browser, size: AttachmentBrowser.size, name: "attachments-dark", appearance: .darkAqua)
+
+        let empty = try AppSocketServerTests.Env()
+        try await UISnapshot.write(
+            AttachmentBrowser(database: empty.environment.database, open: { _ in }, close: {}),
+            size: AttachmentBrowser.size, name: "attachments-empty")
+
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        main.model.refresh()
+        try await UISnapshot.write(SidebarRows(state: main), size: CGSize(width: 240, height: 420), name: "sidebar-attachments")
+    }
+
+    @Test func removeLockWorksOnAnOpenNoteTheListNoLongerShows() throws {
+        let env = try AppSocketServerTests.Env()
+        let id = try env.store.create(text: "Kept #t").id
+        _ = try env.store.create(text: "Other #t")
+        try env.lock(id)
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        main.model.selectScope(.tag("t"))
+        main.model.refresh()
+        main.model.selectNotes([id])
+        main.showFocusedNote()
+        try env.environment.database.pool.write {
+            try $0.execute(sql: "DELETE FROM note_tag WHERE noteId = ?", arguments: [id])
+        }
+        main.model.refresh()
+        #expect(main.model.unlistedFocusedItem?.id == id)
+        let entry = NoteActions.entries(for: main).first { $0.title == NotePrivacyMenu.removeLock }
+        #expect(entry?.isEnabled == true)
+    }
+}
+
+private struct SidebarRows: View {
+    let state: MainWindowState
+    @FocusState private var pane: Pane?
+
+    var body: some View {
+        SidebarView(model: state.model, showNoteCounts: true, pane: $pane, showAttachments: {})
+    }
+}
