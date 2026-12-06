@@ -32,10 +32,16 @@ private let sample = ReleaseNotes(version: "1.3.0", markdown: "- One.\n- Two.\n-
         #expect(ReleaseNotes(version: "1", markdown: "# Nothing\n") == nil)
     }
 
+    @Test func groupsBulletsUnderHeadings() {
+        let notes = ReleaseNotes(version: "1", markdown: "## Mac\n- A.\n## Empty\n## Phone\n- B.\n- C.\n")
+        #expect(notes?.sections == [.init(heading: "Mac", bullets: ["A."]), .init(heading: "Phone", bullets: ["B.", "C."])])
+        #expect(notes?.bullets == ["A.", "B.", "C."])
+    }
+
     @Test func theAppShipsNotesForItsOwnVersion() throws {
         let version = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         let notes = try #require(ReleaseNotes.bundled(version: version))
-        #expect((3...6).contains(notes.bullets.count))
+        #expect((3...60).contains(notes.bullets.count))
     }
 }
 

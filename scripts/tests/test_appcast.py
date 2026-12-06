@@ -47,6 +47,12 @@ class AppcastTests(unittest.TestCase):
         self.assertEqual(enclosure.get("length"), "7")
         self.assertEqual(enclosure.get(SPARKLE + "edSignature"), "A" * 86 + "==")
 
+    def test_headings_become_h3_with_their_own_list(self):
+        self.notes("## Mac\n- a\n- b\n## Phone\n- c\n")
+        text = appcast.feed(INFO, "Theo-Notes-9.9.0.dmg", 7, SIGNATURE, "date")
+        description = ET.fromstring(text.encode()).find("channel/item/description").text
+        self.assertEqual(description, "<h3>Mac</h3><ul><li>a</li><li>b</li></ul><h3>Phone</h3><ul><li>c</li></ul>")
+
     def test_refuses_a_length_that_is_not_the_dmg(self):
         self.notes("- a\n- b\n- c\n")
         with self.assertRaises(appcast.Refused):
@@ -55,7 +61,7 @@ class AppcastTests(unittest.TestCase):
     def test_refuses_missing_short_long_or_loose_notes(self):
         with self.assertRaises(appcast.Refused):
             appcast.bullets("9.9.0")
-        for text in ("- a\n- b\n", "- a\n" * 7, "# Title\n- a\n- b\n- c\n"):
+        for text in ("- a\n- b\n", "- a\n" * 61, "# Title\n- a\n- b\n- c\n", "## Empty\n- a\n- b\n- c\n## Nothing\n"):
             self.notes(text)
             with self.assertRaises(appcast.Refused, msg=text):
                 appcast.bullets("9.9.0")

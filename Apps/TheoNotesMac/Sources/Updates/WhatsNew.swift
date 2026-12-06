@@ -33,18 +33,35 @@ struct AppVersion: Comparable, Sendable {
 struct ReleaseNotes: Identifiable, Equatable {
     static let directory = "release-notes"
 
+    /// Bullets under an optional `## ` heading.
+    struct Section: Equatable {
+        let heading: String?
+        var bullets: [String]
+    }
+
     let version: String
-    let bullets: [String]
+    let sections: [Section]
 
     var id: String { version }
+    var bullets: [String] { sections.flatMap(\.bullets) }
 
     init?(version: String, markdown: String) {
-        let bullets = markdown.split(whereSeparator: \.isNewline)
-            .compactMap { $0.hasPrefix("- ") ? $0.dropFirst(2).trimmingCharacters(in: .whitespaces) : nil }
-            .filter { !$0.isEmpty }
-        guard !bullets.isEmpty else { return nil }
+        var sections: [Section] = []
+        for line in markdown.split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("## ") {
+                let heading = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                if !heading.isEmpty { sections.append(Section(heading: heading, bullets: [])) }
+            } else if line.hasPrefix("- ") {
+                let bullet = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+                guard !bullet.isEmpty else { continue }
+                if sections.isEmpty { sections.append(Section(heading: nil, bullets: [])) }
+                sections[sections.count - 1].bullets.append(bullet)
+            }
+        }
+        sections.removeAll { $0.bullets.isEmpty }
+        guard !sections.isEmpty else { return nil }
         self.version = version
-        self.bullets = bullets
+        self.sections = sections
     }
 
     static func bundled(version: String, bundle: Bundle = .main) -> ReleaseNotes? {
@@ -109,15 +126,27 @@ struct WhatsNewSheet: View {
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(notes.bullets, id: \.self) { bullet in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\u{2022}").foregroundStyle(.secondary).accessibilityHidden(true)
-                        Text(bullet).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(notes.sections.enumerated()), id: \.offset) { _, section in
+                        if let heading = section.heading {
+                            Text(heading)
+                                .font(.headline)
+                                .padding(.top, 6)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(Array(section.bullets.enumerated()), id: \.offset) { _, bullet in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\u{2022}").foregroundStyle(.secondary).accessibilityHidden(true)
+                                Text(bullet).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
                     }
-                    .accessibilityElement(children: .combine)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxHeight: 420)
             HStack {
                 Spacer()
                 Button("Continue", action: close)
