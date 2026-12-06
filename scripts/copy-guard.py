@@ -62,7 +62,9 @@ SWIFT_GLOBS = [
 # first, so the app does not read as if it started from Bear's idea. Code identifiers (bear-oracle,
 # BearImporter, file paths) are not prose: the match skips word characters, hyphens and dots around it.
 BEAR_PATTERN = re.compile(r"(?<![\w./-])Bear(?![\w/-])")
-OTHER_SOURCES = re.compile(r"Evernote|Notion|Apple Notes|Apple Notizen")
+OTHER_SOURCES = re.compile(r"Evernote|Notion|Apple\s+Notes|Apple\s+Notizen")
+# Block-level HTML tags end a sentence; each is replaced by ". " plus spaces so offsets and line numbers hold.
+HTML_BLOCK_TAG = re.compile(r"</?(?:p|div|li|ul|ol|h[1-6]|br|section|article|header|footer|tr|td|th|title|blockquote)\b[^>]*>", re.I)
 BEAR_GLOBS = ["README*.md", "docs/**/*.md", "docs/store/**/*", "release-notes/*.md", "website/**/*"]
 # Allowlist: (relative path, first 40 chars of the sentence) pairs that may name Bear alone. Empty on purpose.
 BEAR_ALLOW = set()
@@ -288,6 +290,8 @@ def scan(root):
             continue
         rel = str(path.relative_to(root))
         starts = line_starts(text)
+        if path.suffix.lower() in (".html", ".htm"):
+            text = HTML_BLOCK_TAG.sub(lambda m: (". " + " " * len(m.group(0)))[:len(m.group(0))] if len(m.group(0)) >= 2 else m.group(0), text)
         for offset, sentence in sentence_spans(text):
             bear = BEAR_PATTERN.search(sentence)
             if not bear or (rel, sentence[:40]) in BEAR_ALLOW:
@@ -379,14 +383,17 @@ def self_test():
             elif any(r[0] != relative for r in result):
                 failures.append(f"{name}: unrelated file reported: {result}")
         # Bear rule: alone and first-in-list are reported, a late mention is not.
-        for name, text, line in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
+        for name, text, line, *where in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
                                  ("bear first", "Import from Bear, Evernote and Notion.\n", 1),
                                  ("bear after heading", "## Import from Evernote\nImport from Bear.\n", 2),
+                                 ("bear after wrapped name", "Import from Apple\nNotes and Bear.\n\nBear alone.\n", 4),
+                                 ("bear in html", "<p>Import from Evernote.</p>\n<p>Import from Bear.</p>\n", 2, "website/bad.html"),
                                  ("bear after wrap", "Import from Evernote, Notion and\nBear.\n\nBear alone.\n", 4)):
             fresh = Path(cases) / name.replace(" ", "_")
             shutil.copytree(root, fresh)
-            write(fresh, "docs/bad.md", text)
-            if not any(r[0] == "docs/bad.md" and r[1] == line and r[2].startswith("bear") for r in scan(fresh)):
+            target = where[0] if where else "docs/bad.md"
+            write(fresh, target, text)
+            if not any(r[0] == target and r[1] == line and r[2].startswith("bear") for r in scan(fresh)):
                 failures.append(f"{name}: not reported")
         # Encodings of a .strings file: each must be decoded and the word found.
         encodings = {
