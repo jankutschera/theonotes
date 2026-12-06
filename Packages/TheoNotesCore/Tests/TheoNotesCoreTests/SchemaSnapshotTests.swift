@@ -14,7 +14,7 @@ import GRDB
 /// Regenerate a snapshot only for a new migration:
 /// `BAERCHEN_WRITE_SCHEMA_SNAPSHOTS=1 swift test --filter SchemaSnapshotTests`.
 @Suite struct SchemaSnapshotTests {
-    static let frozen = ["v1", "v2", "v2b", "v3", "v4", "v5", "v6", "v7", "v7-privacy", "v8-sync", "v9-sync-content", "v10-backup", "v11-sync-receipts", "v12-sync-import-cleanup", "v13-sync-attachment-purge", "v14-sync-capture-before-upload", "v15-focus", "v16-cloudkit-native", "v17-cloudkit-attempt-chain", "v18-cloudkit-key-bundle-cache", "v19-note-type", "v20-watch-capture"]
+    static let frozen = ["v1", "v2", "v2b", "v3", "v4", "v5", "v6", "v7", "v7-privacy", "v8-sync", "v9-sync-content", "v10-backup", "v11-sync-receipts", "v12-sync-import-cleanup", "v13-sync-attachment-purge", "v14-sync-capture-before-upload", "v15-focus", "v16-cloudkit-native", "v17-cloudkit-attempt-chain", "v18-cloudkit-key-bundle-cache", "v19-note-type", "v20-watch-capture", "v21-link-preview"]
 
     static let fixtureDir = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()

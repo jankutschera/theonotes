@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
+import TheoNotesAutomation
 import TheoNotesCore
 import Foundation
 import GRDB
@@ -137,23 +138,15 @@ final class MobileShortcutService {
         return try accessibleNote(id)
     }
 
-    /// The shared parser handles tags, phrases and Bear search operators. Apply privacy filters
-    /// before LIMIT so protected results cannot hide eligible notes or escape through entities.
     func find(query: String, limit: Int = 50) throws -> [Note] {
         try prepare()
-        let limit = min(100, max(0, limit))
-        guard limit > 0 else { return [] }
-        let expression = SearchParser.parse(query)
-        let notes = SearchCompiler.compile(expression, scope: .notes, sort: .modifiedDescending, now: .now, calendar: .current)
-        let archive = SearchCompiler.compile(expression, scope: .archive, sort: .modifiedDescending, now: .now, calendar: .current)
-        return try library.database.pool.read { db in
-            try Note.fetchAll(db, sql: """
-                SELECT n.* FROM note n
-                WHERE n.id IN (SELECT id FROM (\(notes.sql)) UNION SELECT id FROM (\(archive.sql)))
-                  AND NOT n.isLocked AND n.location != 'trash' AND n.deletedAt IS NULL
-                ORDER BY n.modifiedAt DESC, n.id DESC LIMIT ?
-                """, arguments: notes.arguments + archive.arguments + StatementArguments([limit]))
-        }
+        return try IntentLibrary.find(query: query, limit: limit, database: library.database)
+    }
+
+    /// The note the system may be told is on screen. Unlike an action it flushes nothing: a view asks.
+    func noteOnScreen(id: String) -> Note? {
+        guard !library.appLocked, !library.isClosed, !library.isClosing else { return nil }
+        return try? accessibleNote(id)
     }
 
     func open(id: String) throws {
@@ -179,16 +172,9 @@ final class MobileShortcutService {
         return note
     }
 
-    /// The tag as the library spells it, from `tag`, `#tag` or `#two words#`.
     private func existingTag(_ tag: String) throws -> String {
-        var name = tag.trimmingCharacters(in: .whitespacesAndNewlines)
-        while name.hasPrefix("#") { name.removeFirst() }
-        while name.hasSuffix("#") { name.removeLast() }
-        let key = Workspace(path: name).key
-        guard !key.isEmpty, let path = try library.database.pool.read({
-            try String.fetchOne($0, sql: "SELECT displayPath FROM tag WHERE pathKey = ?", arguments: [key])
-        }) else { throw Failure.noSuchTag }
-        return path
+        do { return try IntentLibrary.tagPath(tag, database: library.database) }
+        catch IntentLibrary.Failure.noSuchTag { throw Failure.noSuchTag }
     }
 
     private func accessibleNote(_ id: String) throws -> Note {
