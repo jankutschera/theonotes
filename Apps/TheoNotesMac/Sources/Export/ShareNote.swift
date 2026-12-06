@@ -85,6 +85,14 @@ enum ShareNote {
         return [archive]
     }
 
+    /// The note may have been locked or removed while its export ran: its plain copy is then
+    /// deleted instead of offered.
+    static func offerable(_ urls: [URL], noteId: String, environment: AppEnvironment) -> [URL] {
+        if let note = (try? environment.store.note(id: noteId)) ?? nil, !note.isLocked { return urls }
+        for url in urls { try? FileManager.default.removeItem(at: url) }
+        return []
+    }
+
     private static var running: Task<Void, Never>?
     private static var picker: NSSharingServicePicker?
 
@@ -117,7 +125,8 @@ enum ShareNote {
             }
             // App Lock engaged meanwhile: nothing is offered.
             guard !Task.isCancelled, environment.appLock.isCurrent(generation) else { return }
-            if urls.isEmpty { failed() } else { present(urls, window) }
+            let offered = offerable(urls, noteId: noteId, environment: environment)
+            if offered.isEmpty { failed() } else { present(offered, window) }
         }
         running = task
         return task

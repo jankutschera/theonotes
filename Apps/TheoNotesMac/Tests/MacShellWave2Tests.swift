@@ -290,6 +290,20 @@ import TheoNotesCore
         #expect(bundle.map(\.pathExtension) == ["textbundle"], "a package is shared whole")
     }
 
+    @Test func aNoteLockedWhileItsExportRanIsNotOffered() async throws {
+        let env = try AppSocketServerTests.Env()
+        let root = env.root.appendingPathComponent("share", isDirectory: true)
+        let id = try env.store.create(text: "# Late").id
+        let urls = try await ShareNote.items(
+            noteId: id, format: .markdown, keepTags: true, environment: env.environment, root: root)
+        #expect(ShareNote.offerable(urls, noteId: id, environment: env.environment) == urls)
+
+        try env.lock(id)
+
+        #expect(ShareNote.offerable(urls, noteId: id, environment: env.environment).isEmpty)
+        #expect(!urls.isEmpty && urls.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
     @Test func shareNeverOffersALockedNote() async throws {
         let env = try AppSocketServerTests.Env()
         let root = env.root.appendingPathComponent("share", isDirectory: true)
