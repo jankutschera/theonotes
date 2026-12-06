@@ -25,6 +25,22 @@ import XCTest
         app.buttons["Library Options"].tap()
     }
 
+    /// Scrolls an open menu the way a finger does: a drag that starts on one of its visible entries.
+    private func scrollMenu(_ app: XCUIApplication, until item: XCUIElement) {
+        let anchors = ["Note Info", "Copy Link to Note", "Pin", "Find in Note"]
+        for _ in 0..<8 where !(item.exists && item.isHittable) {
+            guard let anchor = anchors.lazy.map({ app.buttons[$0].firstMatch }).first(where: { $0.exists && $0.isHittable }) else { break }
+            anchor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: anchor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -6)))
+        }
+    }
+
+    /// The system confirms an icon change with its own alert.
+    private func confirmSystemAlert() {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if alert.waitForExistence(timeout: 10) { alert.buttons["OK"].tap() }
+    }
+
     func testAppIconPickerListsFourIconsAndChecksTheChosenOne() {
         let app = launch()
         openLibraryOptions(app)
@@ -37,11 +53,11 @@ import XCTest
         for row in rows { XCTAssertTrue(row.exists) }
         XCTAssertTrue(rows[0].isSelected, "the main icon is checked on a fresh install")
         shot("App Icon picker", app)
-        rows[2].tap()
+        rows[2].tap(); confirmSystemAlert()
         let selected = NSPredicate(format: "isSelected == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: rows[2])], timeout: 30), .completed)
         shot("App Icon picker, Mark chosen", app)
-        rows[0].tap()
+        rows[0].tap(); confirmSystemAlert()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: rows[0])], timeout: 30), .completed)
     }
 
@@ -61,7 +77,9 @@ import XCTest
         let actions = app.descendants(matching: .any)["Note Actions"].firstMatch
         XCTAssertTrue(actions.waitForExistence(timeout: 90)); actions.tap()
         let export = app.buttons["Export Note"].firstMatch
-        XCTAssertTrue(export.waitForExistence(timeout: 30)); export.tap()
+        // On a small phone the entries below the fold only exist once the menu is scrolled.
+        if !export.waitForExistence(timeout: 10) { scrollMenu(app, until: export) }
+        XCTAssertTrue(export.waitForExistence(timeout: 20)); scrollMenu(app, until: export); export.tap()
         for name in ["Markdown", "TextBundle", "Plain Text", "HTML", "PDF", "Rich Text", "Word (DOCX)", "ePub", "JPG Image"] {
             XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), name)
         }
