@@ -72,10 +72,12 @@ public enum DocxWriter {
                 let isTable = block.kind == .table
                 // Word joins two tables that touch.
                 if isTable, lastWasTable { xml += "<w:p/>" }
+                // A table has no space of its own below it; headings and code bring their own above.
+                let afterTable = lastWasTable && block.kind == .paragraph && block.heading == nil
                 lastWasTable = isTable
                 switch block.kind {
                 case .paragraph:
-                    try paragraph(block.runs ?? [], properties: properties(of: block), heading: block.heading, picture: picture)
+                    try paragraph(block.runs ?? [], properties: properties(of: block, spaceBefore: afterTable), heading: block.heading, picture: picture)
                 case .code:
                     usesCodeStyle = true
                     var runs: [DocModel.Run] = []
@@ -94,7 +96,7 @@ public enum DocxWriter {
         }
 
         /// `w:pPr` children, in the order the schema wants them.
-        private mutating func properties(of block: DocModel.Block, style: String? = nil) -> String {
+        private mutating func properties(of block: DocModel.Block, style: String? = nil, spaceBefore: Bool = false) -> String {
             var style = style
             if let level = block.heading.map({ min(max($0, 1), 6) }) { headings.insert(level); style = "Heading\(level)" }
             var out = style.map { "<w:pStyle w:val=\"\($0)\"/>" } ?? ""
@@ -110,6 +112,7 @@ public enum DocxWriter {
                 }
             }
             if quote > 0 { out += "<w:pBdr><w:left w:val=\"single\" w:sz=\"18\" w:space=\"8\" w:color=\"A0A0A0\"/></w:pBdr>" }
+            if spaceBefore { out += "<w:spacing w:before=\"120\"/>" }
             if indent > 0 { out += "<w:ind w:left=\"\(indent)\"" + (hanging > 0 ? " w:hanging=\"\(hanging)\"" : "") + "/>" }
             return out
         }

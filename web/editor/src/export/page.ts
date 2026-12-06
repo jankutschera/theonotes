@@ -27,9 +27,22 @@ declare global {
       render(request: unknown): Promise<RenderResult>;
       /** The rendered `richText` body as a document model (doc-model.ts), for Word export. */
       docModel(request: unknown): Promise<DocModel>;
+      /** The rendered `document` body as one XML element, for ePub export (EpubWriter.swift). */
+      xhtml(request: unknown): Promise<XHTMLResult>;
     };
   }
 }
+
+export type XHTMLResult = { xhtml: string; css: string; headings: RenderResult["headings"] };
+
+/** Over export.css in an e-book: the reader sets the text size and the page width. */
+const bookStyle = [
+  "body { font-size: 1em; }",
+  ".bc-export { max-width: none; padding: 0; }",
+  ".bc-export span.bc-wikilink { color: inherit; text-decoration: none; }",
+  ".bc-missing-image { font-style: italic; }",
+  "",
+].join("\n");
 
 const renderers = (appearance: RenderRequest["appearance"]): BlockRenderers => ({
   math: async (tex, display) => {
@@ -135,11 +148,55 @@ function queued<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * The same formula twice is the same cached drawing twice, and a drawing's ids are what its
+ * `<use>` and `url(#…)` point at. An XML document may hold an id once: a later drawing's ids
+ * that are taken get a suffix, and its references follow.
+ */
+function uniqueDrawingIds(root: HTMLElement): void {
+  const taken = new Set([...root.querySelectorAll("[id]")].filter((e) => !e.closest("svg")).map((e) => e.id));
+  root.querySelectorAll("svg").forEach((svg, drawing) => {
+    const own = new Map<string, string>();
+    for (const element of svg.querySelectorAll("[id]")) {
+      const id = element.id;
+      if (taken.has(id)) {
+        const renamed = `${id}-${drawing}`;
+        own.set(id, renamed);
+        element.id = renamed;
+        taken.add(renamed);
+      } else {
+        taken.add(id);
+      }
+    }
+    if (own.size === 0) return;
+    const escaped = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`#(${[...own.keys()].map(escaped).join("|")})(?![\\w-])`, "g");
+    const rewrite = (text: string) => text.replace(pattern, (_, id: string) => `#${own.get(id)}`);
+    for (const element of [svg, ...svg.querySelectorAll("*")]) {
+      for (const attribute of element.getAttributeNames()) {
+        const value = element.getAttribute(attribute)!;
+        const next = rewrite(value);
+        if (next !== value) element.setAttribute(attribute, next);
+      }
+      if (element.localName === "style" && element.textContent) element.textContent = rewrite(element.textContent);
+    }
+  });
+}
+
 window.baerchenExport = {
   render: (request) => queued(() => render(request)),
   docModel: (request) =>
     queued(async () => {
       await render(request);
       return docModel(document.getElementById("export-root")!);
+    }),
+  xhtml: (request) =>
+    queued(async () => {
+      const { headings } = await render(request);
+      const body = document.getElementById("export-root")!.cloneNode(true) as HTMLElement;
+      body.removeAttribute("id");
+      uniqueDrawingIds(body);
+      // `render` has checked the request.
+      return { xhtml: new XMLSerializer().serializeToString(body), css: exportStyle(request as RenderRequest) + bookStyle, headings };
     }),
 };

@@ -130,6 +130,17 @@ import ZIPFoundation
         #expect(document.contains(">ab &lt;&amp;&gt;&quot;</w:t>"))
     }
 
+    @Test func aParagraphAfterATableHasSpaceAboveIt() throws {
+        let model = DocModel(blocks: [
+            .init(kind: .table, rows: [[.init(runs: [.init(text: "cell")])]]),
+            .init(kind: .paragraph, runs: [.init(text: "after")]),
+            .init(kind: .paragraph, runs: [.init(text: "later")]),
+        ])
+        let document = Self.text(try Self.parts(DocxWriter.data(model)), "word/document.xml")
+        #expect(document.contains("</w:tbl><w:p><w:pPr><w:spacing w:before=\"120\"/></w:pPr>"))
+        #expect(document.components(separatedBy: "w:before=\"120\"").count == 2, "only the paragraph that follows the table")
+    }
+
     /// Numbers a note or a page chose (a picture width in a comment, a table span) never trap.
     @Test func absurdSizesAreClamped() throws {
         let png = try Self.picture(.png)
