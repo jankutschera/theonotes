@@ -466,6 +466,8 @@ final class MobileLibrary {
     @ObservationIgnored var reminders: MobileNotificationScheduler?
     /// The Next Up card, and the to-do its Done last checked.
     var nextUp: FocusCandidate?
+    /// The card that was tapped and whose note is not on screen yet; it counts as opened once the editor shows it.
+    var nextUpAwaitingEditor: FocusCandidate?
     var todoUndo: TodoToggle?
     /// Times the wiki-link follower's debounce; tests set a manual one before opening a session.
     @ObservationIgnored var linkScheduler: any DebounceScheduler = TaskDebounceScheduler()
@@ -962,13 +964,18 @@ final class MobileLibrary {
     }
 
     /// Keep the store alive and exclude restore/switch operations for the entire import batch.
-    func importNotes(_ urls: [URL], options: FileImportOptions = FileImportOptions(), progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> FileImportReport {
+    func importNotes(_ urls: [URL], source: MobileImportSource = .notes, options: FileImportOptions = FileImportOptions(), progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> FileImportReport {
         guard !isClosed, !isClosing else { throw CancellationError() }
         try await beginLibraryOperationAfterDraining()
         defer { endLibraryOperation() }
         let importer = FileImporter(store: store, paths: paths)
         return try await Task.detached(priority: .userInitiated) {
-            try importer.importItems(urls, options: options, progress: progress)
+            switch source {
+            case .notes: try importer.importItems(urls, options: options, progress: progress)
+            case .obsidian: try importer.importObsidianVaults(urls, options: options, progress: progress)
+            case .drafts: try importer.importDrafts(urls, options: options, progress: progress)
+            case .dayOne: try importer.importDayOne(urls, options: options, progress: progress)
+            }
         }.value
     }
 
@@ -2180,6 +2187,7 @@ final class MobileLibrary {
 
     func recordEditorOpen(noteId: String) {
         guard !appLocked else { return }
+        finishNextUpOpen(noteId: noteId)
         if unrecordedCaptureOpens.remove(noteId) != nil { return }
         do { try store.recordOpened(noteId: noteId); publishRecentNotes() }
         catch { errorMessage = error.localizedDescription }
@@ -2218,11 +2226,14 @@ final class MobileLibrary {
     /// A note that is already open does not load again, so its page takes the caret now. Only the
     /// destination window's editor: another window may show the same note.
     func placeCaretInOpenEditor(_ id: String, caret: Int, in navigation: MobileSceneNavigation?) {
-        guard let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (navigation == nil || $0.sceneNavigation === navigation) })
-        else { return }
+        guard let editor = openEditor(for: id, in: navigation) else { return }
         editor.placeCaret(caret)
         navigation?.pendingCaret.removeValue(forKey: id)
         pendingCaret.removeValue(forKey: id)
+    }
+
+    func openEditor(for id: String, in navigation: MobileSceneNavigation?) -> MobileEditor? {
+        editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (navigation == nil || $0.sceneNavigation === navigation) })
     }
 
     func reveal(_ id: String) throws {

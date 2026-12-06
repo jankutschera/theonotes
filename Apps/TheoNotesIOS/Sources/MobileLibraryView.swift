@@ -289,6 +289,7 @@ struct MobileLibraryView: View {
     @State private var voiceSheetDismissed = false
     @State private var externalCaptureSheets = MobileCaptureModalGate()
     @State private var importingNotes = false
+    @State private var importSource = MobileImportSource.notes
     @State private var importBusy = false
     @State private var pendingNotesImport: MobilePendingImport?
     @State private var sharedExport: MobileSharedExport?
@@ -1014,7 +1015,7 @@ struct MobileLibraryView: View {
             let operationID = scannerSheetID
             MobileDocumentCapture { result in finishMediaCapture(result, operationID: operationID) }
         }
-        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: { [operationID = mediaOperationID, isNotesImport = importingNotes, generation = mediaLifecycleGeneration] result in
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: importingNotes ? importSource.allowedTypes : [.item], allowsMultipleSelection: true, onCompletion: { [operationID = mediaOperationID, isNotesImport = importingNotes, generation = mediaLifecycleGeneration] result in
             guard generation == mediaLifecycleGeneration, !library.appLocked else { return }
             switch MobileFileImportCompletion.claim(gate: mediaGate, operationID: operationID,
                 importingNotes: isNotesImport, libraryOperationBusy: library.libraryOperationBusy) {
@@ -1033,7 +1034,7 @@ struct MobileLibraryView: View {
             library.perform {
                 let urls = try result.get()
                 if isNotesImport {
-                    pendingNotesImport = MobilePendingImport(urls: urls)
+                    pendingNotesImport = MobilePendingImport(urls: urls, source: importSource)
                 } else if let origin = attachmentOrigin {
                     attachmentOrigin = nil
                     let granted = urls.filter { $0.startAccessingSecurityScopedResource() }
@@ -1054,9 +1055,9 @@ struct MobileLibraryView: View {
         })
         // A14: the options step between the file picker and the import.
         .sheet(item: $pendingNotesImport, onDismiss: { handleCapturePresentation() }) { pending in
-            MobileImportOptionsSheet(urls: pending.urls) { options in
+            MobileImportOptionsSheet(urls: pending.urls, source: pending.source) { options in
                 pendingNotesImport = nil
-                importNotes(pending.urls, options: options)
+                importNotes(pending.urls, source: pending.source, options: options)
             } onCancel: { pendingNotesImport = nil }
         }
     }
@@ -2238,7 +2239,12 @@ struct MobileLibraryView: View {
                 Menu {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                     Button("Sketch Drafts", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }
-                    Button("Import Notes", systemImage: "square.and.arrow.down") { importingNotes = true; importingFile = true }.disabled(importBusy)
+                    Button("Import Notes", systemImage: "square.and.arrow.down") { startImport(.notes) }.disabled(importBusy)
+                    Menu("Import From", systemImage: "arrow.down.doc") {
+                        Button("Obsidian Vault") { startImport(.obsidian) }
+                        Button("Drafts") { startImport(.drafts) }
+                        Button("Day One") { startImport(.dayOne) }
+                    }.disabled(importBusy)
                 } label: { Label("Library Options", systemImage: "books.vertical") }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -2292,9 +2298,7 @@ struct MobileLibraryView: View {
                 Button("Edit Tag", systemImage: "pencil") { editingTag = tag }
                 Button("Use as Workspace", systemImage: "rectangle.3.group") { library.perform { try enterWorkspace(tag.path) } }
                 Menu("Export Tag Tree", systemImage: "square.and.arrow.up") {
-                    ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                        Button(format.title) { exportTag(tag.path, format: format) }
-                    }
+                    MobileExportFormatButtons { format in exportTag(tag.path, format: format) }
                     MobileExportChoices(library: library, showsMerge: true)
                 }.disabled(exportBusy)
             }
@@ -2547,9 +2551,7 @@ struct MobileLibraryView: View {
                     Toggle("Hide Attachment Previews", isOn: Binding(get: { library.hideAttachmentPreviews }, set: { value in library.perform { try library.setHideAttachmentPreviews(value) } }))
                     Toggle("Hide Notes of Subtags", isOn: Binding(get: { library.hideSubtagNotes }, set: { value in library.perform { try library.setHideSubtagNotes(value) } }))
                     Menu("Export Listed Notes") {
-                        ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                            Button(format.title) { exportBatch(ids: sceneObservation.items.map(\.id), format: format) }
-                        }
+                        MobileExportFormatButtons { format in exportBatch(ids: sceneObservation.items.map(\.id), format: format) }
                         MobileExportChoices(library: library, showsNoteLinks: true, showsMerge: true)
                     }.disabled(sceneObservation.items.isEmpty || exportBusy)
                     if sceneNavigation.scope == .trash {
@@ -2581,9 +2583,7 @@ struct MobileLibraryView: View {
                         // A symbol on every entry, so the labels line up.
                         Button("Select All", systemImage: "checkmark.square") { selectedNotes = Set(sceneObservation.items.map(\.id)) }
                         Menu("Export Selected", systemImage: "square.and.arrow.up") {
-                            ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                                Button(format.title) { exportBatch(ids: sceneObservation.items.map(\.id).filter(selectedNotes.contains), format: format) }
-                            }
+                            MobileExportFormatButtons { format in exportBatch(ids: sceneObservation.items.map(\.id).filter(selectedNotes.contains), format: format) }
                             MobileExportChoices(library: library, showsMerge: true)
                         }.disabled(selectedNotes.isEmpty || exportBusy)
                         Button("Copy Links to Notes", systemImage: "link") { UIPasteboard.general.string = selectedNotes.sorted().map { MobileShortcutCapture.noteLink(id: $0).absoluteString }.joined(separator: "\n") }
@@ -2738,9 +2738,7 @@ struct MobileLibraryView: View {
                                         }
                                     }.disabled(exportBusy || !editor.canExport)
                                     Menu("Export Note", systemImage: "square.and.arrow.up") {
-                                        ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                                            Button(format.title) { export(format: format) }
-                                        }
+                                        MobileExportFormatButtons { format in export(format: format) }
                                         Button("Print") { export(format: .pdf, printDocument: true) }
                                             .keyboardShortcut("p")
                                         MobileExportChoices(library: library, showsNoteLinks: true)
@@ -3406,14 +3404,19 @@ struct MobileLibraryView: View {
         export(format: format, copyDocument: true, selection: editor.hasSelection ? editor.selectedText : nil)
     }
 
-    private func importNotes(_ urls: [URL], options: FileImportOptions) {
+    private func startImport(_ source: MobileImportSource) {
+        importSource = source
+        importingNotes = true; importingFile = true
+    }
+
+    private func importNotes(_ urls: [URL], source: MobileImportSource, options: FileImportOptions) {
         importBusy = true
         Task {
             defer { importBusy = false }
             let granted = urls.filter { $0.startAccessingSecurityScopedResource() }
             defer { granted.forEach { $0.stopAccessingSecurityScopedResource() } }
             do {
-                let report = try await library.importNotes(urls, options: options)
+                let report = try await library.importNotes(urls, source: source, options: options)
                 library.recoveryMessage = "Imported \(report.created) notes. \(report.skipped) skipped."
                 if !report.errors.isEmpty || !report.warnings.isEmpty { library.errorMessage = (report.errors + report.warnings).joined(separator: "\n") }
             } catch { library.errorMessage = error.localizedDescription }
