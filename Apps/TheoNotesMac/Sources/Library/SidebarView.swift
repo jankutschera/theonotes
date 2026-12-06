@@ -162,6 +162,8 @@ struct SidebarView: View {
     var emptyTrash: (() -> Void)?
     /// The tag list's order and its header menu; nil (previews, tests) keeps name order without the menu.
     var settings: SettingsModel?
+    /// The Attachments row; nil (previews, tests) leaves the row out.
+    var showAttachments: (() -> Void)?
 
     @State private var dropTargetTag: String?
     @State private var editing: TagEditRequest?
@@ -206,6 +208,8 @@ struct SidebarView: View {
         List(selection: Binding(get: { model.scope }, set: { if let scope = $0 { model.selectScope(scope) } })) {
             Section {
                 ForEach(Self.fixedScopes, id: \.self) { scope in
+                    // Above Archive and Trash; a button, not a scope: it opens the browser.
+                    if scope == .archive, let showAttachments { attachmentsRow(showAttachments) }
                     if scope == .notes, let workspace = model.workspace {
                         workspaceRow(workspace, count: counts.notes)
                     } else if Self.isShown(scope, in: counts) {
@@ -374,6 +378,15 @@ struct SidebarView: View {
     }
 
     static let emptyTrashTitle = "Empty Trash…"
+
+    private func attachmentsRow(_ show: @escaping () -> Void) -> some View {
+        Button(action: show) {
+            Label(AttachmentBrowserText.title, systemImage: "paperclip")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
     private func tagRow(_ tag: TagNode) -> some View {
         Label {

@@ -298,6 +298,8 @@ final class AppEnvironment: ObservableObject {
             // empty note, so it is cancelled here.
             self?.cancelCapturesAwaitingAWindow()
             self?.scheduleReminderReconcile()
+            // Share copies are plain note text: none stays behind the lock screen.
+            ShareNote.removeCopies()
         }
         // Turning App Lock on or off in Settings redacts or restores the reminders at once.
         appLock.addEnabledChangeHandler { [weak self] enabled in
