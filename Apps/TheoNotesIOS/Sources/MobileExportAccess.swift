@@ -29,6 +29,37 @@ final class MobileExportAccess {
         }
     }
 
+    /// The notes `ids`, in that order, as the chapters of one e-book (C1). Locked notes are left out.
+    init(library: MobileLibrary, chapters ids: [String]) throws {
+        merged = nil
+        self.library = library
+        guard !library.appLocked else { throw CocoaError(.fileReadNoPermission) }
+        var seen = Set<String>()
+        notes = try ids.filter { seen.insert($0).inserted }.compactMap { id in
+            guard let note = try library.store.note(id: id), !note.isLocked else { return nil }
+            return note
+        }
+    }
+
+    /// The e-book of `notes`, a chapter each, named after the tag, else after the one note.
+    func book(preferences: MobilePreferences, tag: String? = nil) async throws -> (wrapper: FileWrapper, name: String, type: UTType) {
+        let title = EpubExport.title(noteTitles: notes.map(\.title), tag: tag)
+        let data = try await bookData(title: title, preferences: preferences)
+        return (FileWrapper(regularFileWithContents: data), NoteExport.filename(title: title) + ".epub", .epub)
+    }
+
+    private func bookData(title: String, preferences: MobilePreferences) async throws -> Data {
+        try validate()
+        guard !notes.isEmpty else { throw CocoaError(.fileReadNoPermission) }
+        let export = try EpubExport(notes: notes, store: merged?.store ?? library.store, paths: merged?.paths ?? library.paths,
+                                    keepTags: preferences.keepTagsOnExport)
+        defer { isRendering = false }
+        isRendering = true
+        let data = try await MobileBatchRenderer.book(export, title: title) { try validate() }
+        try validate()
+        return data
+    }
+
     /// The notes `ids`, in that order, as one note. Locked notes are left out.
     init(library: MobileLibrary, merging ids: [String]) throws {
         self.library = library
@@ -98,6 +129,9 @@ final class MobileExportAccess {
         case .textBundle:
             wrapper = try NoteExport.textBundle(note: note, includeAttachments: preferences.exportIncludeAttachments,
                                                 attachmentURL: { try attachmentURL($0, noteID: note.id) })
+        case .epub:
+            wrapper = FileWrapper(regularFileWithContents: try await bookData(
+                title: EpubExport.title(noteTitles: [note.title], tag: nil), preferences: preferences))
         case .docx:
             defer { isRendering = false }
             isRendering = true

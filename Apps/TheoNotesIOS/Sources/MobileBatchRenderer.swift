@@ -62,13 +62,45 @@ import WebKit
         }
     }
 
+    /// One e-book (C1): the export page renders every chapter, the writer both apps share builds the
+    /// book. `mayContinue` is asked before each chapter and again before the book is put together.
+    static func book(_ export: EpubExport, title: String, mayContinue: () throws -> Void) async throws -> Data {
+        // The book is put together in memory.
+        let bytes = export.requests.reduce(0) { total, request in
+            request.attachmentSources.keys.reduce(total) { $0 + (request.attachmentSizes?[$1] ?? 0) }
+        }
+        guard bytes <= 256 * 1024 * 1024 else {
+            throw CocoaError(.fileReadTooLarge, userInfo: [NSLocalizedDescriptionKey: "These pictures are too large for one e-book. Export fewer notes at a time."])
+        }
+        let renderer = MobileBatchRenderer(page: exportPage)
+        defer { renderer.cancel() }
+        var pages: [EpubWriter.Page] = []
+        for request in export.requests {
+            try mayContinue()
+            pages.append(try await withTaskCancellationHandler {
+                try await renderer.epubPage(request)
+            } onCancel: { Task { @MainActor in renderer.cancel() } })
+        }
+        try mayContinue()
+        let made = try await Task.detached(priority: .userInitiated) { [pages] in try export.data(title: title, pages: pages) }.value
+        return made.data
+    }
+
     private func docModel(_ request: RenderRequest) async throws -> DocModel {
-        try await wait(for: "window.baerchenExport?.docModel")
+        try await call("docModel", request)
+    }
+
+    private func epubPage(_ request: RenderRequest) async throws -> EpubWriter.Page {
+        try await call("xhtml", request)
+    }
+
+    private func call<T: Decodable>(_ function: String, _ request: RenderRequest) async throws -> T {
+        try await wait(for: "window.baerchenExport?.\(function)")
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request))
-        let result = try await webView.callAsyncJavaScript("return await window.baerchenExport.docModel(request)",
+        let result = try await webView.callAsyncJavaScript("return await window.baerchenExport.\(function)(request)",
             arguments: ["request": json], in: nil, contentWorld: .page)
         guard let result, JSONSerialization.isValidJSONObject(result) else { throw CocoaError(.fileReadCorruptFile) }
-        return try JSONDecoder().decode(DocModel.self, from: JSONSerialization.data(withJSONObject: result))
+        return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: result))
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failure = error }
