@@ -171,6 +171,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
     private var deferredCloseChanges: [(noteID: String, revision: Int, change: ChangeSet)] = []
     private var recoveryAttempts = 0
     private var checksumTask: Task<Void, Never>?
+    private var linkCacheObservation: Task<Void, Never>?
     private var checksum: (id: String, noteID: String, revision: Int)?
     // Caret offsets change on every keystroke. Only the empty/nonempty transition affects
     // native menu availability; observing the raw range would rebuild the entire shell.
@@ -187,6 +188,15 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         super.init()
         library.registerEditor(self)
         bindPage()
+        linkCacheObservation = Task { [weak self, previews = LinkPreviews(db: library.database)] in
+            do {
+                var wasEmpty: Bool?
+                for try await empty in previews.observeEmpty() {
+                    if empty, wasEmpty == false { self?.dropDrawnCards() }
+                    wasEmpty = empty
+                }
+            } catch {}
+        }
         checksumTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) } catch { break }
@@ -277,6 +287,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         for work in attachmentWork.values { work.cancel() }
         if let retainedAttachmentNoteID { library.store.retention.release(retainedAttachmentNoteID) }
         checksumTask?.cancel()
+        linkCacheObservation?.cancel()
         if let listener { session?.removeListener(listener) }
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
     }
@@ -289,6 +300,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         defer {
             privacyClosed = true
             checksumTask?.cancel(); checksumTask = nil
+            linkCacheObservation?.cancel(); linkCacheObservation = nil
             if let listener { session?.removeListener(listener) }
             if let retainedAttachmentNoteID { library.store.retention.release(retainedAttachmentNoteID) }
             retainedAttachmentNoteID = nil
@@ -706,6 +718,13 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         guard let session else { return }
         if ready { send(.scrollToHeading(noteId: session.noteId, index: index)) }
         else { pendingHeading = (session.noteId, index) }
+    }
+
+    /// The cache was emptied (Clear Link Previews): the page forgets what it knows when the setting goes off and asks
+    /// the now empty cache again when it comes back on, so no card stays drawn. Only while the switch is on.
+    private func dropDrawnCards() {
+        guard ready, !privacyClosed, library.settings.loadLinkPreviews else { return }
+        for on in [false, true] { send(.setSettings(EditorSettings(linkPreviews: on))) }
     }
 
     private func send(_ message: HostToEditorMessage, guardsEdits: Bool = false, tracksCommand: Bool = false) {
