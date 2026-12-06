@@ -48,7 +48,7 @@ import Testing
              try Row.fetchAll(db, sql: "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','index','trigger','view') ORDER BY type,name"),
              try Row.fetchAll(db, sql: "SELECT * FROM sync_dirty ORDER BY entityType,localId"))
         }
-        try Migrations.migrator.migrate(queue)
+        try Migrations.migrator.migrate(queue, upTo: "v20-watch-capture")
         try queue.read { (db: Database) throws -> Void in
             #expect(try Row.fetchAll(db, sql: "SELECT rowid,* FROM note ORDER BY rowid") == before.0)
             #expect(try Row.fetchAll(db, sql: "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','index','trigger','view') AND tbl_name != 'watch_command_receipt' ORDER BY type,name") == before.1)
