@@ -326,14 +326,16 @@ struct ExportJob {
             let made = try await Task.detached(priority: .userInitiated) { [pages] in
                 try export.data(title: title, pages: pages)
             }.value
+            guard !stopped() else { return report }
             var job = self
             job.sourceIDs = notes.map(\.id)
             job.book = Book(
                 data: made.data, missing: made.missingAttachments,
                 createdAt: notes.map(\.createdAt).min()!, modifiedAt: notes.map(\.modifiedAt).max()!)
             let one = ExportPlan.Result(items: [ExportItem(noteId: notes[0].id, folder: [], stem: ExportNaming.stem(forTitle: title))])
+            // `stopped` keeps the book tied to the lock generation it was read under.
             var result = await job.run(one, settings: settings, destination: destination,
-                                       progress: { _, _ in }, isCancelled: isCancelled)
+                                       progress: { _, _ in }, isCancelled: stopped)
             result.skippedLocked += report.skippedLocked
             result.merged = result.exported > 0 && notes.count > 1 ? notes.count : 0
             return result

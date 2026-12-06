@@ -115,4 +115,31 @@ import Testing
         #expect(report.skippedLocked == 1)
         #expect(!FileManager.default.fileExists(atPath: out.path))
     }
+
+    @Test func aLockAndUnlockWhileTheBookIsZippedWritesNothing() async throws {
+        let env = try AppSocketServerTests.Env()
+        let note = try env.store.create(text: "# One\n")
+        env.authenticator.script(.success)
+        _ = await env.environment.appLock.setEnabled(true)
+        var rendered = false
+        var engaged = false
+        let report = await ExportJob(environment: env.environment, renderer: NoteRenderer(environment: env.environment)).run(
+            ExportPlan.selection(try env.store.exportCandidates(ids: [note.id])), settings: ExportSettings(format: .epub, keepTags: true),
+            destination: out, progress: { done, total in rendered = done == total },
+            isCancelled: {
+                // Queued at the last check before zipping, so it runs while that work is away.
+                if rendered, !engaged {
+                    engaged = true
+                    Task { @MainActor in
+                        env.environment.appLock.lock()
+                        env.authenticator.script(.success)
+                        _ = await env.environment.appLock.unlock()
+                    }
+                }
+                return false
+            })
+        #expect(engaged)
+        #expect(report.exported == 0)
+        #expect(!FileManager.default.fileExists(atPath: out.path))
+    }
 }
