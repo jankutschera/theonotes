@@ -55,6 +55,7 @@ struct MobilePasswordPrompt: View {
     @State private var password = ""
     @State private var replacement = ""
     @State private var confirmation = ""
+    @State private var hint = ""
     @State private var busy = false
     @State private var error: String?
     @FocusState private var focused: Bool
@@ -78,19 +79,22 @@ struct MobilePasswordPrompt: View {
                         SecureField("Confirm Password", text: $confirmation).textContentType(.newPassword)
                             .accessibilityIdentifier("confirm-note-password")
                     }
+                    // In the password's own card: alone it read as one more field to fill in.
+                    if action == .unlock { MobilePasswordHintLine(store: library.store) }
                 } footer: {
                     Text(action == .setup
                          ? "One password protects your locked notes. Keep it somewhere safe: it cannot be recovered."
                          : "Locked notes stay encrypted on this device. Access closes when Theo Notes becomes inactive.")
                 }
+                if action != .unlock { MobilePasswordHintField(hint: $hint) }
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("password-error") }
                 if busy { ProgressView("Unlocking…") }
             }
             .onAppear { focused = true }
-            .onDisappear { password = ""; replacement = ""; confirmation = "" }
+            .onDisappear { password = ""; replacement = ""; confirmation = ""; hint = "" }
             .onChange(of: phase) { _, value in
                 if value != .active {
-                    password = ""; replacement = ""; confirmation = ""; focused = false
+                    password = ""; replacement = ""; confirmation = ""; hint = ""; focused = false
                     library.cancelPendingUnlock()
                 }
             }
@@ -108,14 +112,14 @@ struct MobilePasswordPrompt: View {
             defer { busy = false }
             do {
                 if action == .change {
-                    let privacy = NotePrivacy(store: library.store), old = password, new = replacement
-                    try await Task.detached { try privacy.changePassword(from: old, to: new) }.value
+                    let privacy = NotePrivacy(store: library.store), old = password, new = replacement, newHint = hint
+                    try await Task.detached { try privacy.changePassword(from: old, to: new, hint: newHint) }.value
                     try await library.acceptNotePasswordRewrap(new)
                     try library.disableBiometrics()
                 } else {
-                    try await library.unlockNotes(password: password, createPassword: action == .setup)
+                    try await library.unlockNotes(password: password, createPassword: action == .setup, hint: hint)
                 }
-                password = ""; replacement = ""; confirmation = ""
+                password = ""; replacement = ""; confirmation = ""; hint = ""
                 dismiss()
                 completed()
             } catch CryptoError.wrongPassword {

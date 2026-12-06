@@ -248,4 +248,23 @@ import XCTest
         XCTAssertFalse(app.staticTexts["All Templates"].firstMatch.exists)
         shot("No templates", app)
     }
+
+    func testPasswordHintIsAskedForAndShownAtUnlock() {
+        let app = launch()
+        newNote("Hint fixture\n", app)
+        app.descendants(matching: .any)["Note Actions"].firstMatch.tap()
+        tap("Lock Note", app)
+        let password = app.secureTextFields["note-password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 30))
+        password.tap(); password.typeText("hint-test-password")
+        let confirmation = app.secureTextFields["confirm-note-password"]
+        confirmation.tap(); confirmation.typeText("hint-test-password")
+        let hint = app.textFields["note-password-hint"]
+        hint.tap(); hint.typeText("the usual one")
+        shot("Password hint field", app)
+        app.buttons["submit-note-password"].tap()
+        tap("unlock-note", app)
+        XCTAssertTrue(app.staticTexts["saved-password-hint"].waitForExistence(timeout: 30))
+        shot("Password hint at unlock", app)
+    }
 }

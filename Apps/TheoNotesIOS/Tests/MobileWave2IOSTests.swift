@@ -105,4 +105,12 @@ import TheoNotesCore
         first.remove()
         #expect(!FileManager.default.fileExists(atPath: first.url.path))
     }
+
+    @Test func passwordHintIsSavedWithTheNewPassword() async throws {
+        let paths = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let library = try MobileLibrary(paths: paths)
+        defer { try? library.close(); try? FileManager.default.removeItem(at: paths.root) }
+        try await library.unlockNotes(password: "first password", createPassword: true, hint: "the usual one")
+        #expect(try NotePrivacy(store: library.store).passwordHint == "the usual one")
+    }
 }

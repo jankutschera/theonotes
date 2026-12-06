@@ -1370,11 +1370,11 @@ final class MobileLibrary {
         }
     }
 
-    func unlockNotes(password: String, createPassword: Bool = false) async throws {
+    func unlockNotes(password: String, createPassword: Bool = false, hint: String = "") async throws {
         let generation = unlockGeneration
         let privacy = NotePrivacy(store: store)
         let access = try await Task.detached {
-            try createPassword ? privacy.setPassword(password) : privacy.unlock(password: password)
+            try createPassword ? privacy.setPassword(password, hint: hint) : privacy.unlock(password: password)
         }.value
         hasNotePassword = try privacy.hasPassword
         guard generation == unlockGeneration else { access.revoke(); throw NotePrivacyError.accessRevoked }
