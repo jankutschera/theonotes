@@ -361,8 +361,10 @@ final class AppModel {
     func makeNoteWindow(noteId: String, editor: EditorBridgeController? = nil) -> NoteWindowState {
         let state = NoteWindowState(
             environment: environment, noteId: noteId, editor: editor, caret: pendingCarets.removeValue(forKey: noteId),
-            headingIndex: pendingHeadings.removeValue(forKey: noteId)
+            headingIndex: pendingHeadings.removeValue(forKey: noteId),
+            settings: settings
         )
+        state.openNote = { [weak self] in self?.openNoteInNewWindow(id: $0) }
         state.links.openNoteInNewWindow = { [weak self] in self?.openNoteInNewWindow(id: $0, headingIndex: $1) }
         environment.captureWindowOpened(noteId: noteId)
         state.onClose = { [weak self] editor, finish in

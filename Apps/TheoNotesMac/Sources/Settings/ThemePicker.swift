@@ -105,6 +105,7 @@ struct AppearanceSettingsPane: View {
             themeSection(
                 "Dark theme", appearance: .dark, stored: snapshot.darkTheme,
                 binding: settings.binding(.darkTheme, \.darkTheme))
+            AppIconSection()
         }
         .formStyle(.grouped)
     }
