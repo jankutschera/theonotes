@@ -16,6 +16,7 @@ python3 -I scripts/tests/test_profiles.py
 python3 -I scripts/tests/test_appcast.py
 bash scripts/tests/test_release_scripts.sh
 python3 -I scripts/ip-guard.py
+python3 -I scripts/copy-guard.py --self-test
 python3 -I scripts/copy-guard.py
 python3 -I scripts/check-doc-paths.py
 python3 -I scripts/tests/test_check_doc_paths.py
