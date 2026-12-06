@@ -46,6 +46,21 @@ struct NoteExportAttachmentChoicesTests {
         #expect(out.fileWrappers?.count == 1)
     }
 
+    /// A batch for a rendered format is only the renderer's source: with attachments off no file
+    /// goes beside the documents, and pictures keep the name the renderer finds them by.
+    @Test(arguments: ["html", "pdf", "rtf", "docx", "jpg", "txt"])
+    func attachmentsOffPutsNoOriginalsBesideARenderedExport(fileExtension: String) throws {
+        let out = try #require(try NoteExport.batch(notes: [note()], format: .markdown, fileExtension: fileExtension,
+                                                    options: ExportOptions(includeAttachments: false)) { _, _ in
+            Issue.record("a file was requested"); return nil
+        }.fileWrappers)
+        #expect(Set(out.keys) == ["Trip." + fileExtension])
+        let source = String(decoding: try #require(out["Trip." + fileExtension]?.regularFileContents), as: UTF8.self)
+        // Plain text shows the destination, so it keeps the one the note wrote.
+        #expect(source.contains(fileExtension == "txt" ? "![](photo.png)" : "![](Trip.assets/photo.png)"))
+        #expect(source.contains("[a.pdf](a.pdf)"))
+    }
+
     @Test func embeddingPutsImagesInTheTextAndOtherFilesStayInTheFolder() throws {
         let root = try temp(); defer { try? FileManager.default.removeItem(at: root) }
         let url = try files(root)

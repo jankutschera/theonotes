@@ -15,7 +15,8 @@ extension NoteExport {
     }
 
     /// `options` (A9): `includeAttachments` off copies no file, makes no `.assets` folder and leaves the links as the
-    /// note wrote them; `embedImages` (Markdown only) puts the files `ImageEmbedding` allows into the text as `data:` URIs.
+    /// note wrote them (a source for a rendered format, any `fileExtension` but "md" and "txt", still names its
+    /// pictures `<stem>.assets/…`, where the renderer looks them up); `embedImages` (Markdown only) puts the files `ImageEmbedding` allows into the text as `data:` URIs.
     public static func batch(notes: [Note], format: BatchFormat, tagRoot: String? = nil, fileExtension: String? = nil,
                              options: ExportOptions = ExportOptions(), paths: inout [String: String],
                              attachmentURL: (String, String) throws -> URL?) throws -> FileWrapper {
@@ -89,7 +90,10 @@ extension NoteExport {
                 portable.preferredFilename = stem + suffix; parent.addFileWrapper(portable)
             }
             else {
-                let source = options.includeAttachments ? batchMarkdownSource(note.text, assets: stem + ".assets/", embedded: embedded) : note.text
+                let drawn = !options.includeAttachments && ![nil, "md", "txt"].contains(fileExtension)
+                    ? Set(NoteParser.metadata(for: note.text).attachments.filter(\.isImage).map(\.filename)) : nil
+                let source = options.includeAttachments || drawn != nil
+                    ? batchMarkdownSource(note.text, assets: stem + ".assets/", only: drawn, embedded: embedded) : note.text
                 assetFiles = assetFiles.filter { !embedded.keys.contains(AttachmentFiles.fileSystemKey($0.key)) }
                 let document = FileWrapper(regularFileWithContents: Data(source.utf8)); document.preferredFilename = stem + suffix
                 parent.addFileWrapper(document)
@@ -102,9 +106,10 @@ extension NoteExport {
         return root
     }
 
-    private static func batchMarkdownSource(_ source: String, assets: String, embedded: [String: String] = [:]) -> String {
+    private static func batchMarkdownSource(_ source: String, assets: String, only: Set<String>? = nil, embedded: [String: String] = [:]) -> String {
         var lines = source.split(separator: "\n", omittingEmptySubsequences: false).map { Array($0.unicodeScalars) }
-        for occurrence in NoteParser.attachmentOccurrences(in: source).sorted(by: { ($0.line, $0.range.lowerBound) > ($1.line, $1.range.lowerBound) }) {
+        for occurrence in NoteParser.attachmentOccurrences(in: source).sorted(by: { ($0.line, $0.range.lowerBound) > ($1.line, $1.range.lowerBound) })
+        where only?.contains(occurrence.filename) != false {
             let bom = occurrence.line == 0 && lines[0].first == "\u{FEFF}" ? 1 : 0
             let range = occurrence.range.lowerBound + bom..<occurrence.range.upperBound + bom
             let target = embedded[AttachmentFiles.fileSystemKey(occurrence.filename)]
