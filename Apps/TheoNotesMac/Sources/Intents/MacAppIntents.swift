@@ -129,7 +129,7 @@ struct OpenShortcutNote: AppIntent {
     }
 }
 
-struct OpenBaerchenShortcut: AppIntent {
+struct OpenTheoNotesShortcut: AppIntent {
     static let title: LocalizedStringResource = "Open Theo Notes"
     static let description = IntentDescription("Open your Theo Notes library.")
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -345,7 +345,7 @@ struct TheoNotesMacShortcuts: AppShortcutsProvider {
                     shortTitle: "Append to Note", systemImageName: "text.append")
         AppShortcut(intent: PinShortcutNote(), phrases: ["Pin a note in \(.applicationName)"],
                     shortTitle: "Pin Note", systemImageName: "pin")
-        AppShortcut(intent: OpenBaerchenShortcut(), phrases: ["Open \(.applicationName)"],
+        AppShortcut(intent: OpenTheoNotesShortcut(), phrases: ["Open \(.applicationName)"],
                     shortTitle: "Open Theo Notes", systemImageName: "note.text")
     }
 }
