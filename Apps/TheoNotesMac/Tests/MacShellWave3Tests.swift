@@ -56,6 +56,25 @@ import Testing
         #expect(main.model.focusedNoteID == id)
     }
 
+    @Test func openingFromTheBrowserEndsASearchThatWouldLeaveTheNote() async throws {
+        let env = try AppSocketServerTests.Env()
+        let id = try env.store.create(text: "Filed").id
+        _ = try env.store.create(text: "Needle")
+        try env.store.archive([id])
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        main.model.refresh()
+        main.model.search.query = "needle"
+        try await waitUntil("search results") { main.model.search.resultIDs != nil }
+
+        main.openFromAttachments(id)
+
+        #expect(!main.model.search.isActive)
+        #expect(main.model.scope == .archive)
+        #expect(main.model.focusedNoteID == id)
+        #expect(main.model.items.contains { $0.id == id })
+    }
+
     @Test func attachmentBrowserRenders() async throws {
         let env = try AppSocketServerTests.Env()
         for (title, name) in [
@@ -95,8 +114,14 @@ import Testing
         }
         main.model.refresh()
         #expect(main.model.unlistedFocusedItem?.id == id)
-        let entry = NoteActions.entries(for: main).first { $0.title == NotePrivacyMenu.removeLock }
-        #expect(entry?.isEnabled == true)
+        let entry = try #require(NoteActions.entries(for: main).first { $0.title == NotePrivacyMenu.removeLock })
+        #expect(entry.isEnabled)
+        // A search that doesn't match the note must not keep it off the list Remove Lock works on.
+        main.model.search.query = "other"
+        entry.run()
+        #expect(!main.model.search.isActive)
+        #expect(main.model.items.contains { $0.id == id })
+        #expect(main.model.selectedNoteIDs == [id])
     }
 }
 
