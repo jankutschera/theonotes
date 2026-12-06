@@ -50,7 +50,7 @@ struct MobileNextUpCard: View {
                 }
                 Button("Later") { library.perform { try library.nextUpLater() } }
                     .accessibilityIdentifier("next-up-later")
-            }.buttonStyle(.bordered).controlSize(.small)
+            }.buttonStyle(.bordered).controlSize(.regular)
         }
         // A list with a selection binding swallows plain row buttons on iPad; styled ones still fire.
         .buttonStyle(.borderless)
