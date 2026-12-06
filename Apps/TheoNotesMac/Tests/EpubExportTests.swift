@@ -89,7 +89,7 @@ import Testing
     }
 
     @Test func aTagIsABookWithMathAndDiagramsAsDrawings() async throws {
-        _ = try add("# Maths fixture\n\n#fixtures\n\nInline $E = mc^2$.\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n```mermaid\nflowchart LR\n  A[Start] --> B{Choice}\n```\n")
+        _ = try add("# Maths fixture\n\n#fixtures\n\nInline $E = mc^2$ and again $E = mc^2$.\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n```mermaid\nflowchart LR\n  A[Start] --> B{Choice}\n```\n")
         let plan = ExportPlan.tagTree(root: "fixtures", notes: try environment.store.exportCandidates(tagTree: "fixtures"))
         let report = await run(plan)
         #expect(report.errors == [])
