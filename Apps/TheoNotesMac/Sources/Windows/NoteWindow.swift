@@ -309,6 +309,7 @@ struct NoteWindow: View {
                 }
             }
             .formattingBar(state, isShown: state.noteExists && showsFormattingBar)
+            .editorExtraBars(state)
             .background(palette.background)
             .background(WindowAccessor { state.attach(window: $0) })
             .navigationTitle(state.title)

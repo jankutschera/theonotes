@@ -35,6 +35,9 @@ enum EditorContextMenu {
     static var setKeepTags: (@MainActor (Bool) -> Void)?
     static let copyAsTitle = "Copy As"
 
+    /// Set by the app: New Note from Selection for the editor whose menu was used.
+    static var newNoteFromSelection: (@MainActor (EditorBridgeController) -> Void)?
+
     /// The Format submenu's items, in order: the inline styles of the Format menu bar.
     static let formatTitles = ["Bold", "Italic", "Underline", "Strikethrough", "Highlight", "Inline Code"]
 
@@ -84,7 +87,7 @@ enum EditorContextMenu {
     static func customize(
         _ menu: NSMenu, state: EditorMenuState, perform: @escaping @MainActor (FormatMenuItem) -> Void,
         remind: (@MainActor (ReminderScope) -> Void)? = nil,
-        copyAs: CopyAsMenu? = nil
+        copyAs: CopyAsMenu? = nil, newNoteFromSelection: (@MainActor () -> Void)? = nil
     ) {
         var insertAt: Int?
         for (index, item) in menu.items.enumerated().reversed() where isRemoved(item) {
@@ -97,6 +100,7 @@ enum EditorContextMenu {
             menu.insertItem(formatItem(state: state, perform: perform), at: last + 1)
         }
         if let copyAs, state.canOpenLink { addCopyAs(copyAs, to: menu) }
+        if let newNoteFromSelection, state.canOpenLink { addNewNoteFromSelection(to: menu, run: newNoteFromSelection) }
         if let remind, state.canOpenLink { addReminderItems(to: menu, remind: remind) }
         tidySeparators(in: menu)
     }
@@ -122,6 +126,15 @@ enum EditorContextMenu {
         parent.submenu = submenu
         let copy = menu.items.firstIndex { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" }
         menu.insertItem(parent, at: copy.map { $0 + 1 } ?? menu.items.count)
+    }
+
+    /// "New Note from Selection" after Copy As, or after Copy (the caller passes it only with a selection).
+    static func addNewNoteFromSelection(to menu: NSMenu, run: @escaping @MainActor () -> Void) {
+        let anchor = menu.items.firstIndex { $0.title == copyAsTitle && $0.submenu != nil }
+            ?? menu.items.firstIndex { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" }
+        menu.insertItem(
+            ClosureMenuItem(title: NewNoteFromSelection.title, handler: run),
+            at: anchor.map { $0 + 1 } ?? menu.items.count)
     }
 
     /// The one reminder item, after a divider at the end of the menu. Shown whenever a note is shown

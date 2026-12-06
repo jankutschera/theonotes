@@ -76,6 +76,10 @@ struct NoteCommandState: Equatable {
     var canSetReadOnly: Bool { hasSelection && !inTrash }
     var readOnlyTitle: String { allReadOnly ? NoteCommandMenu.allowEditing : NoteCommandMenu.makeReadOnly }
     var canCopyLink: Bool { hasSelection }
+    /// Two or more notes outside the Trash, none locked.
+    var canMerge: Bool { selectedCount > 1 && lockedCount == 0 && !inTrash }
+    /// Export Note ▸ and Share ▸: exactly one note, not locked.
+    var canExportOne: Bool { selectedCount == 1 && lockedCount == 0 }
     var canSortInbox: Bool { inboxCount > 0 }
     /// Some selected note can carry a type: not locked or read-only, outside the Trash.
     var canSetType: Bool { hasTypeable && !inTrash }
@@ -106,6 +110,28 @@ enum NoteCommandMenu {
     static let allowEditing = "Allow Editing"
     static let copyLink = "Copy Link"
     static let copyIdentifier = "Copy Identifier"
+}
+
+/// Note ▸ Merge Notes, the note list's context menu and the undo step's name.
+enum NoteMergeMenu {
+    static let title = "Merge Notes"
+}
+
+/// View ▸ and the note list title menu: what the list leaves out.
+struct NoteListOptionsMenuItems: View {
+    static let hideSubtagNotes = "Hide Notes of Subtags"
+    static let hideAttachmentPreviews = "Hide Attachment Previews"
+    /// Nil while no library is open: the items are shown, switched off.
+    let settings: SettingsModel?
+
+    var body: some View {
+        Group {
+            Toggle(Self.hideSubtagNotes, isOn: settings?.binding(.hideSubtagNotes, \.hideSubtagNotes) ?? .constant(false))
+            Toggle(Self.hideAttachmentPreviews,
+                   isOn: settings?.binding(.hideAttachmentPreviews, \.hideAttachmentPreviews) ?? .constant(false))
+        }
+        .disabled(settings == nil)
+    }
 }
 
 /// The titles of the privacy commands (Note ▸ Privacy and the note list's context menu).
@@ -221,6 +247,8 @@ struct TheoNotesCommands: Commands {
         settings.set(.editorZoom, step(EditorZoom.snap(settings.snapshot.editorZoom)))
     }
     private var windowState: WindowCommandState { windowCommandState ?? WindowCommandState() }
+    /// The one selected note, for Export Note ▸ and Share ▸.
+    private var oneNoteID: String? { state.canExportOne ? window?.selectedNoteIDsInListOrder.first : nil }
     /// Find Next / Previous act on the key window's editor, a main or a note window.
     private var findTarget: (any FormatTarget)? { FormatRouting.target(mainWindow: window, noteWindow: noteWindow) }
 
@@ -305,6 +333,8 @@ struct TheoNotesCommands: Commands {
             Divider()
             Button("Duplicate") { window?.model.duplicateSelected() }
                 .disabled(!state.canDuplicate)
+            Button(NoteMergeMenu.title) { window?.model.mergeSelected(undoManager: window?.model.undoManager) }
+                .disabled(!state.canMerge)
             Button(NewNoteFromSelection.title) { app?.newNoteFromSelection(main: window, noteWindow: noteWindow) }
                 .keyboardShortcut(NewNoteFromSelection.shortcut)
                 .disabled(NewNoteFromSelection.isDisabled(app: app, hasSelection: hasEditorSelection == true))
@@ -327,6 +357,19 @@ struct TheoNotesCommands: Commands {
             // No keyboard shortcut.
             Button(NextUpMenu.title) { app?.showNextUp(preferring: window) }
                 .disabled(NextUpMenu.isDisabled(app: app, hasMainWindow: window != nil || app?.frontmostMainWindow != nil))
+            Divider()
+            Menu(NoteActions.exportTitle) {
+                ForEach(ExportFormat.allCases) { format in
+                    Button(format.title) { if let id = oneNoteID { window?.exportNote(id, as: format) } }
+                }
+            }
+            .disabled(oneNoteID == nil || window?.isExportBlocked != false)
+            Menu(ShareNote.menuTitle) {
+                ForEach(ExportFormat.allCases) { format in
+                    Button(format.title) { if let id = oneNoteID { window?.shareNote(id, as: format) } }
+                }
+            }
+            .disabled(oneNoteID == nil)
             Divider()
             Menu(NoteTypeMenu.submenu) {
                 NoteTypeMenuItems(state: state, shortcuts: true) { window?.model.setType($0, undoManager: window?.model.undoManager) }
@@ -391,6 +434,7 @@ struct TheoNotesCommands: Commands {
                 if let settings = app?.settings { NoteSortMenuItems(settings: settings) }
             }
             .disabled(app == nil)
+            NoteListOptionsMenuItems(settings: app?.settings)
             Menu(TagListMenu.submenu) {
                 if let app { TagListMenuItems(settings: app.settings, model: window?.model) }
             }

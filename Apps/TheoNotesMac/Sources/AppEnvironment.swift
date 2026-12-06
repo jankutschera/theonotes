@@ -80,6 +80,7 @@ final class AppEnvironment: ObservableObject {
     private let shareContainer: URL?
     /// The inbox in that folder, or nil when there is no container or it failed the probe.
     private(set) var shareInbox: CaptureInbox?
+    private lazy var widgetPublisher = shareContainer.map { MacWidgetPublisher(container: $0) }
     /// What `recent-notes.json` holds now (nil inside: the file is absent), so unchanged lists are not rewritten.
     private var publishedRecentNotes: RecentNotesFile??
 
@@ -1027,6 +1028,7 @@ final class AppEnvironment: ObservableObject {
     func recordOpened(noteId: String) {
         do {
             try store.recordOpened(noteId: noteId)
+            publishRecentNotes()
         } catch {
             appLogger.error("could not record that note \(noteId, privacy: .public) was opened: \(error)")
         }
@@ -1295,6 +1297,7 @@ final class AppEnvironment: ObservableObject {
     /// is the one published before; launch uses it to replace a file an earlier run left.
     func publishRecentNotes(force: Bool = false) {
         guard shareInbox != nil, let shareContainer else { return }
+        widgetPublisher?.publish(store: store, database: database, paths: paths, appLockEnabled: appLock.isEnabled)
         do {
             let file = try RecentNotesFile.make(store: store, appLockEnabled: appLock.isEnabled)
             if !force, let published = publishedRecentNotes, published == file { return }

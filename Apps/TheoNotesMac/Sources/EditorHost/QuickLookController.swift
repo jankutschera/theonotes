@@ -62,7 +62,8 @@ final class TheoNotesWebView: WKWebView {
         EditorContextMenu.customize(
             menu, state: host?.menuState(editorFocused: true) ?? .unavailable,
             perform: { [weak host] item in host?.performFormat(item) },
-            remind: reminderAction(for: host), copyAs: copyAsMenu(for: host))
+            remind: reminderAction(for: host), copyAs: copyAsMenu(for: host),
+            newNoteFromSelection: newNoteAction(for: host))
         menuCustomized?(menu)
     }
 
@@ -70,6 +71,13 @@ final class TheoNotesWebView: WKWebView {
     private func reminderAction(for host: EditorBridgeController?) -> (@MainActor (ReminderScope) -> Void)? {
         guard let host, let handler = EditorContextMenu.remind else { return nil }
         return { [weak host] scope in if let host { handler(host, scope) } }
+    }
+
+    /// What the menu's New Note from Selection runs; nil without a selection.
+    private func newNoteAction(for host: EditorBridgeController?) -> (@MainActor () -> Void)? {
+        guard let host, NewNoteFromSelection.hasSelection(in: host), let handler = EditorContextMenu.newNoteFromSelection
+        else { return nil }
+        return { [weak host] in if let host { handler(host) } }
     }
 
     /// What the menu's Copy As submenu runs: the app's handler, with this editor.

@@ -35,6 +35,7 @@ struct EditorPane: View {
                 }
             }
             .formattingBar(state, isShown: hasNote && showsFormattingBar)
+            .editorExtraBars(state)
             .background(palette.background)
             .overlay(alignment: .top) {
                 if let message = state.editor.status.recoveryError {
@@ -64,6 +65,7 @@ struct EditorPane: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { NoteTypeToolbarMenu(model: state.model) }
                 ToolbarItem(placement: .primaryAction) { InfoToolbarButton(info: state.info) }
+                ToolbarItem(placement: .primaryAction) { NoteActionsToolbarMenu(state: state) }
             }
     }
 }
