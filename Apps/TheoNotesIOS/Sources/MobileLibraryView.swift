@@ -279,7 +279,10 @@ struct MobileLibraryView: View {
     @State private var importingNotes = false
     @State private var importBusy = false
     @State private var pendingNotesImport: MobilePendingImport?
-    @State private var sharedMarkdown: MobileMarkdownShare?
+    @State private var sharedExport: MobileSharedExport?
+    @State private var expandedTags: Set<String> = []
+    /// The typing bar is for a keyboard on screen; its own dismiss key brings the formatting bar back.
+    @State private var typingBarDismissed = false
     @State private var exportDocument: MobileExportDocument?
     @State private var exporting = false
     @State private var exportBusy = false
@@ -480,6 +483,10 @@ struct MobileLibraryView: View {
             keyboardInWindow = (window.convert(screenFrame, from: window.screen.coordinateSpace), window.bounds.height)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardInWindow = nil }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typingBarDismissed = false }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            if let field = note.object as? UISearchTextField { MobileSearchKeys.attach(to: field) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
             Task { await Task.yield(); refreshEditorKeyboardOwnership() }
         }
@@ -1040,7 +1047,7 @@ struct MobileLibraryView: View {
         showingSettings || showingQuickOpen || showingTemplates || showingInfo || showingVoice || showingNewSketch ||
             showingAttachmentEdit || showingCamera || showingDocumentScanner || showingPhotos || importingFile || exporting ||
             editingTag != nil || passwordAction != nil || sortInbox != nil || editor.linkRequest != nil ||
-            pendingNotesImport != nil || sharedMarkdown != nil
+            pendingNotesImport != nil || sharedExport != nil
     }
 
     private func selectAllFromKeyboard() {
@@ -1880,7 +1887,7 @@ struct MobileLibraryView: View {
         if request.action == .voice {
             guard voiceSheetRequest == nil, !voiceTeardownInFlight, !attachmentBusy,
                   !showingSettings, !showingQuickOpen, !showingTemplates, !showingInfo,
-                  passwordAction == nil, sharedMarkdown == nil, editingTag == nil, sortInbox == nil,
+                  passwordAction == nil, sharedExport == nil, editingTag == nil, sortInbox == nil,
                   editor.linkRequest == nil, !exporting, editor.previewURL == nil,
                   editor.attachmentTarget == nil, !externalCaptureSheets.isPresented, templateID == nil,
                   !library.voiceCapture.isBusy,
@@ -2033,7 +2040,7 @@ struct MobileLibraryView: View {
         } message: {
             Text("These notes and their attachments will be permanently deleted. This cannot be undone.")
         }
-        .sheet(item: $sharedMarkdown, onDismiss: { handleCapturePresentation() }) { item in MobileMarkdownShareView(text: item.text) }
+        .sheet(item: $sharedExport, onDismiss: { handleCapturePresentation() }) { item in MobileShareSheet(export: item).onDisappear { item.remove() } }
         .mobileQuickLookPreview($editor.previewURL,
             onPresented: { externalCaptureSheets.presented($0) },
             onDismissed: { externalCaptureSheets.dismissed($0); handleCapturePresentation() })
@@ -2045,22 +2052,10 @@ struct MobileLibraryView: View {
                 startPendingAttachmentEdit()
                 handleCapturePresentation()
             })
-        .confirmationDialog("Table Cell", isPresented: Binding(get: { editor.tableMenu != nil }, set: { if !$0 { editor.tableMenu = nil } })) {
+        .sheet(isPresented: Binding(get: { editor.tableMenu != nil }, set: { if !$0 { editor.tableMenu = nil } })) {
             if let request = editor.tableMenu {
-                Button("Add Row Below") { tableCommand(.tableAddRow, request: request) }.disabled(!editor.editable)
-                Button("Add Column After") { tableCommand(.tableAddColumn, request: request) }.disabled(!editor.editable)
-                Button("Delete Row") { tableCommand(.tableDeleteRow, request: request) }.disabled(!editor.editable)
-                Button("Delete Column") { tableCommand(.tableDeleteColumn, request: request) }.disabled(!editor.editable)
-                Button("Move Row Up") { tableCommand(.tableMoveRow, request: request, direction: "up") }.disabled(!editor.editable || request.row == 0)
-                Button("Move Row Down") { tableCommand(.tableMoveRow, request: request, direction: "down") }.disabled(!editor.editable || request.row + 1 >= request.rows)
-                Button("Move Column Left") { tableCommand(.tableMoveColumn, request: request, direction: "left") }.disabled(!editor.editable || request.column == 0)
-                Button("Move Column Right") { tableCommand(.tableMoveColumn, request: request, direction: "right") }.disabled(!editor.editable || request.column + 1 >= request.columns)
-                ForEach(Self.tableCopyFormats, id: \.format) { entry in
-                    Button(entry.label) {
-                        editor.command(.copyTable, args: ["menuId": .string(request.menuId), "format": .string(entry.format)])
-                        editor.tableMenu = nil
-                    }.disabled(!editor.canExport)
-                }
+                MobileTableCellSheet(request: request, editable: editor.editable, copyable: editor.canExport,
+                    command: { name, extra in tableCommand(name, request: request, extra: extra) })
             }
         }
         .confirmationDialog("Callout Type", isPresented: Binding(get: { editor.calloutMenu != nil }, set: { if !$0 { editor.calloutMenu = nil } })) {
@@ -2197,35 +2192,12 @@ struct MobileLibraryView: View {
                 if sceneObservation.snapshot.counts.locked > 0 { scopeRow("Locked", "lock", .locked, sceneObservation.snapshot.counts.locked) }
             }
             if !sceneObservation.snapshot.tagTree.isEmpty {
-                Section("Tags") {
-                    OutlineGroup(sceneObservation.snapshot.tagTree, children: \.optionalChildren) { tag in
-                        Label(tag.name, systemImage: tag.iconName ?? "number")
-                            .badge(library.settings.showNoteCounts ? tag.noteCount : 0).tag(SidebarScope.tag(tag.path))
-                            .dropDestination(for: String.self) { ids, _ in
-                                do {
-                                    try library.flush()
-                                    let editable = try ids.filter { id in
-                                        guard let note = try library.store.note(id: id) else { return false }
-                                        return !note.isLocked && !note.isReadOnly && note.location == .notes
-                                    }
-                                    guard !editable.isEmpty else { return false }
-                                    try library.store.addTag(tag.path, to: editable, position: library.settings.tagPosition)
-                                    try library.refreshSessions()
-                                    return true
-                                } catch { library.errorMessage = error.localizedDescription; return false }
-                            }
-                            .contextMenu {
-                                Button("Edit Tag", systemImage: "pencil") { editingTag = tag }
-                                Button("Use as Workspace", systemImage: "rectangle.3.group") { library.perform { try enterWorkspace(tag.path) } }
-                                Menu("Export Tag Tree", systemImage: "square.and.arrow.up") {
-                                    ForEach(MobileExportFormat.allCases, id: \.self) { format in
-                                        Button(format.title) { exportTag(tag.path, format: format) }
-                                    }
-                                    MobileExportChoices(library: library, showsMerge: true)
-                                }.disabled(exportBusy)
-                            }
+                Section {
+                    // Flat rows with their own chevron: in a DisclosureGroup a tap on a parent only expanded it.
+                    ForEach(MobileTagLine.visible(library.tagSortOrder.sorted(sceneObservation.snapshot.tagTree), expanded: expandedTags)) { line in
+                        tagRow(line)
                     }
-                }
+                } header: { tagSectionHeader }
             }
             Section {
                 scopeRow("Archive", "archivebox", .archive, sceneObservation.snapshot.counts.archive)
@@ -2255,6 +2227,72 @@ struct MobileLibraryView: View {
                     }
                 } label: { Label("Workspaces", systemImage: "rectangle.3.group") }
             }
+        }
+    }
+
+    private func tagRow(_ line: MobileTagLine) -> some View {
+        let tag = line.node
+        return HStack(spacing: 8) {
+            Label(tag.name, systemImage: tag.iconName ?? "number")
+            Spacer(minLength: 0)
+            if library.settings.showNoteCounts, tag.noteCount > 0 { Text(tag.noteCount, format: .number).foregroundStyle(.secondary) }
+            if !tag.children.isEmpty {
+                let open = expandedTags.contains(tag.id)
+                Button {
+                    withAnimation { if open { expandedTags.remove(tag.id) } else { expandedTags.insert(tag.id) } }
+                } label: {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.footnote.weight(.semibold))
+                        .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel((open ? "Collapse " : "Expand ") + tag.name)
+            }
+        }
+            .padding(.leading, CGFloat(line.depth) * 24)
+            .tag(SidebarScope.tag(tag.path))
+            .dropDestination(for: String.self) { ids, _ in
+                do {
+                    try library.flush()
+                    let editable = try ids.filter { id in
+                        guard let note = try library.store.note(id: id) else { return false }
+                        return !note.isLocked && !note.isReadOnly && note.location == .notes
+                    }
+                    guard !editable.isEmpty else { return false }
+                    try library.store.addTag(tag.path, to: editable, position: library.settings.tagPosition)
+                    try library.refreshSessions()
+                    return true
+                } catch { library.errorMessage = error.localizedDescription; return false }
+            }
+            .contextMenu {
+                Button("Edit Tag", systemImage: "pencil") { editingTag = tag }
+                Button("Use as Workspace", systemImage: "rectangle.3.group") { library.perform { try enterWorkspace(tag.path) } }
+                Menu("Export Tag Tree", systemImage: "square.and.arrow.up") {
+                    ForEach(MobileExportFormat.allCases, id: \.self) { format in
+                        Button(format.title) { exportTag(tag.path, format: format) }
+                    }
+                    MobileExportChoices(library: library, showsMerge: true)
+                }.disabled(exportBusy)
+            }
+    }
+
+    private var tagSectionHeader: some View {
+        HStack {
+            Text("Tags")
+            Spacer()
+            Menu {
+                Picker("Sort Tags", selection: Binding(get: { library.tagSortOrder }, set: { order in library.perform { try library.setTagSortOrder(order) } })) {
+                    Text("Sort Tags by Name").tag(TagSortOrder.name)
+                    Text("Sort Tags by Note Count").tag(TagSortOrder.noteCount)
+                }
+                let parents = TagSortOrder.parentIDs(in: sceneObservation.snapshot.tagTree)
+                Section {
+                    Button("Expand All Tags", systemImage: "chevron.down") { expandedTags = parents }.disabled(parents.isSubset(of: expandedTags))
+                    Button("Collapse All Tags", systemImage: "chevron.right") { expandedTags = [] }.disabled(expandedTags.isDisjoint(with: parents))
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down").frame(minWidth: 44, minHeight: 32, alignment: .trailing).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Tag List Options").accessibilityIdentifier("tag-list-options")
         }
     }
 
@@ -2352,7 +2390,12 @@ struct MobileLibraryView: View {
             if library.tagUndo != nil {
                 Button("Undo Tag Edit", systemImage: "arrow.uturn.backward") { library.perform { try library.undoTagEdit() } }
             }
+            if library.mergeUndo != nil {
+                Button("Undo Merge", systemImage: "arrow.uturn.backward") { undoMerge() }.accessibilityIdentifier("undo-merge")
+            }
             ForEach(sceneObservation.items) { note in
+                // Search results come with their attachment previews; the list setting drops them here.
+                let shown = library.hideAttachmentPreviews ? note.withoutAttachmentPreview : note
                 Group {
                     if selecting {
                         Button {
@@ -2360,14 +2403,15 @@ struct MobileLibraryView: View {
                         } label: {
                             HStack {
                                 Image(systemName: selectedNotes.contains(note.id) ? "checkmark.circle.fill" : "circle")
-                                MobileNoteRow(note: note, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms)
+                                    .foregroundStyle(selectedNotes.contains(note.id) ? Color.accentColor : Color.secondary)
+                                MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms)
                             }
                         }
                         // A list with a selection binding swallows plain row buttons on iPad; borderless ones still fire.
                         .buttonStyle(.borderless).tint(.primary)
                         .accessibilityAddTraits(selectedNotes.contains(note.id) ? [.isSelected] : [])
                     } else {
-                        NavigationLink(value: note.id) { MobileNoteRow(note: note, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms) }
+                        NavigationLink(value: note.id) { MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms) }
                             .onDrag { (try? MobileNoteSceneActivation.dragProvider(noteID: note.id, library: library)) ?? NSItemProvider() }
                     }
                 }
@@ -2456,6 +2500,8 @@ struct MobileLibraryView: View {
                         }
                     }
                     Toggle("Show Thumbnails", isOn: $library.preferences.showThumbnails)
+                    Toggle("Hide Attachment Previews", isOn: Binding(get: { library.hideAttachmentPreviews }, set: { value in library.perform { try library.setHideAttachmentPreviews(value) } }))
+                    Toggle("Hide Notes of Subtags", isOn: Binding(get: { library.hideSubtagNotes }, set: { value in library.perform { try library.setHideSubtagNotes(value) } }))
                     Menu("Export Listed Notes") {
                         ForEach(MobileExportFormat.allCases, id: \.self) { format in
                             Button(format.title) { exportBatch(ids: sceneObservation.items.map(\.id), format: format) }
@@ -2509,6 +2555,10 @@ struct MobileLibraryView: View {
                             Button(sceneNavigation.scope == .archive ? "Unarchive" : "Restore", systemImage: "arrow.uturn.backward") { moveSelected(to: .notes) }.accessibilityIdentifier("selection-restore")
                         } else {
                             Button("Archive", systemImage: "archivebox") { moveSelected(to: .archive) }.accessibilityIdentifier("selection-archive")
+                        }
+                        if sceneNavigation.scope != .trash {
+                            Button("Merge Notes", systemImage: "arrow.triangle.merge") { mergeSelected() }
+                                .disabled(!canMergeSelection).accessibilityIdentifier("selection-merge")
                         }
                         if sceneNavigation.scope == .trash {
                             Button("Delete…", systemImage: "trash", role: .destructive) {
@@ -2585,7 +2635,12 @@ struct MobileLibraryView: View {
                         Text(reason).font(.callout).foregroundStyle(.secondary).padding().frame(maxWidth: .infinity).background(.bar)
                     }
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { formattingBar }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if editor.typingKind != nil, editor.editable, !typingBarDismissed {
+                        MobileTypingBar(editor: editor) { typingBarDismissed = true; editor.webView.endEditing(true) }
+                    } else { formattingBar }
+                }
+                .onChange(of: editor.typingKind) { _, _ in typingBarDismissed = false }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -2687,14 +2742,10 @@ struct MobileLibraryView: View {
                                     }
                                 }
                                 if editor.canExport {
-                                    Button("Share Markdown", systemImage: "square.and.arrow.up") {
-                                        library.perform {
-                                            try library.flush()
-                                            guard let id = editor.session?.noteId else { return }
-                                            let access = try MobileExportAccess(library: library, ids: [id])
-                                            try access.publish { sharedMarkdown = MobileMarkdownShare(text: access.notes[0].text) }
-                                        }
-                                    }
+                                    // The Markdown export itself: the note's file, or a ZIP with its attachments (Export choices apply).
+                                    Button("Share", systemImage: "square.and.arrow.up") {
+                                        if let id = editor.session?.noteId { exportBatch(ids: [id], format: .markdown, share: true) }
+                                    }.disabled(exportBusy)
                                 }
                                 if library.privateAccess != nil {
                                     Button("Close Locked Notes", systemImage: "lock.fill") { closePrivateAccess() }
@@ -2790,8 +2841,15 @@ struct MobileLibraryView: View {
                     formatMenuButton("Wiki Link", "link.badge.plus", .wikiLink)
                     Menu {
                         formatMenuButton("Insert Table", nil, .createTable)
+                        formatMenuButton("Add Row Above", nil, .tableAddRow, args: ["position": .string("before")])
                         formatMenuButton("Add Row Below", nil, .tableAddRow)
+                        formatMenuButton("Add Column Before", nil, .tableAddColumn, args: ["position": .string("before")])
                         formatMenuButton("Add Column After", nil, .tableAddColumn)
+                        Menu("Align Column") {
+                            ForEach(TableAlignment.allCases, id: \.self) { alignment in
+                                formatMenuButton(alignment.rawValue.capitalized, nil, .tableAlignColumn, args: ["alignment": .string(alignment.rawValue)])
+                            }
+                        }
                         formatMenuButton("Delete Row", nil, .tableDeleteRow)
                         formatMenuButton("Delete Column", nil, .tableDeleteColumn)
                         formatMenuButton("Move Row Up", nil, .tableMoveRow, args: ["direction": .string("up")])
@@ -2849,9 +2907,9 @@ struct MobileLibraryView: View {
 
     private func barIcon(_ name: String, active: Bool = false) -> some View { MobileBarIcon(name: name, active: active) }
 
-    private func tableCommand(_ name: EditorCommandName, request: TableMenuRequest, direction: String? = nil) {
+    private func tableCommand(_ name: EditorCommandName, request: TableMenuRequest, extra: [String: String] = [:]) {
         var args: [String: CommandArgument] = ["menuId": .string(request.menuId)]
-        if let direction { args["direction"] = .string(direction) }
+        for (key, value) in extra { args[key] = .string(value) }
         editor.command(name, args: args); editor.tableMenu = nil
     }
 
@@ -2870,7 +2928,7 @@ struct MobileLibraryView: View {
         let state = editor.formatState ?? .plain
         switch command {
         case .bold, .italic, .underline, .strike, .highlight, .link, .wikiLink, .footnote, .horizontalRule, .insertFile,
-             .createTable, .tableAddRow, .tableAddColumn, .tableDeleteRow, .tableDeleteColumn, .tableMoveRow, .tableMoveColumn:
+             .createTable, .tableAddRow, .tableAddColumn, .tableDeleteRow, .tableDeleteColumn, .tableMoveRow, .tableMoveColumn, .tableAlignColumn:
             return !state.inCode
         case .inlineCode: return !state.inCode || state.active.contains(.inlineCode)
         case .heading, .bulletList, .orderedList, .todo, .toggleTodo, .quote:
@@ -3028,7 +3086,7 @@ struct MobileLibraryView: View {
             UIPrintInteractionController.shared.dismiss(animated: false)
             UIPrintInteractionController.shared.printingItem = nil
         }
-        exportDocument = nil; exporting = false; sharedMarkdown = nil
+        exportDocument = nil; exporting = false; sharedExport = nil
         let closingEditor = editor
         let checkpointHosts = suspendedSketchHosts
         suspendedSketchHosts.removeAll()
@@ -3242,6 +3300,32 @@ struct MobileLibraryView: View {
         let chosen = sceneObservation.items.filter { selectedNotes.contains($0.id) }
         return chosen.isEmpty || chosen.contains { !$0.isPinned }
     }
+    private var canMergeSelection: Bool {
+        selectedNotes.count > 1 && !sceneObservation.items.contains { selectedNotes.contains($0.id) && $0.isLocked }
+    }
+    /// The merged text follows the list's order.
+    private func mergeSelected() {
+        let listed = sceneObservation.items.map(\.id).filter(selectedNotes.contains)
+        let ids = listed + selectedNotes.subtracting(listed).sorted()
+        changeNotes({ try await $0.mergeNotesAfterDraining(ids, in: $1) }) {
+            selectedNotes = []; selecting = false
+        }
+    }
+    private func undoMerge() {
+        changeNotes({ try await $0.undoMergeAfterDraining(in: $1) }) {}
+    }
+    private func changeNotes(_ change: @escaping @MainActor (MobileLibrary, MobileSceneNavigation) async throws -> Void,
+                             then done: @escaping @MainActor () -> Void) {
+        let current = library, navigation = sceneNavigation, generation = library.libraryGeneration
+        Task {
+            do {
+                try await change(current, navigation)
+                if current === library, current.libraryGeneration == generation { done() }
+            } catch {
+                if current === library, !current.isClosed { current.errorMessage = error.localizedDescription }
+            }
+        }
+    }
     private var selectedTag: String? {
         if case .tag(let path) = sceneNavigation.scope { return path }
         return nil
@@ -3282,7 +3366,7 @@ struct MobileLibraryView: View {
         }
     }
 
-    private func exportBatch(ids: [String], format: MobileExportFormat, tagRoot: String? = nil) {
+    private func exportBatch(ids: [String], format: MobileExportFormat, tagRoot: String? = nil, share: Bool = false) {
         guard !exportBusy, !ids.isEmpty else { return }
         exportBusy = true; exportGeneration += 1
         let generation = exportGeneration
@@ -3322,8 +3406,7 @@ struct MobileLibraryView: View {
                 if ids.count == 1, tagRoot == nil, format == .markdown, wrapper.fileWrappers?.count == 1,
                    let (name, file) = wrapper.fileWrappers?.first, file.isRegularFile {
                     guard generation == exportGeneration, !library.appLocked, !Task.isCancelled else { return }
-                    exportDocument = try MobileExportDocument(wrapper: file)
-                    exportName = name; exportType = .plainText; exporting = true
+                    try deliver(file, name: name, type: .plainText, share: share)
                     return
                 }
                 try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true,
@@ -3337,10 +3420,20 @@ struct MobileLibraryView: View {
                 guard generation == exportGeneration, !library.appLocked,
                       !Task.isCancelled else { return }
                 try access.validate()
-                exportDocument = try MobileExportDocument(wrapper: FileWrapper(regularFileWithContents: Data(contentsOf: archive)))
-                exportName = NoteExport.filename(title: tagRoot ?? "Notes") + ".zip"
-                exportType = .zip; exporting = true
+                let title = tagRoot ?? (share ? notes.first?.title : nil) ?? "Notes"
+                try deliver(FileWrapper(regularFileWithContents: Data(contentsOf: archive)),
+                            name: NoteExport.filename(title: title) + ".zip", type: .zip, share: share)
             } catch is CancellationError {} catch { library.errorMessage = error.localizedDescription }
+        }
+    }
+
+    /// A finished export goes to the Files save sheet, or into the share sheet.
+    private func deliver(_ wrapper: FileWrapper, name: String, type: UTType, share: Bool) throws {
+        if share {
+            sharedExport = try MobileSharedExport(wrapper: wrapper, name: name)
+        } else {
+            exportDocument = try MobileExportDocument(wrapper: wrapper)
+            exportName = name; exportType = type; exporting = true
         }
     }
 
@@ -3484,8 +3577,18 @@ struct MobileLibraryView: View {
     }
 }
 
-private extension TagNode {
-    var optionalChildren: [TagNode]? { children.isEmpty ? nil : children }
+/// One shown row of the tag tree; the sidebar holds which tags are open, so Expand All and Collapse All can set it.
+struct MobileTagLine: Identifiable {
+    let node: TagNode
+    let depth: Int
+    var id: SidebarScope { .tag(node.path) }
+
+    static func visible(_ nodes: [TagNode], expanded: Set<String>, depth: Int = 0) -> [MobileTagLine] {
+        nodes.flatMap { node in
+            [MobileTagLine(node: node, depth: depth)]
+                + (expanded.contains(node.id) ? visible(node.children, expanded: expanded, depth: depth + 1) : [])
+        }
+    }
 }
 
 private extension SidebarScope {
@@ -3530,18 +3633,6 @@ private struct MobileInitialSyncProgress: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding()
     }
-}
-
-private struct MobileMarkdownShare: Identifiable {
-    let id = UUID()
-    let text: String
-}
-private struct MobileMarkdownShareView: UIViewControllerRepresentable {
-    let text: String
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [text], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 // The list/editor hardware-keyboard handover is iPad behaviour; iPhone keeps the plain views.

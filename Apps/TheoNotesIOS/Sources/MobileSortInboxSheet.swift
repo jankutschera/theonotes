@@ -36,7 +36,7 @@ struct MobileSortInboxSheet: View {
                     .keyboardShortcut("z")
             }
         }, trailing: {
-            Button("Done") { dismiss() }.disabled(busy || model.undoing)
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy || model.undoing)
         }) {
             List {
                 if let item = model.current {
@@ -109,6 +109,13 @@ struct MobileSortInboxSheet: View {
             }
             .onChange(of: model.notice) { _, notice in
                 if let notice { errorMessage = notice; model.notice = nil }
+            }
+        }
+        .background {
+            // Escape is Done; once nothing is left to sort, Return is too.
+            if model.current == nil {
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).disabled(busy || model.undoing)
+                    .opacity(0).accessibilityHidden(true)
             }
         }
         .interactiveDismissDisabled(busy || model.undoing)
