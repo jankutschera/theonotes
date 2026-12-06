@@ -112,6 +112,9 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
     var headingMenu: HeadingMenuRequest?
     var tableMenu: TableMenuRequest?
     var calloutMenu: CalloutMenuRequest?
+    /// A leftward swipe on the page (iPhone); the scene shows Note Info.
+    var onSwipeToInfo: (() -> Void)?
+    @ObservationIgnored let noteSwipe = MobileNoteSwipe()
     var onOpenNote: ((String) -> Void)?
     var onOpenNoteInNewWindow: ((String) -> Void)?
     /// Bound once by the scene host. Standalone/automation editors retain legacy behavior.
@@ -237,6 +240,9 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
     }
 
     private func bindPage() {
+        noteSwipe.attach(to: webView)
+        noteSwipe.allowed = { [weak self] in self.map { $0.ready && !$0.hasSelection && !$0.privacyClosed } ?? false }
+        noteSwipe.action = { [weak self] in self?.onSwipeToInfo?() }
         webView.configuration.userContentController.addScriptMessageHandler(WeakMobileHandler(self), contentWorld: .page, name: "bridge")
         webView.navigationDelegate = self
     }
@@ -335,7 +341,10 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         attachmentTarget = nil; formatState = nil
         guard session?.noteId != id else { recoveryAttempts = 0; loadNote(); return }
         let next = try library.session(for: id)
-        if recoveredReplacementNoteID != session?.noteId { try session?.flush() }
+        if recoveredReplacementNoteID != session?.noteId {
+            try session?.flush()
+            if let previous = session?.noteId { library.recordHistory(of: previous) }
+        }
         if let listener { session?.removeListener(listener) }
         let replacingNote = session != nil
         library.store.retention.retain(id)
@@ -583,6 +592,16 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         self.selection = SelectionRange(anchor: target, head: target)  // so a second tap does not wait for the page
         hasSelection = false
         send(.selectRange(noteId: session.noteId, anchor: target, head: target))
+    }
+
+    /// Where the caret is, in the page's UTF-16 positions.
+    var caretOffset: Int? { selection?.head }
+
+    func placeCaret(_ offset: Int) {
+        guard ready, let session else { return }
+        selection = SelectionRange(anchor: offset, head: offset)
+        hasSelection = false
+        send(.selectRange(noteId: session.noteId, anchor: offset, head: offset))
     }
 
     /// Where the caret lands, in the page's UTF-16 positions; whole characters only. Nil for a stale selection.

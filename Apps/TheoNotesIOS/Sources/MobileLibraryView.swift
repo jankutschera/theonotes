@@ -170,6 +170,18 @@ import UniformTypeIdentifiers
     }
 }
 
+/// The sheets of the focus layer: one at a time.
+enum MobileFocusSheet: Identifiable {
+    case history(String)
+    case reminder(MobileReminderTarget)
+    var id: String {
+        switch self {
+        case .history(let id): "history:" + id
+        case .reminder(let target): "reminder:" + target.noteId
+        }
+    }
+}
+
 struct MobileLibraryView: View {
     @Bindable var library: MobileLibrary
     @State private var sceneNavigation: MobileSceneNavigation
@@ -297,6 +309,8 @@ struct MobileLibraryView: View {
     @State private var selectedNotes: Set<String> = []
     @State private var showingSettings = false
     @State private var showingQuickOpen = false
+    /// Note History or the reminder sheet.
+    @State private var focusSheet: MobileFocusSheet?
     @State private var showingTemplates = false
     @State private var templateID: String?
     @State private var pendingQuickOpenTemplateGeneration: Int?
@@ -355,6 +369,11 @@ struct MobileLibraryView: View {
     private func configureSceneEditor(_ value: MobileEditor) {
         value.sceneNavigation = sceneNavigation
         value.onOpenNote = { id in library.perform { try reveal(id) } }
+        value.onSwipeToInfo = { [weak value] in
+            guard sceneRegistered, !modalPresented, !library.appLocked, !library.sceneOperationPending else { return }
+            value?.webView.endEditing(true)
+            showingInfo = true
+        }
         if MobileNoteSceneActivation.supportsMultipleWindows {
             value.onOpenNoteInNewWindow = { id in
                 guard sceneRegistered, phase == .active, !library.appLocked,
@@ -1044,7 +1063,7 @@ struct MobileLibraryView: View {
 
     /// A sheet, picker or exporter of this window is up: its own keys apply, ours wait.
     private var modalPresented: Bool {
-        showingSettings || showingQuickOpen || showingTemplates || showingInfo || showingVoice || showingNewSketch ||
+        showingSettings || showingQuickOpen || showingTemplates || showingInfo || focusSheet != nil || showingVoice || showingNewSketch ||
             showingAttachmentEdit || showingCamera || showingDocumentScanner || showingPhotos || importingFile || exporting ||
             editingTag != nil || passwordAction != nil || sortInbox != nil || editor.linkRequest != nil ||
             pendingNotesImport != nil || sharedExport != nil
@@ -1886,7 +1905,7 @@ struct MobileLibraryView: View {
         }
         if request.action == .voice {
             guard voiceSheetRequest == nil, !voiceTeardownInFlight, !attachmentBusy,
-                  !showingSettings, !showingQuickOpen, !showingTemplates, !showingInfo,
+                  !showingSettings, !showingQuickOpen, !showingTemplates, !showingInfo, focusSheet == nil,
                   passwordAction == nil, sharedExport == nil, editingTag == nil, sortInbox == nil,
                   editor.linkRequest == nil, !exporting, editor.previewURL == nil,
                   editor.attachmentTarget == nil, !externalCaptureSheets.isPresented, templateID == nil,
@@ -2131,6 +2150,12 @@ struct MobileLibraryView: View {
         .sheet(isPresented: $showingTemplates, onDismiss: { templateID = nil; handleCapturePresentation() }) { MobileTemplatePicker(library: library, initialID: templateID, navigation: sceneNavigation) }
         .sheet(item: $editingTag, onDismiss: { handleCapturePresentation() }) { MobileTagEditor(library: library, tag: $0, navigation: sceneNavigation) }
         .sheet(isPresented: $showingInfo, onDismiss: { handleCapturePresentation() }) { MobileInfoPanel(library: library, editor: editor, navigation: sceneNavigation) }
+        .sheet(item: $focusSheet, onDismiss: { handleCapturePresentation() }) { sheet in
+            switch sheet {
+            case .history(let id): MobileNoteHistorySheet(library: library, noteID: id, navigation: sceneNavigation)
+            case .reminder(let target): MobileReminderSheet(library: library, target: target)
+            }
+        }
         .sheet(item: $sortInbox, onDismiss: {
             retainedSortInboxes.last?.discardPendingQueue()
             retainedSortInboxes.removeAll { $0.historyCount == 0 && !$0.undoing }
@@ -2390,6 +2415,25 @@ struct MobileLibraryView: View {
             if library.tagUndo != nil {
                 Button("Undo Tag Edit", systemImage: "arrow.uturn.backward") { library.perform { try library.undoTagEdit() } }
             }
+            if sceneNavigation.scope == .notes, sceneNavigation.query.isEmpty, sceneNavigation.workspace == nil, !selecting,
+               let candidate = library.nextUp {
+                MobileNextUpCard(library: library, navigation: sceneNavigation, candidate: candidate)
+                    // A reminder can come due while the list is on screen.
+                    .task {
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(60))
+                            library.refreshNextUp()
+                        }
+                    }
+            }
+            if library.todoUndo != nil {
+                Button("Undo Done", systemImage: "arrow.uturn.backward") {
+                    Task {
+                        do { try await library.undoNextUpDone(in: sceneNavigation) }
+                        catch { library.errorMessage = "The to-do could not be restored. Try again." }
+                    }
+                }.accessibilityIdentifier("undo-done")
+            }
             if library.mergeUndo != nil {
                 Button("Undo Merge", systemImage: "arrow.uturn.backward") { undoMerge() }.accessibilityIdentifier("undo-merge")
             }
@@ -2638,7 +2682,9 @@ struct MobileLibraryView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if editor.typingKind != nil, editor.editable, !typingBarDismissed {
                         MobileTypingBar(editor: editor) { typingBarDismissed = true; editor.webView.endEditing(true) }
-                    } else { formattingBar }
+                    } else {
+                        formattingBar.simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { barSwiped($0.translation) })
+                    }
                 }
                 .onChange(of: editor.typingKind) { _, _ in typingBarDismissed = false }
                 .toolbar {
@@ -2704,8 +2750,14 @@ struct MobileLibraryView: View {
                             Section {
                                 Button("Find in Note", systemImage: "magnifyingglass") { editor.command(.find) }
                             }
-                            // Copy Identifier and Find and Replace in More, so iPhone 17 shows More without scrolling.
+                            // Reminders, history, Copy Identifier and Find and Replace in More, so iPhone 17 shows More without scrolling.
                             Menu("More", systemImage: "ellipsis") {
+                                if let id = sceneNavigation.selectedID, editor.canShare {
+                                    Button("Remind Me…", systemImage: "bell") {
+                                        library.perform { focusSheet = .reminder(try library.reminderTarget(noteID: id, caret: editor.caretOffset)) }
+                                    }
+                                    Button("History", systemImage: "clock.arrow.circlepath") { focusSheet = .history(id) }
+                                }
                                 Button("Copy Identifier", systemImage: "number") { UIPasteboard.general.string = sceneNavigation.selectedID }.keyboardShortcut("i", modifiers: [.command, .shift, .option])
                                 Button("Find and Replace", systemImage: "text.magnifyingglass") { editor.command(.findAndReplace) }.disabled(!editor.editable)
                                 Button("Go Back", systemImage: "arrow.uturn.backward") { library.perform { try navigate(back: true) } }.disabled(!sceneNavigation.history.canGoBack).keyboardShortcut(.leftArrow, modifiers: [.command, .option])
@@ -2760,6 +2812,7 @@ struct MobileLibraryView: View {
                     let generation = detailVisibilityGeneration
                     library.perform {
                         try library.flush()
+                        if let id = editor.session?.noteId { library.recordHistory(of: id) }
                         if phase == .active, !captureTransitionRunning, !library.appLocked, !library.libraryOperationBusy,
                            let id = sceneNavigation.selectedID, library.isActiveCapture(id) {
                             captureTransitionRunning = true
@@ -2785,6 +2838,16 @@ struct MobileLibraryView: View {
                 }
         } else {
             ContentUnavailableView("Your thoughts, at home", systemImage: "doc.text", description: Text("Select a note or start a new one."))
+        }
+    }
+
+    private func barSwiped(_ translation: CGSize) {
+        guard sceneRegistered, !library.appLocked, !library.libraryOperationBusy, !library.sceneOperationPending, !modalPresented else { return }
+        switch MobileBarSwipe.action(for: translation) {
+        case .back: if sceneNavigation.history.canGoBack { library.perform { try navigate(back: true) } }
+        case .forward: if sceneNavigation.history.canGoForward { library.perform { try navigate(back: false) } }
+        case .quickOpen: showingQuickOpen = true
+        case nil: break
         }
     }
 
@@ -3080,7 +3143,7 @@ struct MobileLibraryView: View {
         MobilePrivacyShield.cover(in: sceneWindow.window)
         showingSettings = false; editingTag = nil; passwordAction = nil
         pendingLockID = nil; pendingRemoveLockID = nil; importingFile = false
-        showingInfo = false; showingQuickOpen = false; showingTemplates = false; templateID = nil; pendingQuickOpenTemplateGeneration = nil
+        showingInfo = false; focusSheet = nil; showingQuickOpen = false; showingTemplates = false; templateID = nil; pendingQuickOpenTemplateGeneration = nil
         exportGeneration += 1; exportTask?.cancel(); exportTask = nil; exportBusy = false
         if privacyCloseRevokesSharedAccess {
             UIPrintInteractionController.shared.dismiss(animated: false)
@@ -3272,7 +3335,7 @@ struct MobileLibraryView: View {
                   phase == .active, applicationState() == .active, !lifecycleSuspended, !privacyCloseInFlight,
                   !library.appLocked, !library.sceneEditorAdmissionBlocked, !attachmentBusy,
                   !showingSettings, !showingQuickOpen, !showingTemplates, passwordAction == nil,
-                  !showingInfo, editingTag == nil, sortInbox == nil, !showingVoice,
+                  !showingInfo, focusSheet == nil, editingTag == nil, sortInbox == nil, !showingVoice,
                   target.previewURL == nil, target.attachmentTarget == nil, target.linkRequest == nil,
                   !externalCaptureSheets.isPresented else { return }
             if let responder = MobileShortcutRouter.firstResponder(editorView: target.webView),

@@ -6,6 +6,7 @@ import CoreSpotlight
 import TheoNotesCore
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct TheoNotesIOSApp: App {
@@ -25,6 +26,8 @@ struct TheoNotesIOSApp: App {
         var paths = AppPaths.production
         var resetError: (any Error)?
         var shortcutUITesting = false
+        // Set before launch ends, so a tapped reminder that starts the app arrives.
+        UNUserNotificationCenter.current().delegate = MobileReminderDelegate.shared
         #if DEBUG && targetEnvironment(simulator)
         // Shortcuts cold-launches without our UI-test arguments. This opt-in is confined
         // to debug simulators, so system-driven test launches keep using the fixture library.
@@ -61,6 +64,7 @@ struct TheoNotesIOSApp: App {
             MobileWatchConnectivity.shared.connect(current)
             current.watchPrivacyDidChange = { MobileWatchConnectivity.shared.privacyChanged() }
             current.watchWillRestrictAccess = { MobileWatchConnectivity.shared.redact() }
+            Self.connectReminders(current)
             // A URLSession relaunch can precede any scene becoming visible.
             _ = MobilePrivateServerSync.controller(for: current)
             Task { await current.drainShareInboxOnActivation() }
@@ -80,6 +84,18 @@ struct TheoNotesIOSApp: App {
             MobileSystemNavigation.connection.connect(nil)
             _startupError = State(initialValue: [error.localizedDescription, publicationError].compactMap { $0 }.joined(separator: " "))
         }
+    }
+
+    @MainActor private static func connectReminders(_ library: MobileLibrary) {
+        MobileReminderDelegate.shared.library = library
+        #if DEBUG
+        // A headless simulator may never show the permission prompt; UI tests post no real notification.
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+            library.startReminders(center: MobileSilentNotificationCenter())
+            return
+        }
+        #endif
+        library.startReminders(center: MobileLiveNotificationCenter())
     }
 
     @MainActor private static func makeCloudController(for library: MobileLibrary) -> MobileCloudSyncController? {
@@ -166,6 +182,7 @@ struct TheoNotesIOSApp: App {
                                 current.watchPrivacyDidChange = { MobileWatchConnectivity.shared.privacyChanged() }
                                 current.watchWillRestrictAccess = { MobileWatchConnectivity.shared.redact() }
                                 _ = MobilePrivateServerSync.controller(for: current)
+                                Self.connectReminders(current)
                                 callbacks = MobileXCallbackController(library: current)
                                 let next = Self.makeCloudController(for: current)
                                 cloud = next
@@ -253,6 +270,7 @@ struct TheoNotesIOSApp: App {
         do {
             try MobileSystemNavigation.drain(ready: phase == .active)
             try await MobileSystemNavigation.connection.drainCaptures(library, ready: phase == .active)
+            if phase == .active { await library.reminders?.resumePendingTap() }
         }
         catch is CancellationError {}
         catch { library.errorMessage = error.localizedDescription }
