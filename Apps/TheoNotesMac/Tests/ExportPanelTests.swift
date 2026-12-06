@@ -39,8 +39,9 @@ import Testing
         let expected: [String] = switch format {
         case .markdown: ["Include attachments", "Put images inside the file"]
         case .html: ["Include attachments", "Convert note links to HTML links", "Put images inside the file"]
-        case .textBundle, .rtf, .docx: ["Include attachments"]
-        case .pdf, .plainText, .jpeg: []
+        case .textBundle: ["Include attachments"]
+        case .rtf, .docx: ["Include pictures"]
+        case .pdf, .plainText, .jpeg, .epub: []
         }
         #expect(titles(accessory.view) == expected)
         #expect((popup(accessory.view, label: "Theme:") != nil) == (format == .pdf || format == .jpeg))
@@ -56,6 +57,20 @@ import Testing
         #expect(links.isEnabled && !several.settings.mergeIntoOneFile)
         merge.performClick(nil)
         #expect(several.settings.mergeIntoOneFile && !links.isEnabled)
+    }
+
+    /// Several notes as ePub are always one book (C1): the box says so, and the choice for the
+    /// other formats comes back with them.
+    @Test func severalNotesAsEPubAreOneBook() throws {
+        let accessory = ExportPanelAccessory(
+            settings: ExportSettings(format: .epub, keepTags: true, offersMerge: true), lightThemeName: "Default")
+        let box = try #require(controls(in: accessory.view).compactMap { $0 as? NSButton }.first { $0.title == "One book, a chapter for each note" })
+        #expect(box.state == .on && !box.isEnabled)
+        #expect(!accessory.settings.mergeIntoOneFile)
+        let formats = try #require(popup(accessory.view, label: "Format:"))
+        formats.selectItem(withTitle: "Markdown")
+        _ = formats.target?.perform(formats.action, with: formats)
+        #expect(box.title == "Merge into one file" && box.state == .off && box.isEnabled)
     }
 
     @Test func imagesInsideTheFileIsGreyWhileAttachmentsAreOff() {
@@ -93,7 +108,7 @@ import Testing
         let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["THEONOTES_SNAPSHOT_DIR"]))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for format in [ExportFormat.markdown, .html, .pdf, .rtf, .plainText, .docx, .jpeg] {
+            for format in ExportFormat.allCases {
                 let (alert, _) = ExportPanel.formatAlert(
                     title: "Export Note", settings: ExportSettings(format: format, keepTags: true), lightThemeName: "Default")
                 alert.window.appearance = NSAppearance(named: appearance)
@@ -111,6 +126,15 @@ import Testing
             try Self.write(accessory.view, appearance: appearance, to: directory.appendingPathComponent("export-accessory-merge-\(name).png"))
             host.contentView = nil
             host.close()
+            let book = ExportPanelAccessory(
+                settings: ExportSettings(format: .epub, keepTags: true, offersMerge: true), lightThemeName: "Default")
+            let bookHost = NSWindow(contentRect: book.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            bookHost.isReleasedWhenClosed = false
+            bookHost.appearance = NSAppearance(named: appearance)
+            bookHost.contentView = book.view
+            try Self.write(book.view, appearance: appearance, to: directory.appendingPathComponent("export-accessory-epub-\(name).png"))
+            bookHost.contentView = nil
+            bookHost.close()
         }
     }
 

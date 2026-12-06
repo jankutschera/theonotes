@@ -8,7 +8,7 @@ import TheoNotesCore
 /// format and its options ("Convert note links to HTML links" and "Embed images" for HTML
 /// only, a theme for PDF and JPG; A9: "Include attachments" for Markdown, TextBundle, HTML, Rich
 /// Text (pictures make an RTFD package) and Word, "Put images inside the file" for Markdown only;
-/// B1: "Merge into one file" when there are several notes).
+/// B1: "Merge into one file" when there are several notes, which as ePub are always one book).
 ///
 /// One note asks the other way round (W1): the same options in a small chooser first, then a
 /// plain folder panel.
@@ -171,7 +171,6 @@ final class ExportPanelAccessory: NSObject {
         attachmentsCheckbox.state = settings.includeAttachments ? .on : .off
         markdownEmbedCheckbox.state = settings.markdownEmbedImages ? .on : .off
         mergeCheckbox.state = settings.mergeIntoOneFile ? .on : .off
-        attachmentsCheckbox.setAccessibilityLabel("Include attachments")
 
         let formatLabel = NSTextField(labelWithString: "Format:")
         // VoiceOver reads the visible label as the popup's name.
@@ -228,6 +227,13 @@ final class ExportPanelAccessory: NSObject {
         let format = selectedFormat
         linksCheckbox.isHidden = format != .html
         attachmentsCheckbox.isHidden = ![.markdown, .textBundle, .html, .rtf, .docx].contains(format)
+        // Rich Text and Word carry the pictures only.
+        attachmentsCheckbox.title = format == .rtf || format == .docx ? "Include pictures" : "Include attachments"
+        // Several notes as ePub are always one book (C1).
+        let isBook = format == .epub
+        mergeCheckbox.title = isBook ? "One book, a chapter for each note" : "Merge into one file"
+        mergeCheckbox.isEnabled = !isBook
+        mergeCheckbox.state = isBook || settings.mergeIntoOneFile ? .on : .off
         markdownEmbedCheckbox.superview?.isHidden = format != .markdown
         embedCheckbox.superview?.isHidden = format != .html
         // Nothing to put inside the file while attachments are left out.
@@ -253,7 +259,8 @@ final class ExportPanelAccessory: NSObject {
         settings.includeAttachments = attachmentsCheckbox.state == .on
         settings.markdownEmbedImages = markdownEmbedCheckbox.state == .on
         settings.pdfThemeId = themePopup.selectedItem?.representedObject as? String
-        if settings.offersMerge { settings.mergeIntoOneFile = mergeCheckbox.state == .on }
+        // Disabled while ePub is selected: its state is not the user's choice then.
+        if settings.offersMerge, mergeCheckbox.isEnabled { settings.mergeIntoOneFile = mergeCheckbox.state == .on }
         refresh()
     }
 }

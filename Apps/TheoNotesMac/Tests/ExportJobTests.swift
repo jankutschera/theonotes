@@ -132,6 +132,13 @@ import Testing
         case .rtf:
             #expect(try packageText(file).hasPrefix("{\\rtf1"))
             #expect(contents(out) == ["Export Me.rtfd"])
+        case .epub:
+            // A ZIP whose first entry says what it is, with the chapter and the picture inside.
+            let book = try Data(contentsOf: file)
+            #expect(book.subdata(in: 30..<58) == Data("mimetypeapplication/epub+zip".utf8))
+            #expect(String(decoding: book, as: UTF8.self).contains("<strong>bold words</strong>"))
+            #expect(String(decoding: book, as: UTF8.self).contains("OEBPS/images/image-1.png"))
+            #expect(contents(out) == ["Export Me.epub"])
         case .docx:
             let parts = try DocxExportTests.parts(file)
             #expect(parts.contains("word/media/image1.png"), "the picture is in the file")
@@ -472,7 +479,7 @@ import Testing
         #expect(contents(out) == ["First." + format.fileExtension, "Third." + format.fileExtension].sorted())
     }
 
-    @Test(arguments: ExportFormat.allCases)
+    @Test(arguments: ExportFormat.allCases.filter { $0 != .epub })
     func oneFailingNoteDoesNotStopTheRun(_ format: ExportFormat) async throws {
         let one = try add("One\n\nFirst.\n", 1)
         let two = try add("Two\n\nSecond.\n", 2)
@@ -632,8 +639,8 @@ import Testing
     }
 
     @Test func formatsHaveTitlesAndExtensions() {
-        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Word (DOCX)", "JPG Image"])
-        #expect(ExportFormat.allCases.map(\.fileExtension) == ["md", "textbundle", "html", "pdf", "rtf", "txt", "docx", "jpg"])
+        #expect(ExportFormat.allCases.map(\.title) == ["Markdown", "TextBundle", "HTML", "PDF", "Rich Text", "Plain Text", "Word (DOCX)", "JPG Image", "ePub"])
+        #expect(ExportFormat.allCases.map(\.fileExtension) == ["md", "textbundle", "html", "pdf", "rtf", "txt", "docx", "jpg", "epub"])
         #expect(ExportFormat.allCases.map(\.id) == ExportFormat.allCases.map(\.rawValue))
     }
 }

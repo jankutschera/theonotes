@@ -6,7 +6,7 @@ import Darwin
 import Foundation
 
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg
+    case markdown, textBundle, html, pdf, rtf, plainText, docx, jpeg, epub
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .rtf: "Rich Text"
         case .docx: "Word (DOCX)"
         case .jpeg: "JPG Image"
+        case .epub: "ePub"
         }
     }
 
@@ -33,6 +34,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .rtf: "rtf"
         case .docx: "docx"
         case .jpeg: "jpg"
+        case .epub: "epub"
         }
     }
 
@@ -42,7 +44,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .markdown: .markdown
         case .textBundle: .textBundle
         case .plainText: .plainText
-        case .html, .pdf, .rtf, .docx, .jpeg: nil
+        case .html, .pdf, .rtf, .docx, .jpeg, .epub: nil
         }
     }
 }
@@ -89,8 +91,10 @@ struct ExportJob {
     private var store: NoteStore
     private var paths: AppPaths
     private var database: AppDatabase
-    /// A merged export's notes in the user's library: a lock on any of them stops the file.
+    /// A merged export's or an e-book's notes in the user's library: a lock on any of them stops the file.
     private var sourceIDs: [String] = []
+    /// The finished e-book, ready to be staged and placed.
+    private var book: Book?
     /// Called with the file or folder about to be written into the stage, after the lock check passed
     /// (a test seam: what a locked run must never reach).
     var beforeStageWrite: @MainActor (URL) -> Void = { _ in }
@@ -103,6 +107,13 @@ struct ExportJob {
         store = environment.store
         paths = environment.paths
         database = environment.database
+    }
+
+    private struct Book {
+        var data: Data
+        var missing: [String]
+        var createdAt: Date
+        var modifiedAt: Date
     }
 
     /// One planned item that was built in the stage and waits to be moved: the names to move,
@@ -129,7 +140,12 @@ struct ExportJob {
     ) async -> ExportJobReport {
         var seen = Set<String>()
         let ids = plan.items.map(\.noteId).filter { seen.insert($0).inserted }
-        if settings.mergeIntoOneFile, ids.count > 1 {
+        // Several notes as ePub are one book (C1), whatever the merge box says.
+        if settings.format == .epub, book == nil, !ids.isEmpty {
+            return await runBook(plan, ids: ids, settings: settings, destination: destination,
+                                 progress: progress, isCancelled: isCancelledByCaller)
+        }
+        if settings.mergeIntoOneFile, ids.count > 1, settings.format != .epub {
             return await runMerged(plan, ids: ids, settings: settings, destination: destination,
                                    progress: progress, isCancelled: isCancelledByCaller)
         }
@@ -271,6 +287,69 @@ struct ExportJob {
         }
     }
 
+    // MARK: - E-books
+
+    /// One ePub of the planned notes, a chapter each in plan order: the page renders every chapter,
+    /// then the file is staged and placed like any other. A tag export's book takes the tag's name,
+    /// one note's its title.
+    private func runBook(
+        _ plan: ExportPlan.Result, ids: [String], settings: ExportSettings, destination: URL,
+        progress: (Int, Int) -> Void, isCancelled: () -> Bool
+    ) async -> ExportJobReport {
+        var report = ExportJobReport(destination: destination)
+        report.skippedLocked = plan.skippedLocked.count
+        let appLock = environment.appLock
+        let generation = appLock.generation
+        func stopped() -> Bool { isCancelled() || Task.isCancelled || !appLock.isCurrent(generation) }
+        guard !stopped() else { return report }
+        do {
+            var notes: [Note] = []
+            for id in ids {
+                try environment.existingSession(for: id)?.flush()
+                guard let note = try store.note(id: id) else { throw StoreError.noteNotFound(id: id) }
+                if note.isLocked { report.skippedLocked += 1 } else { notes.append(note) }
+            }
+            guard !notes.isEmpty else { return report }
+            let export = try EpubExport(notes: notes, store: store, paths: paths, keepTags: settings.keepTags)
+            var pages: [EpubWriter.Page] = []
+            progress(0, notes.count)
+            for request in export.requests {
+                guard !stopped() else { return report }
+                pages.append(try await renderer.epubPage(request))
+                progress(pages.count, notes.count)
+                await Task.yield()
+            }
+            guard !stopped() else { return report }
+            let tag = plan.items.compactMap(\.folder.first).first
+            let title = EpubExport.title(noteTitles: notes.map(\.title), tag: tag)
+            // Reading the pictures and zipping: not on the main actor.
+            let made = try await Task.detached(priority: .userInitiated) { [pages] in
+                try export.data(title: title, pages: pages)
+            }.value
+            var job = self
+            job.sourceIDs = notes.map(\.id)
+            job.book = Book(
+                data: made.data, missing: made.missingAttachments,
+                createdAt: notes.map(\.createdAt).min()!, modifiedAt: notes.map(\.modifiedAt).max()!)
+            let one = ExportPlan.Result(items: [ExportItem(noteId: notes[0].id, folder: [], stem: ExportNaming.stem(forTitle: title))])
+            var result = await job.run(one, settings: settings, destination: destination,
+                                       progress: { _, _ in }, isCancelled: isCancelled)
+            result.skippedLocked += report.skippedLocked
+            result.merged = result.exported > 0 && notes.count > 1 ? notes.count : 0
+            return result
+        } catch is CancellationError {
+            return report
+        } catch RenderError.cancelled {
+            return report
+        } catch ExportError.noteLocked {
+            report.skippedLocked += 1
+            return report
+        } catch {
+            report.errors.append("export: \(Self.message(error))")
+            return report
+        }
+    }
+
     /// Throws when a note of a merged file has been locked (or deleted) in the library.
     private func checkSources() throws {
         for id in sourceIDs where try environment.store.note(id: id)?.isLocked != false {
@@ -294,8 +373,11 @@ struct ExportJob {
         let options = ExportOptions(
             keepTags: settings.keepTags, includeAttachments: settings.includeAttachments,
             embedImages: settings.markdownEmbedImages)
-        guard let note = try store.note(id: item.noteId) else { throw StoreError.noteNotFound(id: item.noteId) }
-        if note.isLocked { throw ExportError.noteLocked(id: note.id) }
+        guard var stored = try store.note(id: item.noteId) else { throw StoreError.noteNotFound(id: item.noteId) }
+        if stored.isLocked { throw ExportError.noteLocked(id: stored.id) }
+        // The file of a book carries the dates of its notes, not of the first one.
+        if let book { (stored.createdAt, stored.modifiedAt) = (book.createdAt, book.modifiedAt) }
+        let note = stored
         if let fileFormat = settings.format.fileFormat {
             let files = try await offMainActor(noteId: note.id, mayWrite: mayWrite) {
                 try exporter.write(item, format: fileFormat, under: stage, options: options)
@@ -399,6 +481,13 @@ struct ExportJob {
                     of: #"<img[^>]*\salt="([^"]*)"[^>]*>"#, with: "[$1]", options: .regularExpression)
                 try RichText.rtfData(fromFragment: html).write(to: file)
             }
+            units = [file.lastPathComponent]
+        case .epub:
+            guard let book else { break }
+            let file = folder.appendingPathComponent(item.stem + ".epub")
+            try checkpoint(file)
+            try book.data.write(to: file)
+            missing += book.missing
             units = [file.lastPathComponent]
         case .markdown, .textBundle, .plainText:
             break

@@ -102,3 +102,28 @@ jobs:
           name: mac-snapshots
           path: ${{ runner.temp }}/mac-snapshots
           if-no-files-found: ignore
+
+  epubcheck:
+    name: ePub books (epubcheck)
+    needs: apple
+    runs-on: ubuntu-latest # Java is preinstalled
+    timeout-minutes: 10
+    steps:
+      # The books the Mac app tests export (Apps/TheoNotesMac/Tests/EpubExportTests.swift).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-snapshots
+          path: ${{ runner.temp }}/mac-snapshots
+      # EPUBCheck (BSD-3-Clause) is a test tool only; nothing of it is built into or shipped with the apps.
+      - name: Fetch EPUBCheck 5.4.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfLO https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip
+          echo "33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c  epubcheck-5.4.0.zip" | sha256sum -c -
+          unzip -q epubcheck-5.4.0.zip
+      - name: Check every exported book
+        working-directory: ${{ runner.temp }}
+        run: |
+          books=(mac-snapshots/epub/*.epub)
+          if [ ! -f "${books[0]}" ] || [ "${#books[@]}" -lt 3 ]; then echo "expected at least 3 books, found: ${books[*]}"; exit 1; fi
+          for book in "${books[@]}"; do java -jar epubcheck-5.4.0/epubcheck.jar --failonwarnings "$book"; done

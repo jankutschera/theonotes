@@ -27,9 +27,16 @@ declare global {
       render(request: unknown): Promise<RenderResult>;
       /** The rendered `richText` body as a document model (doc-model.ts), for Word export. */
       docModel(request: unknown): Promise<DocModel>;
+      /** The rendered `document` body as one XML element, for ePub export (EpubWriter.swift). */
+      xhtml(request: unknown): Promise<XHTMLResult>;
     };
   }
 }
+
+export type XHTMLResult = { xhtml: string; css: string; headings: RenderResult["headings"] };
+
+/** Over export.css in an e-book: the reader sets the text size and the page width. */
+const bookStyle = "body { font-size: 1em; }\n.bc-export { max-width: none; padding: 0; }\n.bc-missing-image { font-style: italic; }\n";
 
 const renderers = (appearance: RenderRequest["appearance"]): BlockRenderers => ({
   math: async (tex, display) => {
@@ -141,5 +148,13 @@ window.baerchenExport = {
     queued(async () => {
       await render(request);
       return docModel(document.getElementById("export-root")!);
+    }),
+  xhtml: (request) =>
+    queued(async () => {
+      const { headings } = await render(request);
+      const body = document.getElementById("export-root")!.cloneNode(true) as HTMLElement;
+      body.removeAttribute("id");
+      // `render` has checked the request.
+      return { xhtml: new XMLSerializer().serializeToString(body), css: exportStyle(request as RenderRequest) + bookStyle, headings };
     }),
 };
