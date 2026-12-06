@@ -13,6 +13,8 @@ words "ADHD" or "ADHS" (whole words, any case). Internal names (code identifiers
 names, spec files) may describe the feature and are not scanned.
 
 Scope:
+  Bear rule     README*.md, docs/**/*.md, docs/store/**, release-notes/*.md, website/**: a sentence naming
+                Bear needs another import source (Evernote, Notion, Apple Notes) before it
   whole files   Apps/**/Info.plist, *.strings, *.xcstrings, *.entitlements; Fixtures/cli/help-prose.json,
                 Fixtures/mcp/descriptions.json, Fixtures/mcp/extension-tools.json; website/**; docs/store/**; release-notes/*.md;
                 the bundled getting started notes (Packages/TheoNotesCore/Sources/TheoNotesCore/Resources/getting-started-*.md)
@@ -56,6 +58,20 @@ SWIFT_GLOBS = [
     "Packages/TheoNotesCore/Sources/TheoNotesCore/Focus/**/*.swift",
     "Packages/TheoNotesCore/Sources/TheoNotesVoice/**/*.swift",
 ]
+# Bear rule (Jan, 2026-11-25): public prose may name Bear only next to other import sources and never
+# first, so the app does not read as if it started from Bear's idea. Code identifiers (bear-oracle,
+# BearImporter, file paths) are not prose: the match skips word characters, hyphens and dots around it.
+BEAR_PATTERN = re.compile(r"(?<![\w./-])Bear(?![\w/-])")
+OTHER_SOURCES = re.compile(r"Evernote|Notion|Apple\s+Notes|Apple\s+Notizen")
+# Block-level HTML tags end a sentence; each is replaced by ". " plus spaces so offsets and line numbers hold.
+HTML_BLOCK_TAG = re.compile(r"</?(?:p|div|li|ul|ol|h[1-6]|br|section|article|header|footer|tr|td|th|title|blockquote)\b[^>]*>", re.I)
+BEAR_GLOBS = ["README*.md", "docs/**/*.md", "docs/store/**/*", "release-notes/*.md", "website/**/*"]
+# Allowlist: (relative path, first 40 chars of the sentence) pairs that may name Bear alone. Empty on purpose.
+BEAR_ALLOW = set()
+# Soft line breaks stay inside a sentence; blank lines, headings, list items, quotes and table rows split.
+SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
+BLOCK_START = re.compile(r"\s*(?:[-*+>#|]|\d+\.)(?:\s|$)")
+HEADING = re.compile(r"\s*#+(?:\s|$)")
 PROJECT_SETTING = re.compile(r"^\s*(INFOPLIST_KEY_\w+|PRODUCT_NAME)\s*:\s*(.*)$")
 
 
@@ -227,6 +243,31 @@ def swift_literals(source):
     return found
 
 
+def sentence_spans(text):
+    """(offset, sentence) pairs: lines are joined into blocks, blocks split at sentence ends."""
+    block, start, prev_heading, pos = [], 0, False, 0
+    blocks = []
+    for line in text.split("\n"):
+        if block and (not line.strip() or prev_heading or BLOCK_START.match(line)):
+            blocks.append((start, "\n".join(block)))
+            block = []
+        if line.strip():
+            if not block:
+                start = pos
+            block.append(line)
+        prev_heading = bool(HEADING.match(line))
+        pos += len(line) + 1
+    if block:
+        blocks.append((start, "\n".join(block)))
+    for base, body in blocks:
+        at = 0
+        for part in SENTENCE_END.split(body):
+            offset = base + body.index(part, at)
+            at = offset - base + len(part)
+            if part:
+                yield offset, part
+
+
 def scan(root):
     """All findings under `root` as (relative path, line, kind, matched word)."""
     findings = []
@@ -242,6 +283,24 @@ def scan(root):
         starts = line_starts(text)
         for match in PATTERN.finditer(text):
             findings.append((str(path.relative_to(root)), line_at(starts, match.start()), "file", match.group(0)))
+
+    for path in files(root, BEAR_GLOBS):
+        text = read_text(path)
+        if text is None:
+            continue
+        rel = str(path.relative_to(root))
+        starts = line_starts(text)
+        if path.suffix.lower() in (".html", ".htm"):
+            text = HTML_BLOCK_TAG.sub(lambda m: (". " + " " * len(m.group(0)))[:len(m.group(0))] if len(m.group(0)) >= 2 else m.group(0), text)
+        for offset, sentence in sentence_spans(text):
+            bear = BEAR_PATTERN.search(sentence)
+            if not bear or (rel, sentence[:40]) in BEAR_ALLOW:
+                continue
+            other = OTHER_SOURCES.search(sentence)
+            if not other:
+                findings.append((rel, line_at(starts, offset + bear.start()), "bear alone", "Bear"))
+            elif bear.start() < other.start():
+                findings.append((rel, line_at(starts, offset + bear.start()), "bear listed first", "Bear"))
 
     project = root / "project.yml"
     if project.is_file():
@@ -292,6 +351,7 @@ def self_test():
         write(root, "project.yml", "settings:\n  INFOPLIST_KEY_CFBundleDisplayName: Theo Notes\n  OTHER_KEY: adhd\n")
         write(root, "docs/store/listing.txt", "Capture and return.\n")
         write(root, "website/index.html", "<p>Notes</p>\n")
+        write(root, "README.md", "Import from Apple Notes, Evernote, Notion and Bear.\n\nThe bear-oracle tool and Fixtures/Bear/x are code.\n")
         clean = scan(root)
         if clean:
             failures.append(f"clean tree reported: {clean}")
@@ -322,6 +382,19 @@ def self_test():
                 failures.append(f"{name}: expected {relative}:{line}, got {result}")
             elif any(r[0] != relative for r in result):
                 failures.append(f"{name}: unrelated file reported: {result}")
+        # Bear rule: alone and first-in-list are reported, a late mention is not.
+        for name, text, line, *where in (("bear alone", "Fine.\nImport your notes from Bear.\n", 2),
+                                 ("bear first", "Import from Bear, Evernote and Notion.\n", 1),
+                                 ("bear after heading", "## Import from Evernote\nImport from Bear.\n", 2),
+                                 ("bear after wrapped name", "Import from Apple\nNotes and Bear.\n\nBear alone.\n", 4),
+                                 ("bear in html", "<p>Import from Evernote.</p>\n<p>Import from Bear.</p>\n", 2, "website/bad.html"),
+                                 ("bear after wrap", "Import from Evernote, Notion and\nBear.\n\nBear alone.\n", 4)):
+            fresh = Path(cases) / name.replace(" ", "_")
+            shutil.copytree(root, fresh)
+            target = where[0] if where else "docs/bad.md"
+            write(fresh, target, text)
+            if not any(r[0] == target and r[1] == line and r[2].startswith("bear") for r in scan(fresh)):
+                failures.append(f"{name}: not reported")
         # Encodings of a .strings file: each must be decoded and the word found.
         encodings = {
             "utf-16 with BOM": "utf-16",

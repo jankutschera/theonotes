@@ -77,4 +77,4 @@ Es braucht eine bestehende Theo-Notes-Bibliothek und legt selbst keine an. Stand
 
 Bauanleitung, Lizenz (GPL-3.0-only), Markenhinweise und Regeln fürs Mitmachen stehen im [englischen README](../../README.md). Diese Übersetzung kann hinter dem englischen Original zurückliegen; im Zweifel gilt das Original.
 
-Name, Logo und App-Symbol von „Theo Notes“ sind Marken der True Brew Birdie Ltd. und nicht von der GPL umfasst. Bear, Evernote, Notion, Obsidian und Apple Notizen sind Marken ihrer jeweiligen Inhaber; Theo Notes ist mit ihnen nicht verbunden. Claude ist eine Marke von Anthropic; Theo Notes ist mit Anthropic nicht verbunden.
+Name, Logo und App-Symbol von „Theo Notes“ sind Marken der True Brew Birdie Ltd. und nicht von der GPL umfasst. Evernote, Notion, Bear, Obsidian und Apple Notizen sind Marken ihrer jeweiligen Inhaber; Theo Notes ist mit ihnen nicht verbunden. Claude ist eine Marke von Anthropic; Theo Notes ist mit Anthropic nicht verbunden.
