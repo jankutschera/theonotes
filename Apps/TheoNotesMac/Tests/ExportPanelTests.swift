@@ -17,6 +17,11 @@ import Testing
         }
     }
 
+    /// Hidden ones too.
+    private func every(in view: NSView) -> [NSControl] {
+        view.subviews.flatMap { sub in ((sub as? NSControl).map { [$0] } ?? []) + every(in: sub) }
+    }
+
     private func titles(_ view: NSView) -> [String] {
         controls(in: view).compactMap { $0 as? NSButton }.filter { !($0 is NSPopUpButton) }.map(\.title)
     }
@@ -64,13 +69,14 @@ import Testing
     @Test func severalNotesAsEPubAreOneBook() throws {
         let accessory = ExportPanelAccessory(
             settings: ExportSettings(format: .epub, keepTags: true, offersMerge: true), lightThemeName: "Default")
-        let box = try #require(controls(in: accessory.view).compactMap { $0 as? NSButton }.first { $0.title == "One book, a chapter for each note" })
-        #expect(box.state == .on && !box.isEnabled)
+        let box = try #require(every(in: accessory.view).compactMap { $0 as? NSButton }.first { $0.title == "Merge into one file" })
+        let note = try #require(every(in: accessory.view).compactMap { $0 as? NSTextField }.first { $0.stringValue == "One book, a chapter for each note" })
+        #expect(box.isHidden && !note.isHidden)
         #expect(!accessory.settings.mergeIntoOneFile)
         let formats = try #require(popup(accessory.view, label: "Format:"))
         formats.selectItem(withTitle: "Markdown")
         _ = formats.target?.perform(formats.action, with: formats)
-        #expect(box.title == "Merge into one file" && box.state == .off && box.isEnabled)
+        #expect(!box.isHidden && note.isHidden && box.state == .off)
     }
 
     @Test func imagesInsideTheFileIsGreyWhileAttachmentsAreOff() {

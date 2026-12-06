@@ -19,7 +19,7 @@ const TEXT = [
   "",
   "## Plan & <pack>",
   "",
-  "Inline $E = mc^2$, a [[Second]] link and ==marks==.[^1]",
+  "Inline $E = mc^2$, a [[Second]] link, [[Elsewhere]] and ==marks==.[^1]",
   "",
   "- [x] done",
   "",
@@ -52,7 +52,7 @@ const request = {
   appearance: "light",
   typography: {},
   attachmentSources: { "p.png": `data:image/png;base64,${imagePNGBase64}` },
-  wikiLinks: [{ href: "chapter-2.xhtml" }],
+  wikiLinks: [{ href: "chapter-2.xhtml" }, null],
 };
 
 test("a note becomes one well-formed XHTML element with its stylesheet and headings", async ({ page }) => {
@@ -74,5 +74,8 @@ test("a note becomes one well-formed XHTML element with its stylesheet and headi
   expect(result.css).toContain("color-scheme:light");
   // A reader sets the text size and the page width, not the note's typography.
   expect(result.css).toMatch(/body \{ font-size: 1em; \}/);
+  // A note that is not in the book is plain text: nothing that looks like a link to tap.
+  expect(result.xhtml).toContain('<span class="bc-wikilink">Elsewhere</span>');
+  expect(result.css).toContain(".bc-export span.bc-wikilink { color: inherit; text-decoration: none; }");
   if (process.env.EPUB_PAGE_OUT) writeFileSync(process.env.EPUB_PAGE_OUT, JSON.stringify(result));
 });

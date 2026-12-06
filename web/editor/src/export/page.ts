@@ -36,7 +36,13 @@ declare global {
 export type XHTMLResult = { xhtml: string; css: string; headings: RenderResult["headings"] };
 
 /** Over export.css in an e-book: the reader sets the text size and the page width. */
-const bookStyle = "body { font-size: 1em; }\n.bc-export { max-width: none; padding: 0; }\n.bc-missing-image { font-style: italic; }\n";
+const bookStyle = [
+  "body { font-size: 1em; }",
+  ".bc-export { max-width: none; padding: 0; }",
+  ".bc-export span.bc-wikilink { color: inherit; text-decoration: none; }",
+  ".bc-missing-image { font-style: italic; }",
+  "",
+].join("\n");
 
 const renderers = (appearance: RenderRequest["appearance"]): BlockRenderers => ({
   math: async (tex, display) => {

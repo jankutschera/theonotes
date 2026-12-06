@@ -128,6 +128,8 @@ final class ExportPanelAccessory: NSObject {
     private let themeLabel = NSTextField(labelWithString: "Theme:")
     private let themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let mergeCheckbox = NSButton(checkboxWithTitle: "Merge into one file", target: nil, action: nil)
+    /// Stands where the merge box is for ePub: there is nothing to choose.
+    private let bookNote = NSTextField(labelWithString: "One book, a chapter for each note")
     private let optionsStack = NSStackView()
 
     /// The popup's first item: the light-slot theme, which is also what a nil id means.
@@ -196,7 +198,10 @@ final class ExportPanelAccessory: NSObject {
         let embedRow = Self.indented(embedCheckbox)
         markdownEmbedRow.identifier = NSUserInterfaceItemIdentifier("markdownEmbedRow")
         embedRow.identifier = NSUserInterfaceItemIdentifier("embedRow")
-        let offered: [NSView] = settings.offersMerge ? [mergeCheckbox] : []
+        bookNote.textColor = .secondaryLabelColor
+        // One row for both, so the fixed height counts it once.
+        bookNote.isHidden = true
+        let offered: [NSView] = settings.offersMerge ? [NSStackView(views: [mergeCheckbox, bookNote])] : []
         optionsStack.setViews([formatRow, attachmentsCheckbox, markdownEmbedRow, linksCheckbox, embedRow, themeRow] + offered, in: .top)
         optionsStack.edgeInsets = NSEdgeInsets(top: 10, left: sideInset, bottom: 10, right: sideInset)
         optionsStack.translatesAutoresizingMaskIntoConstraints = false
@@ -231,9 +236,8 @@ final class ExportPanelAccessory: NSObject {
         attachmentsCheckbox.title = format == .rtf || format == .docx ? "Include pictures" : "Include attachments"
         // Several notes as ePub are always one book (C1).
         let isBook = format == .epub
-        mergeCheckbox.title = isBook ? "One book, a chapter for each note" : "Merge into one file"
-        mergeCheckbox.isEnabled = !isBook
-        mergeCheckbox.state = isBook || settings.mergeIntoOneFile ? .on : .off
+        mergeCheckbox.isHidden = isBook
+        bookNote.isHidden = !isBook
         markdownEmbedCheckbox.superview?.isHidden = format != .markdown
         embedCheckbox.superview?.isHidden = format != .html
         // Nothing to put inside the file while attachments are left out.
@@ -259,8 +263,7 @@ final class ExportPanelAccessory: NSObject {
         settings.includeAttachments = attachmentsCheckbox.state == .on
         settings.markdownEmbedImages = markdownEmbedCheckbox.state == .on
         settings.pdfThemeId = themePopup.selectedItem?.representedObject as? String
-        // Disabled while ePub is selected: its state is not the user's choice then.
-        if settings.offersMerge, mergeCheckbox.isEnabled { settings.mergeIntoOneFile = mergeCheckbox.state == .on }
+        if settings.offersMerge { settings.mergeIntoOneFile = mergeCheckbox.state == .on }
         refresh()
     }
 }
