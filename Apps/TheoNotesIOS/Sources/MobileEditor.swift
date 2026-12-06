@@ -243,6 +243,11 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
         noteSwipe.attach(to: webView)
         noteSwipe.allowed = { [weak self] in self.map { $0.ready && !$0.hasSelection && !$0.privacyClosed } ?? false }
         noteSwipe.action = { [weak self] in self?.onSwipeToInfo?() }
+        noteSwipe.insideSidewaysScroller = { [weak self] point in
+            guard let self else { return true }
+            // A page that cannot answer counts as a scroller: the swipe then does nothing.
+            return (try? await self.webView.evaluateJavaScript(MobileNoteSwipe.sidewaysScrollerScript(at: point))) as? Bool ?? true
+        }
         webView.configuration.userContentController.addScriptMessageHandler(WeakMobileHandler(self), contentWorld: .page, name: "bridge")
         webView.navigationDelegate = self
     }

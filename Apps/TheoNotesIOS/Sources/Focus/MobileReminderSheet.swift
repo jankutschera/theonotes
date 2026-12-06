@@ -66,7 +66,7 @@ struct MobileReminderSheet: View {
                             Text("Whole Note").tag(true)
                         }.pickerStyle(.segmented).labelsHidden()
                         if !wholeNote, let preview = target.linePreview {
-                            Text(preview).foregroundStyle(.secondary).lineLimit(2).privacySensitive()
+                            Text(preview).font(.callout).lineLimit(2).privacySensitive()
                         }
                     }
                 }

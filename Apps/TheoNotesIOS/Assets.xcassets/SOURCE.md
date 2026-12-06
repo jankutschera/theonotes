@@ -4,3 +4,11 @@
 terms in `docs/brand/PROVENANCE.md`) made opaque for the App Store on 2026-11-09 (an icon with an alpha channel is
 rejected at upload): centre crop 780×780 so the artwork fills the square, resize to 1024×1024, flattened onto the
 artwork's own edge colour `#FDF7E5`. iOS applies the corner mask; the filled corners lie outside it.
+
+## App icon picker previews
+
+`IconPreview-Theo` (the main icon, from `AppIcon.png`), `IconPreview-FlatTheo`, `IconPreview-Mark` and `IconPreview-NightGlasses` are the light 1024 px icons of the three
+alternate app icons (design track, wave 2: `docs/release/evidence/1.3/des-w2/`, source `src/build.py`, author Claude
+for True Brew Birdie Ltd., picked by Jan Kutschera), resized to 360 px with `sips -Z 360`. They exist because the
+system gives no way to load an app icon set as an image; Settings ▸ Themes ▸ App Icon shows them. The icons are
+GPL-3.0-only files as the repo; the Theo name, mark and app icons stay trademarks of True Brew Birdie Ltd.

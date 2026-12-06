@@ -76,6 +76,7 @@ extension MobileLibrary {
     /// Opens the card's note at its line; a reminder is handled by being opened.
     func openNextUp(in navigation: MobileSceneNavigation) throws {
         guard let candidate = nextUp else { return }
+        nextUpAwaitingEditor = nil
         let caret: Int? = switch candidate {
         case .reminder(let reminder): reminder.caretOffset
         case .todo(let todo): todo.caretOffset
@@ -84,7 +85,17 @@ extension MobileLibrary {
         if let caret { navigation.pendingCaret[candidate.noteId] = caret }
         try reveal(candidate.noteId, in: navigation)
         if let caret { placeCaretInOpenEditor(candidate.noteId, caret: caret, in: navigation) }
-        try FocusCard(store: store).opened(candidate)
+        // A note that is already on screen counts at once; otherwise the editor says so when it has loaded the note,
+        // so a reminder is never dropped without being shown.
+        if openEditor(for: candidate.noteId, in: navigation) != nil { try FocusCard(store: store).opened(candidate); refreshNextUp() }
+        else { nextUpAwaitingEditor = candidate }
+    }
+
+    /// The editor has loaded `noteId`: a tapped Next Up card for it is handled now.
+    func finishNextUpOpen(noteId: String) {
+        guard let candidate = nextUpAwaitingEditor, candidate.noteId == noteId else { return }
+        nextUpAwaitingEditor = nil
+        do { try FocusCard(store: store).opened(candidate) } catch { errorMessage = error.localizedDescription }
         refreshNextUp()
     }
 

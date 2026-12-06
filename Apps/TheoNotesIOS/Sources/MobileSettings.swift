@@ -292,6 +292,7 @@ private struct MobileThemeSettings: View {
                         ForEach(ThemeCatalog.themes(.dark), id: \.id) { Text($0.name).tag($0.id) }
                     }
                 }
+                MobileAppIconSection()
         }
         .navigationTitle("Themes")
         .onDisappear { library.perform { try library.savePreferences() } }

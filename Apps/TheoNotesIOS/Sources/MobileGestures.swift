@@ -22,6 +22,10 @@ enum MobileBarSwipe: Equatable {
 @MainActor final class MobileNoteSwipe: NSObject, UIGestureRecognizerDelegate {
     var action: () -> Void = {}
     var allowed: () -> Bool = { true }
+    /// Asks the page whether a point lies in something that scrolls sideways (a wide table is a page element, not a
+    /// UIKit scroll view, so the touch check below cannot see it).
+    var insideSidewaysScroller: (CGPoint) async -> Bool = { _ in false }
+    var touchStart: CGPoint?
 
     func attach(to view: UIView) {
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
@@ -30,7 +34,28 @@ enum MobileBarSwipe: Equatable {
         view.addGestureRecognizer(swipe)
     }
 
-    @objc private func swiped() { if allowed() { action() } }
+    @objc private func swiped() { Task { await recognized() } }
+
+    /// The swipe has ended: Note Info opens unless the swipe began inside a sideways scroller.
+    func recognized() async {
+        guard allowed() else { return }
+        if let start = touchStart, await insideSidewaysScroller(start) { return }
+        if allowed() { action() }
+    }
+
+    /// The page script behind `insideSidewaysScroller`: true when the element at the point, or one around it,
+    /// scrolls sideways.
+    static func sidewaysScrollerScript(at point: CGPoint) -> String {
+        """
+        (() => {
+          for (let el = document.elementFromPoint(\(point.x), \(point.y)); el && el !== document.documentElement; el = el.parentElement) {
+            const x = getComputedStyle(el).overflowX;
+            if ((x === 'auto' || x === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+          }
+          return false;
+        })()
+        """
+    }
 
     static func scrollsSideways(_ view: UIView?, within root: UIView) -> Bool {
         var current = view
@@ -44,6 +69,7 @@ enum MobileBarSwipe: Equatable {
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let root = recognizer.view, root.traitCollection.userInterfaceIdiom == .phone else { return false }
+        touchStart = touch.location(in: root)
         return !Self.scrollsSideways(touch.view, within: root)
     }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
