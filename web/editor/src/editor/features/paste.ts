@@ -21,7 +21,7 @@ import { cellAt, rowOf, tableAt } from "./table-model";
 const URL_ONLY = /^https?:\/\/\S+$/i;
 
 /** The pasted text as an http(s) URL, if it is exactly one. */
-function httpURL(text: string | undefined): string | null {
+export function httpURL(text: string | undefined): string | null {
   const trimmed = text?.trim() ?? "";
   if (!URL_ONLY.test(trimmed)) return null;
   try {
@@ -110,7 +110,7 @@ function tablePaste(state: EditorState, table: string): TransactionSpec | null {
  * row (between its pipes), `none` when no range touches a table, `across` otherwise (a range over
  * several cells or rows, the delimiter row, or a table's line outside its pipes).
  */
-function selectionInTable(state: EditorState): "cell" | "across" | "none" {
+export function selectionInTable(state: EditorState): "cell" | "across" | "none" {
   const end = Math.max(...state.selection.ranges.map((r) => r.to));
   // The ensured tree itself: `syntaxTree(state)` may end before a table far down a long note
   // (right after a load, before the background parse got there). A paste is one action, not a
@@ -168,7 +168,7 @@ function tsvToTable(text: string): string | null {
   return [line(header!), `| ${Array(columns).fill("---").join(" | ")} |`, ...body.map(line)].join("\n");
 }
 
-function selectionInCode(state: EditorState): boolean {
+export function selectionInCode(state: EditorState): boolean {
   const end = Math.max(...state.selection.ranges.map((r) => r.to));
   const tree = ensureSyntaxTree(state, Math.min(state.doc.length, end + 2000), 50) ?? syntaxTree(state);
   return state.selection.ranges.some((r) => codeAt(tree, r.from) !== null || codeAt(tree, r.to) !== null);

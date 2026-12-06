@@ -31,6 +31,8 @@ import {
   type FreezeFailure,
   type HostToEditor,
   isChangesReply,
+  type LinkPreviewData,
+  type LinkPreviewMode,
   MAX_FOLDS,
   type OpenLinkFields,
   sanitizeFolds,
@@ -124,6 +126,9 @@ export const COMPLETION_TIMEOUT_MS = 3000;
 let completionSeq = 0;
 const completionPrefix = Math.random().toString(36).slice(2, 8);
 
+/** A link preview not answered by then counts as none (the host gives the page 5 s and its picture 5 s). */
+export const LINK_PREVIEW_TIMEOUT_MS = 12_000;
+
 /** Delays before each resend round of the unacked queue; after the last one the client halts. */
 export const RESEND_DELAYS_MS = [100, 300, 1000] as const;
 
@@ -216,6 +221,7 @@ export class BridgeClient {
         this.resendTimer = null;
         this.halted = false;
         this.pendingCompletion?.settle(null);
+        for (const settle of [...this.pendingPreviews.values()]) settle(null);
         this.editor().load({
           noteId: msg.noteId,
           text: msg.text,
@@ -260,6 +266,11 @@ export class BridgeClient {
         return;
       case "completionResults":
         if (this.pendingCompletion?.requestId === msg.requestId) this.pendingCompletion.settle(msg.items);
+        return;
+      case "linkPreview":
+        this.pendingPreviews.get(msg.requestId)?.(
+          msg.title ? { title: msg.title, ...(msg.summary && { summary: msg.summary }), ...(msg.image && { image: msg.image }) } : null,
+        );
         return;
       case "tagIcons":
         this.tagIconMap = new Map(Object.entries(msg.icons));
@@ -316,6 +327,25 @@ export class BridgeClient {
         query,
         ...(noteTitle !== undefined && { noteTitle }),
       });
+    });
+  }
+
+  private pendingPreviews = new Map<string, (data: LinkPreviewData | null) => void>();
+
+  /** The preview of `url` in the shown note; null when there is none, the note changes or no answer comes in time. */
+  requestLinkPreview(url: string, mode: LinkPreviewMode): Promise<LinkPreviewData | null> {
+    const noteId = this.noteId;
+    if (!noteId) return Promise.resolve(null);
+    const requestId = `preview-${completionPrefix}-${++completionSeq}`;
+    return new Promise((resolve) => {
+      const settle = (data: LinkPreviewData | null) => {
+        clearTimeout(timer);
+        this.pendingPreviews.delete(requestId);
+        resolve(data);
+      };
+      const timer = setTimeout(() => settle(null), LINK_PREVIEW_TIMEOUT_MS);
+      this.pendingPreviews.set(requestId, settle);
+      void this.post({ type: "requestLinkPreview", noteId, requestId, url, mode });
     });
   }
 
