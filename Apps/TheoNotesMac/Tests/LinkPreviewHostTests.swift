@@ -46,6 +46,21 @@ import TheoNotesCore
         try await waitUntil("setSettings off", timeout: .seconds(5)) { switches == [true, false] }
     }
 
+    @Test func clearingTheCacheMakesTheOpenNoteForgetItsCards() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = TheoNotesCore.Settings(db: environment.database)
+        settings.loadLinkPreviews = true
+        try open()
+        try await waitUntil("setSettings on", timeout: .seconds(5)) { switches == [true] }
+        try await environment.database.pool.write {
+            try $0.execute(sql: "INSERT INTO link_preview (url, title, fetched_at, status) VALUES ('https://example.org/a', 'A', 0, 'ok')")
+        }
+        // Give the observation time to see the filled cache before it is emptied.
+        try await Task.sleep(for: .milliseconds(300))
+        try LinkPreviews(db: environment.database).clear()
+        try await waitUntil("cards dropped", timeout: .seconds(5)) { switches == [true, false, true] }
+    }
+
     @Test func aRequestIsAnsweredEmptyWhileOffAndIgnoredForAnotherNote() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try open()

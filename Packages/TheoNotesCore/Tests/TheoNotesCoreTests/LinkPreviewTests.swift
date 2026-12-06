@@ -112,6 +112,7 @@ private func localFetcher() -> LinkPreviewFetcher {
     fetcher.timeout = 20
     fetcher.allows = { $0.host() == "127.0.0.1" }
     fetcher.resolvesPublic = { _ in true }
+    fetcher.peerIsPublic = { _ in true }
     fetcher.upgradesToHTTPS = false
     return fetcher
 }
@@ -216,6 +217,25 @@ private func localFetcher() -> LinkPreviewFetcher {
         #expect(server.requests.count == 1)
     }
 
+    @Test func aPageFromANonPublicPeerIsThrownAway() async throws {
+        let server = try await LocalServer(["/page": LocalServer.page("<title>Page</title>")])
+        defer { server.stop() }
+        // The name passed the DNS check, but the connection really went to 127.0.0.1.
+        var fetcher = localFetcher()
+        fetcher.peerIsPublic = { LinkPreviewFetcher.isPublicAddress($0) }
+        #expect(await fetcher.preview(of: server.base.appendingPathComponent("page")) == nil)
+        #expect(server.requests.count == 1)
+        fetcher.peerIsPublic = { _ in true }
+        #expect(await fetcher.preview(of: server.base.appendingPathComponent("page"))?.title == "Page")
+    }
+
+    @Test func peerAddressesAreJudgedLikeResolvedOnes() {
+        for text in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "::1", "fe80::1%en0", "fd00::2", "::ffff:10.0.0.1", "nonsense"] {
+            #expect(LinkPreviewFetcher.isPublicAddress(text) == false, "\(text)")
+        }
+        for text in ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] { #expect(LinkPreviewFetcher.isPublicAddress(text), "\(text)") }
+    }
+
     @Test func theSystemResolverJudgesNamesAndLiterals() async {
         #expect(await LinkPreviewFetcher.resolvesToPublic("localhost") == false)
         #expect(await LinkPreviewFetcher.resolvesToPublic("nothing.invalid") == false)
@@ -300,6 +320,17 @@ private func localFetcher() -> LinkPreviewFetcher {
         #expect(await library.ask(.refresh)?.title == "Newer")
         try library.previews.clear()
         #expect(await library.ask(.cache) == nil)
+    }
+
+    @Test func theCacheReportsWhenItIsEmptied() async throws {
+        let library = try Library()
+        Settings(db: library.db).loadLinkPreviews = true
+        var seen = library.previews.observeEmpty().makeAsyncIterator()
+        #expect(try await seen.next() == true)
+        #expect(await library.ask(.paste)?.title == "Fetched")
+        #expect(try await seen.next() == false)
+        try library.previews.clear()
+        #expect(try await seen.next() == true)
     }
 
     @Test func lockedAndUnknownNotesAskNothingAndLockingForgetsTheLinks() async throws {

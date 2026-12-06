@@ -63,6 +63,13 @@ public struct LinkPreviews: Sendable {
         ValueObservation.tracking { try Settings.value(.loadLinkPreviews, in: $0) }.removeDuplicates().values(in: db.pool)
     }
 
+    /// Whether the cache holds nothing, and again after every change of it. A host that sees it turn
+    /// true after being false redraws the cards of its open note (Clear Link Previews, locking a note).
+    public func observeEmpty() -> AsyncValueObservation<Bool> {
+        ValueObservation.tracking { try !Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM link_preview)")! }
+            .removeDuplicates().values(in: db.pool)
+    }
+
     public func clear() throws {
         try db.pool.write { try $0.execute(sql: "DELETE FROM link_preview") }
     }
