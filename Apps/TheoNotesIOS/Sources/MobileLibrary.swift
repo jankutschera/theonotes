@@ -2212,7 +2212,8 @@ final class MobileLibrary {
         if let caret { if let target { target.pendingCaret[id] = caret } else { pendingCaret[id] = caret } }
         do { try reveal(id) } catch { return false }
         // A note that is already open does not load again; its page moves the caret itself.
-        if let caret, let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready }) {
+        // Only the destination window's editor: another window may show the same note.
+        if let caret, let editor = editors.allObjects.first(where: { $0.session?.noteId == id && $0.ready && (target == nil || $0.sceneNavigation === target) }) {
             editor.placeCaret(caret)
             target?.pendingCaret.removeValue(forKey: id)
             pendingCaret.removeValue(forKey: id)

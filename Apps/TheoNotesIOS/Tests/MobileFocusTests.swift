@@ -134,6 +134,16 @@ import UserNotifications
         #expect(center.requests.count == 1 && center.requests.first?.body == nil)
     }
 
+    @Test func aRedactedReminderIsShownInTheForegroundUnderAppLock() async throws {
+        let (library, paths) = try makeLibrary(); defer { clean(library, paths) }
+        let center = reminders(library)
+        let note = try library.store.create(text: "Title\nbuy milk")
+        try await library.setAppLock(true, authenticate: {})
+        try await library.reminders?.setReminder(noteId: note.id, anchor: nil, fireAt: later)
+        let identifier = try #require(center.pending.keys.first)
+        #expect(library.reminders?.willPresent(requestIdentifier: identifier) == true)
+    }
+
     @Test func aTapOpensTheNoteAtItsLineAndHandlesTheReminder() async throws {
         let (library, paths) = try makeLibrary(); defer { clean(library, paths) }
         let center = reminders(library)

@@ -2418,13 +2418,6 @@ struct MobileLibraryView: View {
             if sceneNavigation.scope == .notes, sceneNavigation.query.isEmpty, sceneNavigation.workspace == nil, !selecting,
                let candidate = library.nextUp {
                 MobileNextUpCard(library: library, navigation: sceneNavigation, candidate: candidate)
-                    // A reminder can come due while the list is on screen.
-                    .task {
-                        while !Task.isCancelled {
-                            try? await Task.sleep(for: .seconds(60))
-                            library.refreshNextUp()
-                        }
-                    }
             }
             if library.todoUndo != nil {
                 Button("Undo Done", systemImage: "arrow.uturn.backward") {
@@ -2513,6 +2506,13 @@ struct MobileLibraryView: View {
         .navigationTitle(selecting ? (selectedNotes.isEmpty ? "Select Notes" : "\(selectedNotes.count) Selected") : sceneNavigation.scope.title)
         // Rows never show through the glass header.
         .scrollEdgeEffectStyle(.hard, for: .top)
+        // A reminder can come due, or midnight pass, while the list is on screen (also with no card shown).
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                library.refreshNextUp()
+            }
+        }
         .searchable(text: $sceneNavigation.query, prompt: "Search notes")
         .searchFocused($searchFocused)
         .onChange(of: selecting) { _, value in if value { editor.webView.endEditing(true) } }

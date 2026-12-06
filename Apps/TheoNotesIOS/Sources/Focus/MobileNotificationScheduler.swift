@@ -289,10 +289,12 @@ enum MobileReminderCategory {
             center.removeDelivered([requestIdentifier])
             return false
         }
+        // Read before the reminder is marked fired: the plan only holds unfired ones.
+        let plannedHash = library.appLockEnabled ? (try? PingPlanner.plan(store: library.store, appLockEnabled: true,
+            now: Date(timeIntervalSince1970: 0)))?.first(where: { $0.pingId == ping.id })?.contentHash : nil
         try? library.store.markPingFired(id: ping.id, at: now())
         guard let note = (try? library.store.note(id: ping.noteId)) ?? nil, !note.isLocked, note.location == .notes, note.deletedAt == nil,
-              !library.appLockEnabled || entry.contentHash == (try? PingPlanner.plan(store: library.store, appLockEnabled: true,
-                  now: Date(timeIntervalSince1970: 0)))?.first(where: { $0.pingId == ping.id })?.contentHash
+              !library.appLockEnabled || entry.contentHash == plannedHash
         else {
             center.removeDelivered([requestIdentifier]); center.removePending([requestIdentifier])
             return false
