@@ -74,6 +74,8 @@ import XCTest
         let app = launch()
         newNote("Alpha draft", app)
         showList(app)
+        // A version is saved when a note is left; on iPad the list stays beside the note, so leave it by hand.
+        if UIDevice.current.userInterfaceIdiom == .pad { app.buttons["new-note"].tap() }
         openRow("Alpha draft", app)
         noteText(app).tap(); noteText(app).typeText(" changed")
         wait(noteText(app), "value CONTAINS %@", "changed")
