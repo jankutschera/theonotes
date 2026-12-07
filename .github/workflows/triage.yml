@@ -8,8 +8,7 @@
 name: Triage
 
 on:
-  pull_request_target:
-    types: [opened, reopened, edited, synchronize]
+  workflow_dispatch:
 
 permissions:
   contents: write # repository_dispatch for the AI review
@@ -24,6 +23,7 @@ jobs:
   triage:
     runs-on: ubuntu-latest
     if: >
+      github.event.pull_request &&
       !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) &&
       github.event.pull_request.user.type != 'Bot'
     steps:
