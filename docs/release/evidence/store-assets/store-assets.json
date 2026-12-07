@@ -1,0 +1,12 @@
+{
+  "app": "Theo Notes",
+  "out": "framed",
+  "background": "#1B6573",
+  "text": "#FFFFFF",
+  "shots": [
+    { "name": "iphone-01-library", "target": "iphone-6.9", "capture": "captures/iphone-library.png", "headline": "All your notes, one calm list" },
+    { "name": "iphone-02-recipe", "target": "iphone-6.9", "capture": "../../../readme/iphone-recipe.png", "headline": "Plain Markdown, ready to read" },
+    { "name": "ipad-01-library", "target": "ipad-13", "capture": "captures/ipad-library.png", "headline": "Room to think on iPad" },
+    { "name": "mac-01-note", "target": "mac", "capture": "../../../readme/mac-note-dark.png", "headline": "Write in plain Markdown on your Mac" }
+  ]
+}

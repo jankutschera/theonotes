@@ -1,0 +1,23 @@
+{
+  "target": "ipad-13",
+  "width": 2064,
+  "height": 2752,
+  "capture": {
+    "x": 187.296875,
+    "y": 387.46875,
+    "width": 1689.390625,
+    "height": 2252.53125,
+    "naturalWidth": 2064,
+    "naturalHeight": 2752,
+    "scale": 0.8185069949127907
+  },
+  "headline": {
+    "x": 535.125,
+    "y": 144,
+    "width": 993.734375,
+    "height": 116.46875,
+    "color": "rgb(255, 255, 255)",
+    "fontSize": 104,
+    "fontWeight": 700
+  }
+}
