@@ -79,4 +79,4 @@ on screen. Install it in your own skills folder if you need those images, and br
 
 ## Test
 
-`python3 -I tools/store-assets/test_check.py` (also part of `scripts/test-all.sh`).
+`python3 -I tools/store-assets/test_check.py` (also part of `scripts/test-all.sh`). A worked example with real captures is in `tools/store-assets/demo/README.md`.

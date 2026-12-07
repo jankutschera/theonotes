@@ -78,15 +78,17 @@ def contrast(l1, l2):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def min_contrast(plate, text_rgb):
+def min_contrast(plate, text_rgb, alpha=1.0):
     _, _, _, rows, ch = read_png(plate)
-    lt, seen, worst = luminance(text_rgb), set(), 99.0
+    seen, worst = set(), 99.0
     for line in rows:
         for i in range(0, len(line), ch):
             px = tuple(line[i:i + 3]) if ch >= 3 else (line[i],) * 3
             if px not in seen:
                 seen.add(px)
-                worst = min(worst, contrast(lt, luminance(px)))
+                # Translucent text: composite it over this pixel first, as the browser drew it.
+                fg = tuple(alpha * t + (1 - alpha) * b for t, b in zip(text_rgb, px))
+                worst = min(worst, contrast(luminance(fg), luminance(px)))
     return worst
 
 
@@ -120,20 +122,23 @@ def check_shot(png, problems):
     if not plate.exists():
         problems.append(f"{name}: no meta/{plate.name}; headline contrast not checked")
         return
-    text = tuple(int(v) for v in re.findall(r"\d+", head["color"])[:3])
+    parts = re.findall(r"[\d.]+", head["color"])
+    text, alpha = tuple(float(v) for v in parts[:3]), float(parts[3]) if len(parts) > 3 else 1.0
     large = head["fontSize"] >= 24 or (head["fontSize"] >= 18.66 and head["fontWeight"] >= 700)
     need = 3.0 if large else 4.5
-    ratio = min_contrast(plate, text)
+    ratio = min_contrast(plate, text, alpha)
     if ratio < need:
         problems.append(f"{name}: headline contrast {ratio:.2f}:1 against the pixels behind it, WCAG AA needs {need}:1")
 
 
-def sections(md):
+def sections(md, problems, launch):
     out, key = {}, None
     for line in md.splitlines():
         m = re.match(r"##\s+(.+?)\s*$", line)
         if m:
             key = re.sub(r"[^a-z0-9 ]", "", m.group(1).lower()).strip()
+            if key in out:
+                problems.append(f"{launch}: field '{key}' appears twice; keep one section per field")
             out[key] = []
         elif key is not None:
             out[key].append(line)
@@ -147,7 +152,7 @@ def check_copy(launch, sources, problems):
     text = Path(launch).read_text()
     source_text = "\n".join(Path(s).read_text() for s in sources)
     known = set(NUMBER.findall(source_text))
-    parts = sections(text)
+    parts = sections(text, problems, launch)
     if not parts:
         problems.append(f"{launch}: no `## <field>` sections; use one per platform field ({', '.join(LIMITS)})")
     for field, body in parts.items():

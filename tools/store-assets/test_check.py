@@ -19,12 +19,12 @@ def png(path, width, height, rgb, alpha=False):
                            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def shot(folder, name, size, alpha, scale, cap_size, plate_rgb):
+def shot(folder, name, size, alpha, scale, cap_size, plate_rgb, color="rgb(255, 255, 255)"):
     (folder / "meta").mkdir(exist_ok=True)
     png(folder / f"{name}.png", *size, (27, 101, 115), alpha)
     png(folder / "meta" / f"{name}.plate.png", 40, 10, plate_rgb)
     meta = {"target": "mac", "capture": {"width": cap_size[0], "height": cap_size[1], "naturalWidth": 1440, "naturalHeight": 900, "scale": scale},
-            "headline": {"color": "rgb(255, 255, 255)", "fontSize": 92, "fontWeight": 700}}
+            "headline": {"color": color, "fontSize": 92, "fontWeight": 700}}
     (folder / "meta" / f"{name}.json").write_text(json.dumps(meta))
 
 
@@ -42,6 +42,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert needle in text, (needle, text)
     assert len(problems) == 5, problems
 
+    # Translucent white on the brand teal is unreadable even though opaque white passes.
+    shot(bad, "faint", (2880, 1800), False, 0.9, (2300, 1400), (27, 101, 115), "rgba(255, 255, 255, 0.1)")
+    problems = []
+    check.check_shot(bad / "faint.png", problems)
+    assert len(problems) == 1 and "headline contrast 1.2" in problems[0], problems
+
     readme = Path(tmp, "README.md")
     readme.write_text("Theo Notes syncs 3 devices and exports 7 formats.")
     launch = Path(tmp, "launch.md")
@@ -54,4 +60,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for needle in ("'app store subtitle' has 45 characters, limit 30", "number 12 is in no source", "unknown field 'fax'"):
         assert needle in text, (needle, text)
     assert len(problems) == 3, problems
+    launch.write_text("## X\nNow 999 formats.\n\n## X\nPlain notes.\n")
+    problems = []
+    check.check_copy(launch, [readme], problems)
+    assert any("appears twice" in p for p in problems), problems
 print("test_check: ok")

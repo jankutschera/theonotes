@@ -28,8 +28,8 @@ mac-01-note.png: capture upscaled 1.37x (1440x900 source), will look soft; use a
 Launch copy `launch-demo.md`, checked against `README.md` and `release-notes/1.3.0.md`:
 
 ```
-docs/release/evidence/store-assets/launch-demo.md: 'app store promotional text' number 1.3 is in no source (README.md, 1.3.0.md)
-docs/release/evidence/store-assets/launch-demo.md: 'x' number 1.3 is in no source (README.md, 1.3.0.md)
+tools/store-assets/demo/launch-demo.md: 'app store promotional text' number 1.3 is in no source (README.md, 1.3.0.md)
+tools/store-assets/demo/launch-demo.md: 'x' number 1.3 is in no source (README.md, 1.3.0.md)
 ```
 
 The version number is only in the release notes' file name, not in their text, so it needs a source that states it
