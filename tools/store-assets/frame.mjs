@@ -60,9 +60,13 @@ export async function frame(configPath) {
         img.style.height = img.naturalHeight * scale + "px";
         const r = img.getBoundingClientRect(), h = document.querySelector("h1").getBoundingClientRect();
         const style = getComputedStyle(document.querySelector("h1"));
+        // Any CSS colour syntax to 8-bit sRGB + alpha, as the browser paints it.
+        const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+        ctx.fillStyle = style.color; ctx.fillRect(0, 0, 1, 1);
+        const [cr, cg, cb, ca] = ctx.getImageData(0, 0, 1, 1).data;
         return {
           capture: { x: r.x, y: r.y, width: r.width, height: r.height, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, scale },
-          headline: { x: h.x, y: h.y, width: h.width, height: h.height, color: style.color, fontSize: parseFloat(style.fontSize), fontWeight: Number(style.fontWeight) },
+          headline: { x: h.x, y: h.y, width: h.width, height: h.height, color: `rgba(${cr}, ${cg}, ${cb}, ${(ca / 255).toFixed(3)})`, fontSize: parseFloat(style.fontSize), fontWeight: Number(style.fontWeight) },
         };
       }, target.bezel);
       const file = join(out, `${shot.name}.png`);

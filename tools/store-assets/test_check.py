@@ -64,4 +64,10 @@ with tempfile.TemporaryDirectory() as tmp:
     problems = []
     check.check_copy(launch, [readme], problems)
     assert any("appears twice" in p for p in problems), problems
+    assert any("number 999" in p for p in problems), problems
+
+    shot(bad, "oddcolor", (2880, 1800), False, 0.9, (2300, 1400), (255, 255, 255), "color(srgb 1 1 1)")
+    problems = []
+    check.check_shot(bad / "oddcolor.png", problems)
+    assert len(problems) == 1 and "not rgb()/rgba()" in problems[0], problems
 print("test_check: ok")

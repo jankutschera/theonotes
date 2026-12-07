@@ -122,8 +122,11 @@ def check_shot(png, problems):
     if not plate.exists():
         problems.append(f"{name}: no meta/{plate.name}; headline contrast not checked")
         return
-    parts = re.findall(r"[\d.]+", head["color"])
-    text, alpha = tuple(float(v) for v in parts[:3]), float(parts[3]) if len(parts) > 3 else 1.0
+    color = re.fullmatch(r"rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)", head["color"])
+    if not color:
+        problems.append(f"{name}: headline colour '{head['color']}' is not rgb()/rgba(); render it again with frame.mjs")
+        return
+    text, alpha = tuple(float(v) for v in color.groups()[:3]), float(color.group(4) or 1)
     large = head["fontSize"] >= 24 or (head["fontSize"] >= 18.66 and head["fontWeight"] >= 700)
     need = 3.0 if large else 4.5
     ratio = min_contrast(plate, text, alpha)
@@ -139,7 +142,7 @@ def sections(md, problems, launch):
             key = re.sub(r"[^a-z0-9 ]", "", m.group(1).lower()).strip()
             if key in out:
                 problems.append(f"{launch}: field '{key}' appears twice; keep one section per field")
-            out[key] = []
+            out.setdefault(key, [])  # a repeated field keeps its earlier text, so every line is still checked
         elif key is not None:
             out[key].append(line)
     return {k: "\n".join(v).strip() for k, v in out.items()}
