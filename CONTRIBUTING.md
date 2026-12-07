@@ -41,7 +41,7 @@ scripts/test-all.sh    # Swift tests, editor tests, end-to-end tests, Python tes
 
 `scripts/build.sh` without a flag builds the development identity, which has its own library folder, so your real notes are never touched. Use it for all tests and checks. The Xcode project is generated from `project.yml` and is never committed.
 
-Checks run locally with `scripts/test-all.sh`. GitHub Actions runs only on releases and when started by hand, so a pull request does not start CI runs.
+Checks run locally with `scripts/test-all.sh`. GitHub Actions runs only on releases and when started by hand, so a pull request does not start CI runs. The CLA check is the exception: it still runs on pull requests.
 
 ## Commits and pull requests
 
