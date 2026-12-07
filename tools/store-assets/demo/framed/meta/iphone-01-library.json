@@ -1,0 +1,23 @@
+{
+  "target": "iphone-6.9",
+  "width": 1320,
+  "height": 2868,
+  "capture": {
+    "x": 114,
+    "y": 393.03125,
+    "width": 1092,
+    "height": 2372.609375,
+    "naturalWidth": 1320,
+    "naturalHeight": 2868,
+    "scale": 0.8272727272727273
+  },
+  "headline": {
+    "x": 137.4375,
+    "y": 92,
+    "width": 1045.109375,
+    "height": 215.03125,
+    "color": "rgba(255, 255, 255, 1.000)",
+    "fontSize": 96,
+    "fontWeight": 700
+  }
+}
