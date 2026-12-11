@@ -192,7 +192,7 @@ final class MobileExportAccess {
             guard size <= 64 * 1024 * 1024 - total else {
                 throw CocoaError(.fileReadTooLarge, userInfo: [NSLocalizedDescriptionKey: "These images are too large for a rendered export. Export a TextBundle to keep the original files."])
             }
-            var bytes = try Data(contentsOf: url)
+            var bytes = SketchTrim.trimmed(try Data(contentsOf: url), filename: attachment.filename)
             var mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
             if !["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime) {
                 guard let converted = UIImage(data: bytes)?.pngData() else { throw CocoaError(.fileReadCorruptFile) }

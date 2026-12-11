@@ -51,7 +51,7 @@ public struct EpubExport: Sendable {
                 missing.append("\(owner.noteID)/\(owner.name)")
                 return nil
             }
-            return bytes
+            return SketchTrim.trimmed(bytes, filename: owner.name)
         }
         return (data, missing)
     }

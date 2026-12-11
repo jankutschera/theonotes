@@ -17,6 +17,8 @@ import {
   formatBytes,
   resizeSpec,
   snapWidth,
+  isSketchFilename,
+  sketchRows,
   addPendingInsert,
   attachmentsInText,
   checkUploadSizes,
@@ -248,5 +250,24 @@ describe("resize snap sizes", () => {
     // An image wider than the line has no original snap; out of reach nothing snaps.
     expect(snapWidth(330, 600, 1200)).toEqual({ width: 330, label: "330 px" });
     expect(snapWidth(240.4, 600, 220)).toEqual({ width: 240.4, label: "240 px" });
+  });
+});
+
+describe("sketch display trim", () => {
+  const rows = (total: number, ink: number[]) => Array.from({ length: total }, (_, y) => ink.includes(y));
+  test("shows only the inked rows plus the margin", () => {
+    expect(sketchRows(rows(1024, [100, 150, 200]), 12)).toEqual({ top: 88, height: 125 });
+  });
+  test("clamps the margin to the image", () => {
+    expect(sketchRows(rows(100, [2, 97]), 12)).toBeNull();
+    expect(sketchRows(rows(1024, [3, 20]), 12)).toEqual({ top: 0, height: 33 });
+  });
+  test("leaves an empty or full-height image alone", () => {
+    expect(sketchRows(rows(500, []))).toBeNull();
+  });
+  test("only app-named sketches are trimmed", () => {
+    expect(isSketchFilename("Sketch.png")).toBe(true);
+    expect(isSketchFilename("Sketch 2.png")).toBe(true);
+    expect(isSketchFilename("photo.png")).toBe(false);
   });
 });

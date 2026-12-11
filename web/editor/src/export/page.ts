@@ -16,6 +16,7 @@ import { renderMath, sanitizeSvg } from "../editor/features/math-render";
 import { renderMermaid } from "../editor/features/mermaid-render";
 import { typographyDeclarations } from "../editor/features/settings";
 import { FONT_STACKS, TYPOGRAPHY_DEFAULTS } from "../editor/features/typography";
+import { isSketchFilename, trimSketch } from "../editor/features/attachments";
 import { docModel, type DocModel } from "./doc-model";
 import exportCss from "./export.css?raw";
 import { parseRenderRequest, type RenderRequest, type RenderResult } from "./protocol";
@@ -120,6 +121,8 @@ function show(request: RenderRequest, body: string): HTMLElement {
 async function settled(root: HTMLElement): Promise<void> {
   // A missing or broken image must not fail the export: decode errors are ignored.
   await Promise.all([...root.querySelectorAll("img")].map((img) => img.decode().catch(() => undefined)));
+  // PDF and print load sketches from the attachment store at full canvas size: show the inked rows only.
+  for (const img of root.querySelectorAll("img")) if (isSketchFilename(img.alt) && img.src.startsWith("baerchen-asset:")) trimSketch(img);
   await document.fonts.ready;
 }
 

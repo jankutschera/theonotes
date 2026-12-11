@@ -18,7 +18,7 @@ import type { SyntaxNode, Tree } from "@lezer/common";
 import { codePointAt, isBlank, parseWikiLink } from "../editor/dialect-grammar";
 import { headingsInDocument } from "../editor/conformance";
 import { bearMarkdown, highlightColors } from "../editor/dialect";
-import { type Attachment, attachmentsIn, formatBytes } from "../editor/features/attachments";
+import { type Attachment, attachmentsIn, formatBytes, isSketchFilename } from "../editor/features/attachments";
 import { calloutAt } from "../editor/features/callouts";
 import { codeBlockText, fenceLanguage } from "../editor/features/codeblocks";
 import { type Footnote, footnotesIn } from "../editor/features/footnotes";
@@ -689,7 +689,7 @@ class Renderer {
     const size = typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? formatBytes(bytes) : null;
     const name = escapeHTML(a.filename);
     const width = Number.parseInt(a.metadata.width ?? "", 10);
-    const image = () => `<img src="${escapeHTML(src!)}" alt="${name}"${width > 0 ? ` width="${width}"` : ""}>`;
+    const image = () => `<img src="${escapeHTML(src!)}" alt="${name}"${isSketchFilename(a.filename) && src!.startsWith("baerchen-asset:") ? " crossorigin=\"anonymous\"" : ""}${width > 0 ? ` width="${width}"` : ""}>`;
     if (this.rich) {
       // An image with a source is an `<img>` the host packs into the file; without one, its name.
       if (a.kind === "image") this.emit(src === undefined ? `[${name}]` : image());

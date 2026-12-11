@@ -225,6 +225,47 @@ export function resizeSpec(state: EditorState, attachment: Attachment, width: nu
 }
 
 /** How close (CSS px) a dragged image width has to come to a snap size. */
+/** Crop the image box to the inked rows with CSS only, so the stored PNG and resizing stay untouched. */
+export function trimSketch(img: HTMLImageElement): void {
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (!w || !h) return;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    const alpha = ctx.getImageData(0, 0, w, h).data;
+    const rows = new Array<boolean>(h).fill(false);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0, i = y * w * 4 + 3; x < w; x++, i += 4) if (alpha[i]! > 8) { rows[y] = true; break; }
+    }
+    const crop = sketchRows(rows);
+    if (!crop) return;
+    // cover scales the image to the box width, so the box ratio w:height crops the rest vertically.
+    img.style.aspectRatio = `${w} / ${crop.height}`;
+    img.style.objectFit = "cover";
+    img.style.objectPosition = `0 ${(crop.top / (h - crop.height)) * 100}%`;
+  } catch { /* unreadable pixels: leave the full image */ }
+}
+
+/** A sketch is saved at its full canvas size; show only the rows holding ink, plus a margin. */
+export const SKETCH_MARGIN_PX = 12;
+export function isSketchFilename(filename: string): boolean {
+  return /^Sketch( \d+)?\.png$/i.test(filename);
+}
+/** Rows `[top, top + height)` of the image to show, or null when there is nothing to trim. */
+export function sketchRows(inkRows: ArrayLike<boolean>, margin = SKETCH_MARGIN_PX): { top: number; height: number } | null {
+  const total = inkRows.length;
+  let first = -1, last = -1;
+  for (let y = 0; y < total; y++) if (inkRows[y]) { if (first < 0) first = y; last = y; }
+  if (first < 0) return null;
+  const top = Math.max(0, first - margin);
+  const height = Math.min(total, last + 1 + margin) - top;
+  return height >= total ? null : { top, height };
+}
+
 export const SNAP_PX = 8;
 
 /**
@@ -446,9 +487,12 @@ export class AttachmentWidget extends WidgetType {
     img.decoding = "async";
     img.alt = "";
     img.draggable = false;
+    // CORS mode (the handler allows it) keeps the canvas readable for trimSketch.
+    if (isSketchFilename(filename)) img.crossOrigin = "anonymous";
     img.src = attachmentURL(noteId, filename);
     if (width) img.style.width = `${width}px`;
     root.append(img);
+    if (isSketchFilename(filename)) img.addEventListener("load", () => trimSketch(img), { once: true });
 
     if (extensionOf(filename) === "gif") {
       // Still until clicked (Bear): the first frame on a canvas, the animation on click.
