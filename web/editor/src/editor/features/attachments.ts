@@ -226,7 +226,7 @@ export function resizeSpec(state: EditorState, attachment: Attachment, width: nu
 
 /** How close (CSS px) a dragged image width has to come to a snap size. */
 /** Crop the image box to the inked rows with CSS only, so the stored PNG and resizing stay untouched. */
-function trimSketch(img: HTMLImageElement): void {
+export function trimSketch(img: HTMLImageElement): void {
   const { naturalWidth: w, naturalHeight: h } = img;
   if (!w || !h) return;
   try {
@@ -487,6 +487,8 @@ export class AttachmentWidget extends WidgetType {
     img.decoding = "async";
     img.alt = "";
     img.draggable = false;
+    // CORS mode (the handler allows it) keeps the canvas readable for trimSketch.
+    if (isSketchFilename(filename)) img.crossOrigin = "anonymous";
     img.src = attachmentURL(noteId, filename);
     if (width) img.style.width = `${width}px`;
     root.append(img);

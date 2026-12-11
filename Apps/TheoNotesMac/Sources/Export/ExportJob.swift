@@ -521,7 +521,7 @@ struct ExportJob {
             missing.append("\(note.id)/\(name)")
             return nil
         }
-        return RichTextPackage.Picture(filename: name, data: data)
+        return RichTextPackage.Picture(filename: name, data: SketchTrim.trimmed(data, filename: name))
     }
 
     /// Copies the files an HTML page links by a relative source (the renderer put them under
@@ -552,7 +552,12 @@ struct ExportJob {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 created = true
             }
-            try fm.copyItem(at: from, to: URL(fileURLWithPath: folder.path + "/" + name))
+            let target = URL(fileURLWithPath: folder.path + "/" + name)
+            if SketchTrim.isSketchName(name), let data = try? Data(contentsOf: from) {
+                try SketchTrim.trimmed(data, filename: name).write(to: target, options: .withoutOverwriting)
+            } else {
+                try fm.copyItem(at: from, to: target)
+            }
         }
         return created
     }

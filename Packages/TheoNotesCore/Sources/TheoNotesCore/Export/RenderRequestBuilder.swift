@@ -136,7 +136,7 @@ public struct RenderRequestBuilder: Sendable {
                 if let mime = Self.inlineTypes[ext], (file.size ?? 0) <= ImageEmbedding.limit {
                     // A file that cannot be read has no source: the page shows a missing-file card.
                     guard let url = file.url, let data = try? Data(contentsOf: url) else { continue }
-                    result[file.name] = "data:\(mime);base64,\(data.base64EncodedString())"
+                    result[file.name] = "data:\(mime);base64,\(SketchTrim.trimmed(data, filename: file.name).base64EncodedString())"
                 } else {
                     result[file.name] = "\(AttachmentLinkRewriter.encode(folder))/\(name)"
                 }
