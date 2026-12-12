@@ -33,6 +33,7 @@ SUBCOMMANDS:
   archive                 Send a note to the archive.
   restore                 Bring a note back from the trash or archive.
   app                     Talk to the running app.
+  sync-folder             Sync the library with a folder of Markdown files.
   mcp-server              Serve the library to MCP clients over stdio.
 
 HELP:
@@ -1093,6 +1094,87 @@ EXAMPLES:
   theonotes app get-selection --format json --fields all,content
 
 ------------------------------------------------------------------------
+THEONOTES SYNC-FOLDER
+
+OVERVIEW: Sync the library with a folder of Markdown files.
+
+USAGE: theonotes sync-folder <subcommand>
+
+OPTIONS:
+  -h, --help              Show help for this command.
+
+SUBCOMMANDS:
+  status (default)        Show the folder and what a sync would do now
+                          (default).
+  run                     Sync once, both ways.
+
+  Run 'theonotes help sync-folder <subcommand>' for the full help of one subcommand.
+
+------------------------------------------------------------------------
+THEONOTES SYNC-FOLDER STATUS
+
+OVERVIEW: Show the folder and what a sync would do now (default).
+
+USAGE: theonotes sync-folder status [--format <format>] [--fields <fields>]
+
+OPTIONS:
+  --format <format>       Output format: tsv, csv or json. (default: tsv)
+  --fields <fields>       Fields to print: comma-separated names, or `all`.
+  -h, --help              Show help for this command.
+
+FIELDS:
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+
+RESULT:
+  One row. The counts are what a run would do now; nothing is changed.
+  enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
+  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
+  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+
+SETUP:
+  Turn folder sync on and choose the folder in the app: Settings > Folder Sync.
+  The folder can be opened as an Obsidian vault. See docs/roadmap/obsidian-folder-sync.md.
+
+EXAMPLES:
+  theonotes sync-folder
+  theonotes sync-folder status --format json
+
+------------------------------------------------------------------------
+THEONOTES SYNC-FOLDER RUN
+
+OVERVIEW: Sync once, both ways.
+
+USAGE: theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]
+
+OPTIONS:
+  --yes                   Go ahead with a large change: more than 25 notes or
+                          files to the trash, more than 200 new notes, or
+                          every synced file gone.
+  --format <format>       Output format: tsv, csv or json. (default: tsv)
+  --fields <fields>       Fields to print: comma-separated names, or `all`.
+  -h, --help              Show help for this command.
+
+FIELDS:
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+
+RESULT:
+  One row with what the run did.
+  enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
+  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
+  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+
+SAFETY:
+  Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.
+  When a note and its file both changed, both texts are kept. Only one sync runs at a time.
+  Refused while folder sync is off.
+
+EXAMPLES:
+  theonotes sync-folder run
+  theonotes sync-folder run --yes --format json
+
+------------------------------------------------------------------------
 THEONOTES MCP-SERVER
 
 OVERVIEW: Serve the library to MCP clients over stdio.
@@ -1160,6 +1242,7 @@ SUBCOMMANDS:
   archive                 Send a note to the archive.
   restore                 Bring a note back from the trash or archive.
   app                     Talk to the running app.
+  sync-folder             Sync the library with a folder of Markdown files.
   mcp-server              Serve the library to MCP clients over stdio.
 
 HELP:
@@ -1249,6 +1332,7 @@ SUBCOMMANDS:
   archive                 Send a note to the archive.
   restore                 Bring a note back from the trash or archive.
   app                     Talk to the running app.
+  sync-folder             Sync the library with a folder of Markdown files.
   mcp-server              Serve the library to MCP clients over stdio.
 
   Run 'theonotes help <subcommand>' for the full help of one subcommand.
@@ -2191,6 +2275,81 @@ EXAMPLES:
   theonotes app get-selection --fields selectionOffset,selectionLength,selectionText
   theonotes app get-selection --format json --fields all,content
 """##,
+        "sync-folder": ##"""
+OVERVIEW: Sync the library with a folder of Markdown files.
+
+USAGE: theonotes sync-folder <subcommand>
+
+OPTIONS:
+  -h, --help              Show help for this command.
+
+SUBCOMMANDS:
+  status (default)        Show the folder and what a sync would do now
+                          (default).
+  run                     Sync once, both ways.
+
+  Run 'theonotes help sync-folder <subcommand>' for the full help of one subcommand.
+"""##,
+        "sync-folder status": ##"""
+OVERVIEW: Show the folder and what a sync would do now (default).
+
+USAGE: theonotes sync-folder status [--format <format>] [--fields <fields>]
+
+OPTIONS:
+  --format <format>       Output format: tsv, csv or json. (default: tsv)
+  --fields <fields>       Fields to print: comma-separated names, or `all`.
+  -h, --help              Show help for this command.
+
+FIELDS:
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+
+RESULT:
+  One row. The counts are what a run would do now; nothing is changed.
+  enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
+  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
+  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+
+SETUP:
+  Turn folder sync on and choose the folder in the app: Settings > Folder Sync.
+  The folder can be opened as an Obsidian vault. See docs/roadmap/obsidian-folder-sync.md.
+
+EXAMPLES:
+  theonotes sync-folder
+  theonotes sync-folder status --format json
+"""##,
+        "sync-folder run": ##"""
+OVERVIEW: Sync once, both ways.
+
+USAGE: theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]
+
+OPTIONS:
+  --yes                   Go ahead with a large change: more than 25 notes or
+                          files to the trash, more than 200 new notes, or
+                          every synced file gone.
+  --format <format>       Output format: tsv, csv or json. (default: tsv)
+  --fields <fields>       Fields to print: comma-separated names, or `all`.
+  -h, --help              Show help for this command.
+
+FIELDS:
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+
+RESULT:
+  One row with what the run did.
+  enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
+  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
+  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+
+SAFETY:
+  Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.
+  When a note and its file both changed, both texts are kept. Only one sync runs at a time.
+  Refused while folder sync is off.
+
+EXAMPLES:
+  theonotes sync-folder run
+  theonotes sync-folder run --yes --format json
+"""##,
         "mcp-server": ##"""
 OVERVIEW: Serve the library to MCP clients over stdio.
 
@@ -2270,6 +2429,9 @@ PRIVACY:
         "app": "theonotes app <subcommand>",
         "app open": "theonotes app open [<note-id>] [--title <title>] [--header <header>] [--edit] [--new-window] [--float] [--selection-text <selection-text>] [--selection-offset <selection-offset>] [--selection-length <selection-length>]",
         "app get-selection": "theonotes app get-selection [--format <format>] [--fields <fields>]",
+        "sync-folder": "theonotes sync-folder <subcommand>",
+        "sync-folder status": "theonotes sync-folder status [--format <format>] [--fields <fields>]",
+        "sync-folder run": "theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]",
         "mcp-server": "theonotes mcp-server [--only-tags <only-tags>] [--exclude-tags <exclude-tags>]",
     ]
 
@@ -2438,6 +2600,15 @@ PRIVACY:
             "--selection-length": "Selection length in UTF-8 bytes; 0 or absent gives a caret. Used only with --selection-offset.",
         ],
         "app get-selection": [
+            "--format": "Output format: tsv, csv or json.",
+            "--fields": "Fields to print: comma-separated names, or `all`.",
+        ],
+        "sync-folder status": [
+            "--format": "Output format: tsv, csv or json.",
+            "--fields": "Fields to print: comma-separated names, or `all`.",
+        ],
+        "sync-folder run": [
+            "--yes": "Go ahead with a large change: more than 25 notes or files to the trash, more than 200 new notes, or every synced file gone.",
             "--format": "Output format: tsv, csv or json.",
             "--fields": "Fields to print: comma-separated names, or `all`.",
         ],

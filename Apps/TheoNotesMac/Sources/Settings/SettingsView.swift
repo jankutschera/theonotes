@@ -97,7 +97,7 @@ extension NoteSort {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, capture, appearance, typography, automation, sync, icloud, privacy, advanced
+    case general, capture, appearance, typography, automation, folder, sync, icloud, privacy, advanced
 
     var id: Self { self }
 
@@ -111,7 +111,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// The tabs a build shows: the public build has no Sync tab, and no iCloud tab until it is switched on in the build
     /// (`ReleaseFeatures.cloudSyncAvailable`, CK-J2).
     static func order(syncSetup: Bool, icloud: Bool = false) -> [SettingsTab] {
-        let all: [SettingsTab] = [.general, .capture, .appearance, .typography, .automation, .sync, .icloud, .privacy, .advanced]
+        let all: [SettingsTab] = [.general, .capture, .appearance, .typography, .automation, .folder, .sync, .icloud, .privacy, .advanced]
         return all.filter { ($0 != .sync || syncSetup) && ($0 != .icloud || icloud) }
     }
 
@@ -131,6 +131,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: "Appearance"
         case .typography: "Typography"
         case .automation: "Automation"
+        case .folder: "Folder Sync"
         case .sync: "Sync"
         case .icloud: CloudSyncStrings.tabTitle
         case .privacy: "Privacy"
@@ -145,6 +146,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: "paintpalette"
         case .typography: "textformat"
         case .automation: "terminal"
+        case .folder: "folder"
         case .sync: "icloud"
         case .icloud: "icloud.circle"
         case .privacy: "lock"
@@ -153,7 +155,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings (⌘,): General, Appearance, Typography, Automation, Sync, iCloud, Privacy and Advanced (spec §4.8).
+/// Settings (⌘,): General, Appearance, Typography, Automation, Folder Sync, Sync, iCloud, Privacy and Advanced (spec §4.8).
 struct SettingsView: View {
     let settings: SettingsModel
     let environment: AppEnvironment
@@ -199,6 +201,7 @@ struct SettingsPane: View {
         case .appearance: AppearanceSettingsPane(settings: settings, appearance: environment.appearance)
         case .typography: TypographySettingsPane(settings: settings)
         case .automation: AutomationSettingsView(environment: environment, home: home)
+        case .folder: FolderSyncSettingsView(controller: environment.folderSync)
         case .sync:
             // Not reachable through the tab bar in a public build; nothing is built for it either.
             if environment.syncSetupAvailable { MacSyncSettings(sync: environment.sync) }

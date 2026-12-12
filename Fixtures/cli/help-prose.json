@@ -99,6 +99,10 @@
     "Talk to the running app."
    ],
    [
+    "sync-folder",
+    "Sync the library with a folder of Markdown files."
+   ],
+   [
     "mcp-server",
     "Serve the library to MCP clients over stdio."
    ]
@@ -1159,6 +1163,88 @@
       "theonotes app get-selection",
       "theonotes app get-selection --fields selectionOffset,selectionLength,selectionText",
       "theonotes app get-selection --format json --fields all,content"
+     ]
+    }
+   ]
+  },
+  "sync-folder": {
+   "summary": "Sync the library with a folder of Markdown files.",
+   "usage": "theonotes sync-folder <subcommand>",
+   "subcommands": [
+    [
+     "status",
+     "Show the folder and what a sync would do now (default)."
+    ],
+    [
+     "run",
+     "Sync once, both ways."
+    ]
+   ]
+  },
+  "sync-folder status": {
+   "summary": "Show the folder and what a sync would do now (default).",
+   "usage": "theonotes sync-folder status [--format <format>] [--fields <fields>]",
+   "options": {
+    "--format": "@format",
+    "--fields": "@fields"
+   },
+   "blocks": [
+    {
+     "title": "RESULT",
+     "lines": [
+      "One row. The counts are what a run would do now; nothing is changed.",
+      "enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,",
+      "conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,",
+      "needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings."
+     ]
+    },
+    {
+     "title": "SETUP",
+     "lines": [
+      "Turn folder sync on and choose the folder in the app: Settings > Folder Sync.",
+      "The folder can be opened as an Obsidian vault. See docs/roadmap/obsidian-folder-sync.md."
+     ]
+    },
+    {
+     "title": "EXAMPLES",
+     "lines": [
+      "theonotes sync-folder",
+      "theonotes sync-folder status --format json"
+     ]
+    }
+   ]
+  },
+  "sync-folder run": {
+   "summary": "Sync once, both ways.",
+   "usage": "theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]",
+   "options": {
+    "--yes": "Go ahead with a large change: more than 25 notes or files to the trash, more than 200 new notes, or every synced file gone.",
+    "--format": "@format",
+    "--fields": "@fields"
+   },
+   "blocks": [
+    {
+     "title": "RESULT",
+     "lines": [
+      "One row with what the run did.",
+      "enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,",
+      "conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,",
+      "needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings."
+     ]
+    },
+    {
+     "title": "SAFETY",
+     "lines": [
+      "Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.",
+      "When a note and its file both changed, both texts are kept. Only one sync runs at a time.",
+      "Refused while folder sync is off."
+     ]
+    },
+    {
+     "title": "EXAMPLES",
+     "lines": [
+      "theonotes sync-folder run",
+      "theonotes sync-folder run --yes --format json"
      ]
     }
    ]
