@@ -227,7 +227,7 @@ private struct MobileGeneralSettings: View {
                     Button(LinkPreviews.clearTitle) { library.perform { try LinkPreviews(db: library.database).clear() } }
                 } header: { Text("Link Previews") } footer: { Text(verbatim: LinkPreviews.caption) }
                 Section {
-                    Toggle("Related notes by meaning", isOn: $intelligence)
+                    Toggle("Related notes and suggested titles", isOn: $intelligence)
                         .onAppear { intelligence = (try? library.settings.value(.onDeviceIntelligence)) ?? true }
                         .onChange(of: intelligence) { _, value in
                             if value != ((try? library.settings.value(.onDeviceIntelligence)) ?? true) {
@@ -235,7 +235,7 @@ private struct MobileGeneralSettings: View {
                             }
                         }
                 } header: { Text("On-Device Intelligence") } footer: {
-                    Text("Search also lists notes that match in meaning, below the exact matches. Computed on this device; nothing is sent anywhere. Locked notes are never included.")
+                    Text("Search also lists notes that match in meaning, below the exact matches, and an untitled note can get a suggested title. Computed on this device; nothing is sent anywhere. Locked notes are never included.")
                 }
                 Section("Library") {
                     Toggle("Show Note Counts", isOn: $showCounts)
