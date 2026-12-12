@@ -234,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         app?.environment.startSync()
         app?.environment.startIntelligence()
+        app?.environment.folderSync.start()
         app?.environment.startDailyBackups() // M8 Task 15: the daily database snapshot
         catchUpReminders() // reminders that came due while the app was closed
         app?.environment.drainShareInbox() // items the share extension queued while the app was closed

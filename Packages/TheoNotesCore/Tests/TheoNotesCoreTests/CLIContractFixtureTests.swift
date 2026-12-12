@@ -150,12 +150,13 @@ private func fixtureURL(_ name: String) -> URL {
         ["pin", "list"], ["pin", "add"], ["pin", "remove"],
         ["trash"], ["archive"], ["restore"],
         ["app", "open"], ["app", "get-selection"],
+        ["sync-folder", "status"], ["sync-folder", "run"],
         ["mcp-server"],
     ]
 
     @Test func contractCoversEveryLeafCommand() throws {
         let c = try ContractFixture.load()
-        #expect(c.commands.count == 29)
+        #expect(c.commands.count == 31)
         #expect(Set(c.commands.map(\.path)) == Self.leafCommands)
         #expect(c.command("edit").options.map(\.long).contains("--find"))
         #expect(c.command("search-in").option("--string").aliases == ["--find"])
@@ -167,7 +168,7 @@ private func fixtureURL(_ name: String) -> URL {
 
     @Test func groupsNameTheirDefaultSubcommand() throws {
         let c = try ContractFixture.load()
-        #expect(Set(c.groups.keys) == ["tags", "attachments", "pin", "app"])
+        #expect(Set(c.groups.keys) == ["tags", "attachments", "pin", "app", "sync-folder"])
         #expect(c.groups["tags"] == .some("list") && c.groups["attachments"] == .some("list") && c.groups["pin"] == .some("list"))
         #expect(c.groups["app"] == .some(nil))
         for (group, sub) in c.groups {

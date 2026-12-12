@@ -26,6 +26,8 @@ final class AppEnvironment: ObservableObject {
     /// Whether this build shows the sync setup; false means sync is never started, whatever the launch.
     let syncSetupAvailable: Bool
     private let syncServices: MacSyncServices
+    /// Settings ▸ Folder Sync; starts nothing while the setting is off.
+    lazy var folderSync = FolderSyncController(store: store, paths: paths, notifier: notifier)
     lazy var sync = MacSyncController(
         library: self, policy: syncPolicy, available: syncSetupAvailable, services: syncServices)
     /// Whether this build offers iCloud sync (`ReleaseFeatures.cloudSyncAvailable`, CK-J2); false means nothing of it is ever made.
