@@ -6,7 +6,7 @@
 
 Usage: python3 -I scripts/cli-contract.py docs/research/bearcli-help-all.txt > Fixtures/cli/contract.json
 
-One entry per leaf command (29 for bearcli 3.0.2), in document order:
+One entry per leaf command (29 for bearcli 3.0.2, plus EXTENSION_COMMANDS), in document order:
   path, defaultSubcommand, arguments[{name, variadic}], options[{long, short, aliases, value,
   default, escapes}], flags[long], acceptsFormat, defaultFields, allFields, extraFields
 `allFields` is what `--fields all` selects and never contains `content` (the help says "Content is
@@ -147,6 +147,24 @@ def group_default(lines):
     return None
 
 
+# Theo Notes' own commands, not in bearcli: inserted before `mcp-server`, their group appended.
+_SYNC_FIELDS = [
+    "enabled", "folder", "lastRun", "filesCreated", "filesUpdated", "notesCreated", "notesUpdated", "conflicts",
+    "notesTrashed", "filesTrashed", "needsConfirmation", "warnings",
+]
+_OUTPUT_OPTIONS = [
+    {"long": "--format", "short": None, "aliases": [], "value": "format", "default": "tsv", "escapes": False},
+    {"long": "--fields", "short": None, "aliases": [], "value": "fields", "default": None, "escapes": False},
+]
+EXTENSION_GROUPS = {"sync-folder": "status"}
+EXTENSION_COMMANDS = [
+    {"path": ["sync-folder", "status"], "defaultSubcommand": True, "arguments": [], "options": _OUTPUT_OPTIONS,
+     "flags": [], "acceptsFormat": True, "defaultFields": _SYNC_FIELDS, "allFields": _SYNC_FIELDS, "extraFields": []},
+    {"path": ["sync-folder", "run"], "defaultSubcommand": False, "arguments": [], "options": _OUTPUT_OPTIONS,
+     "flags": ["--yes"], "acceptsFormat": True, "defaultFields": _SYNC_FIELDS, "allFields": _SYNC_FIELDS, "extraFields": []},
+]
+
+
 def main(path):
     sections = split_sections(open(path, encoding="utf-8").read())
     groups = {}
@@ -173,6 +191,9 @@ def main(path):
                 "extraFields": extra_fields,
             }
         )
+    at = next((i for i, c in enumerate(commands) if c["path"] == ["mcp-server"]), len(commands))
+    commands[at:at] = EXTENSION_COMMANDS
+    groups.update(EXTENSION_GROUPS)
     json.dump({"commands": commands, "groups": groups}, sys.stdout, indent=1, ensure_ascii=False)
     sys.stdout.write("\n")
 

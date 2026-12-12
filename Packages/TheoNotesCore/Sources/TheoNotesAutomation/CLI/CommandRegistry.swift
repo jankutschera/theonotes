@@ -73,7 +73,7 @@ enum CommandRegistry {
     /// A path registered twice is a programming error.
     static let handlers: [[String]: CommandHandler] = merge([
         ReadCommands.handlers, SectionCommands.handlers, WriteCommands.handlers, AttachmentCommands.handlers,
-        MCPCommands.handlers, AppCommands.handlers,
+        MCPCommands.handlers, AppCommands.handlers, FolderSyncCommands.handlers,
     ])
 
     static func handler(_ path: [String]) -> CommandHandler? { handlers[path] }

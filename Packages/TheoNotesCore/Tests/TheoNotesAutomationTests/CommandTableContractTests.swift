@@ -88,7 +88,7 @@ import Testing
     @Test func topLevelNamesAndGroupsFollowTheReference() {
         #expect(CommandTable.topLevelNames == [
             "list", "search", "cat", "show", "outline", "search-in", "create", "append", "edit", "overwrite", "tags",
-            "attachments", "pin", "trash", "archive", "restore", "app", "mcp-server",
+            "attachments", "pin", "trash", "archive", "restore", "app", "sync-folder", "mcp-server",
         ])
         #expect(CommandTable.groups["tags"] == ["list", "add", "remove", "rename", "delete"])
         #expect(CommandTable.groups["app"] == ["open", "get-selection"])

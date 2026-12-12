@@ -1419,6 +1419,122 @@
   },
   {
    "path": [
+    "sync-folder",
+    "status"
+   ],
+   "defaultSubcommand": true,
+   "arguments": [],
+   "options": [
+    {
+     "long": "--format",
+     "short": null,
+     "aliases": [],
+     "value": "format",
+     "default": "tsv",
+     "escapes": false
+    },
+    {
+     "long": "--fields",
+     "short": null,
+     "aliases": [],
+     "value": "fields",
+     "default": null,
+     "escapes": false
+    }
+   ],
+   "flags": [],
+   "acceptsFormat": true,
+   "defaultFields": [
+    "enabled",
+    "folder",
+    "lastRun",
+    "filesCreated",
+    "filesUpdated",
+    "notesCreated",
+    "notesUpdated",
+    "conflicts",
+    "notesTrashed",
+    "filesTrashed",
+    "needsConfirmation",
+    "warnings"
+   ],
+   "allFields": [
+    "enabled",
+    "folder",
+    "lastRun",
+    "filesCreated",
+    "filesUpdated",
+    "notesCreated",
+    "notesUpdated",
+    "conflicts",
+    "notesTrashed",
+    "filesTrashed",
+    "needsConfirmation",
+    "warnings"
+   ],
+   "extraFields": []
+  },
+  {
+   "path": [
+    "sync-folder",
+    "run"
+   ],
+   "defaultSubcommand": false,
+   "arguments": [],
+   "options": [
+    {
+     "long": "--format",
+     "short": null,
+     "aliases": [],
+     "value": "format",
+     "default": "tsv",
+     "escapes": false
+    },
+    {
+     "long": "--fields",
+     "short": null,
+     "aliases": [],
+     "value": "fields",
+     "default": null,
+     "escapes": false
+    }
+   ],
+   "flags": [
+    "--yes"
+   ],
+   "acceptsFormat": true,
+   "defaultFields": [
+    "enabled",
+    "folder",
+    "lastRun",
+    "filesCreated",
+    "filesUpdated",
+    "notesCreated",
+    "notesUpdated",
+    "conflicts",
+    "notesTrashed",
+    "filesTrashed",
+    "needsConfirmation",
+    "warnings"
+   ],
+   "allFields": [
+    "enabled",
+    "folder",
+    "lastRun",
+    "filesCreated",
+    "filesUpdated",
+    "notesCreated",
+    "notesUpdated",
+    "conflicts",
+    "notesTrashed",
+    "filesTrashed",
+    "needsConfirmation",
+    "warnings"
+   ],
+   "extraFields": []
+  },
+  {
+   "path": [
     "mcp-server"
    ],
    "defaultSubcommand": false,
@@ -1452,6 +1568,7 @@
   "tags": "list",
   "attachments": "list",
   "pin": "list",
-  "app": null
+  "app": null,
+  "sync-folder": "status"
  }
 }
