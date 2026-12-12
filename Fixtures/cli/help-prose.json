@@ -1194,8 +1194,9 @@
      "lines": [
       "One row. The counts are what a run would do now; nothing is changed.",
       "enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,",
-      "conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,",
-      "needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings."
+      "conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,",
+      "deferred (files being written, synced on a later run), needsConfirmation (a large change held back;",
+      "empty when there is none) and warnings."
      ]
     },
     {
@@ -1218,7 +1219,7 @@
    "summary": "Sync once, both ways.",
    "usage": "theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]",
    "options": {
-    "--yes": "Go ahead with a large change: more than 25 notes or files to the trash, more than 200 new notes, or every synced file gone.",
+    "--yes": "Go ahead with the large change the last run held back (more than 25 notes or files to the trash, more than 200 new notes, or every synced file missing), unless it has grown since.",
     "--format": "@format",
     "--fields": "@fields"
    },
@@ -1228,8 +1229,9 @@
      "lines": [
       "One row with what the run did.",
       "enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,",
-      "conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,",
-      "needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings."
+      "conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,",
+      "deferred (files being written, synced on a later run), needsConfirmation (a large change held back;",
+      "empty when there is none) and warnings."
      ]
     },
     {
@@ -1237,7 +1239,9 @@
      "lines": [
       "Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.",
       "When a note and its file both changed, both texts are kept. Only one sync runs at a time.",
-      "Refused while folder sync is off."
+      "A folder or file that cannot be read is never taken as deleted; an unreadable folder stops the run.",
+      "A large change is held back and the rest is synced; the run then fails with the reason (exit 64).",
+      "Refused while folder sync is off, or when another Mac or library syncs the folder."
      ]
     },
     {

@@ -75,6 +75,7 @@ final class FolderSyncController {
         stop()
         try save(FolderSyncConfig(enabled: false, folder: config.folder))
         confirmation = nil
+        FolderSync.configured(store: store)?.releaseFolder()
     }
 
     private func save(_ new: FolderSyncConfig) throws {
@@ -113,7 +114,9 @@ final class FolderSyncController {
         case let .success(report):
             confirmation = report.needsConfirmation
             errorMessage = nil
-            if report.needsConfirmation == nil { (lastRun, lastReport) = sync.lastRun() }
+            (lastRun, lastReport) = sync.lastRun()
+            // A file was being written: look again once it has settled.
+            if report.deferred > 0 { schedule(after: .seconds(3)) }
         case let .failure(error as FolderSyncError) where error == .busy:
             runAgain = true  // the CLI is syncing; try again after it
         case let .failure(error):
@@ -126,26 +129,39 @@ final class FolderSyncController {
     }
 }
 
-/// File-level FSEvents for one folder; `onChange` runs on a private queue.
+/// File-level FSEvents for one folder; `onChange` runs on a private queue, only for changes a run can care
+/// about (`FolderSync.watches`), so Obsidian's own settings writes do not start runs.
 private final class FolderWatcher {
     private var stream: FSEventStreamRef?
+    private let root: String
     private let onChange: @Sendable () -> Void
 
     init?(path: String, onChange: @escaping @Sendable () -> Void) {
+        root = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         self.onChange = onChange
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+        let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
             guard let info else { return }
-            Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue().onChange()
+            let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
+            let changed = (unsafeBitCast(paths, to: NSArray.self) as? [String]) ?? []
+            if changed.count < count || changed.contains(where: watcher.matters) { watcher.onChange() }
         }
-        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
+        let flags = FSEventStreamCreateFlags(
+            kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagUseCFTypes)
         guard let stream = FSEventStreamCreate(
             nil, callback, &context, [path] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 1.0, flags)
         else { return nil }
         self.stream = stream
         FSEventStreamSetDispatchQueue(stream, DispatchQueue(label: "FolderSync.watcher"))
         FSEventStreamStart(stream)
+    }
+
+    /// A path outside the folder as resolved (a renamed or moved folder) counts, to be safe.
+    private func matters(_ path: String) -> Bool {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard resolved.hasPrefix(root + "/") else { return true }
+        return FolderSync.watches(String(resolved.dropFirst(root.count + 1)))
     }
 
     deinit {

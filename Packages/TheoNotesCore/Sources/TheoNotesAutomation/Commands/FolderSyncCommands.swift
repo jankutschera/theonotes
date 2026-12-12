@@ -14,7 +14,7 @@ enum FolderSyncCommands {
 
     static let fields = [
         "enabled", "folder", "lastRun", "filesCreated", "filesUpdated", "notesCreated", "notesUpdated", "conflicts",
-        "notesTrashed", "filesTrashed", "needsConfirmation", "warnings",
+        "notesTrashed", "filesTrashed", "deferred", "needsConfirmation", "warnings",
     ]
 
     private static func status(_ parsed: ParsedCommand, _ env: CommandEnvironment) throws(AutomationError) {
@@ -37,7 +37,7 @@ enum FolderSyncCommands {
         }
         let report = try perform { try sync.run(allowingLargeChanges: parsed.flag("--yes")) }
         if let reason = report.needsConfirmation {
-            throw AutomationError(code: .usage, message: reason + " Nothing was changed. Run again with --yes to go ahead.")
+            throw AutomationError(code: .usage, message: reason + " Run again with --yes to go ahead with it.")
         }
         write(selected, config: config, lastRun: sync.lastRun().date, report: report, parsed: parsed, env: env)
     }
@@ -68,6 +68,7 @@ enum FolderSyncCommands {
             case "conflicts": .int(report.conflicts)
             case "notesTrashed": .int(report.notesTrashed)
             case "filesTrashed": .int(report.filesTrashed)
+            case "deferred": .int(report.deferred)
             case "needsConfirmation": report.needsConfirmation.map(FieldValue.string) ?? .null
             default: .list(report.warnings)
             }

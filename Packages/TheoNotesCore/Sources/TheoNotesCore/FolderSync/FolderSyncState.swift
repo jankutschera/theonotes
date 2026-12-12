@@ -24,7 +24,8 @@ public struct FolderSyncConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// What the last run left on both sides, per note id.
+/// What the last run left on both sides, per note id. One file per folder, so switching folders and back
+/// keeps what each folder's last run saw.
 struct FolderSyncState: Codable, Equatable {
     struct Entry: Codable, Equatable {
         /// Relative to the folder, `/`-separated.
@@ -34,16 +35,18 @@ struct FolderSyncState: Codable, Equatable {
         var title: String
     }
 
-    /// The folder this state belongs to; another folder starts from an empty state.
+    /// The folder this state belongs to.
     var folder: String
     var entries: [String: Entry] = [:]
     var lastRun: Date?
     var lastReport: FolderSyncReport?
+    /// The large change the last run held back and reported: what a confirmation approves.
+    var held: FolderSyncHeld?
 
     static func load(_ paths: AppPaths, folder: String) -> FolderSyncState {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let state = try? decoder.decode(Self.self, from: Data(contentsOf: FolderSyncFiles.state(paths))),
+        guard let state = try? decoder.decode(Self.self, from: Data(contentsOf: FolderSyncFiles.state(paths, folder: folder))),
               state.folder == folder else { return FolderSyncState(folder: folder) }
         return state
     }
@@ -52,14 +55,26 @@ struct FolderSyncState: Codable, Equatable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
-        try FolderSyncFiles.write(encoder.encode(self), to: FolderSyncFiles.state(paths))
+        try FolderSyncFiles.write(encoder.encode(self), to: FolderSyncFiles.state(paths, folder: folder))
     }
 }
 
 enum FolderSyncFiles {
     static func directory(_ paths: AppPaths) -> URL { paths.root.appendingPathComponent("FolderSync", isDirectory: true) }
     static func config(_ paths: AppPaths) -> URL { directory(paths).appendingPathComponent("config.json") }
-    static func state(_ paths: AppPaths) -> URL { directory(paths).appendingPathComponent("state.json") }
+    static func state(_ paths: AppPaths, folder: String) -> URL {
+        directory(paths).appendingPathComponent("state-\(FolderSyncFormat.hash(folder).prefix(16)).json")
+    }
+
+    /// This library's id as a folder owner (`FolderSync/owner`), made on first use; a copy of the library on
+    /// another Mac, or another library on this one, has its own.
+    static func owner(_ paths: AppPaths) throws -> String {
+        let url = directory(paths).appendingPathComponent("owner")
+        if let id = try? String(contentsOf: url, encoding: .utf8), !id.isEmpty { return id }
+        let id = UUID().uuidString
+        try write(Data(id.utf8), to: url)
+        return id
+    }
 
     static func write(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

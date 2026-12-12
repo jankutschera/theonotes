@@ -1123,14 +1123,15 @@ OPTIONS:
   -h, --help              Show help for this command.
 
 FIELDS:
-  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
-  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
 
 RESULT:
   One row. The counts are what a run would do now; nothing is changed.
   enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
-  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
-  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+  conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,
+  deferred (files being written, synced on a later run), needsConfirmation (a large change held back;
+  empty when there is none) and warnings.
 
 SETUP:
   Turn folder sync on and choose the folder in the app: Settings > Folder Sync.
@@ -1148,27 +1149,31 @@ OVERVIEW: Sync once, both ways.
 USAGE: theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]
 
 OPTIONS:
-  --yes                   Go ahead with a large change: more than 25 notes or
-                          files to the trash, more than 200 new notes, or
-                          every synced file gone.
+  --yes                   Go ahead with the large change the last run held
+                          back (more than 25 notes or files to the trash, more
+                          than 200 new notes, or every synced file missing),
+                          unless it has grown since.
   --format <format>       Output format: tsv, csv or json. (default: tsv)
   --fields <fields>       Fields to print: comma-separated names, or `all`.
   -h, --help              Show help for this command.
 
 FIELDS:
-  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
-  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
 
 RESULT:
   One row with what the run did.
   enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
-  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
-  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+  conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,
+  deferred (files being written, synced on a later run), needsConfirmation (a large change held back;
+  empty when there is none) and warnings.
 
 SAFETY:
   Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.
   When a note and its file both changed, both texts are kept. Only one sync runs at a time.
-  Refused while folder sync is off.
+  A folder or file that cannot be read is never taken as deleted; an unreadable folder stops the run.
+  A large change is held back and the rest is synced; the run then fails with the reason (exit 64).
+  Refused while folder sync is off, or when another Mac or library syncs the folder.
 
 EXAMPLES:
   theonotes sync-folder run
@@ -2301,14 +2306,15 @@ OPTIONS:
   -h, --help              Show help for this command.
 
 FIELDS:
-  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
-  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
 
 RESULT:
   One row. The counts are what a run would do now; nothing is changed.
   enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
-  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
-  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+  conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,
+  deferred (files being written, synced on a later run), needsConfirmation (a large change held back;
+  empty when there is none) and warnings.
 
 SETUP:
   Turn folder sync on and choose the folder in the app: Settings > Folder Sync.
@@ -2324,27 +2330,31 @@ OVERVIEW: Sync once, both ways.
 USAGE: theonotes sync-folder run [--yes] [--format <format>] [--fields <fields>]
 
 OPTIONS:
-  --yes                   Go ahead with a large change: more than 25 notes or
-                          files to the trash, more than 200 new notes, or
-                          every synced file gone.
+  --yes                   Go ahead with the large change the last run held
+                          back (more than 25 notes or files to the trash, more
+                          than 200 new notes, or every synced file missing),
+                          unless it has grown since.
   --format <format>       Output format: tsv, csv or json. (default: tsv)
   --fields <fields>       Fields to print: comma-separated names, or `all`.
   -h, --help              Show help for this command.
 
 FIELDS:
-  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
-  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, needsConfirmation, warnings
+  Default: enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
+  All:     enabled, folder, lastRun, filesCreated, filesUpdated, notesCreated, notesUpdated, conflicts, notesTrashed, filesTrashed, deferred, needsConfirmation, warnings
 
 RESULT:
   One row with what the run did.
   enabled, folder, lastRun, then the counts: filesCreated, filesUpdated, notesCreated, notesUpdated,
-  conflicts (both sides changed: the file's text became a new note), notesTrashed, filesTrashed,
-  needsConfirmation (why a run stops and asks; empty when it goes ahead) and warnings.
+  conflicts (both sides changed: the app's text became a new note), notesTrashed, filesTrashed,
+  deferred (files being written, synced on a later run), needsConfirmation (a large change held back;
+  empty when there is none) and warnings.
 
 SAFETY:
   Nothing is deleted: removed notes go to the trash, removed files to the folder's .trash.
   When a note and its file both changed, both texts are kept. Only one sync runs at a time.
-  Refused while folder sync is off.
+  A folder or file that cannot be read is never taken as deleted; an unreadable folder stops the run.
+  A large change is held back and the rest is synced; the run then fails with the reason (exit 64).
+  Refused while folder sync is off, or when another Mac or library syncs the folder.
 
 EXAMPLES:
   theonotes sync-folder run
@@ -2608,7 +2618,7 @@ PRIVACY:
             "--fields": "Fields to print: comma-separated names, or `all`.",
         ],
         "sync-folder run": [
-            "--yes": "Go ahead with a large change: more than 25 notes or files to the trash, more than 200 new notes, or every synced file gone.",
+            "--yes": "Go ahead with the large change the last run held back (more than 25 notes or files to the trash, more than 200 new notes, or every synced file missing), unless it has grown since.",
             "--format": "Output format: tsv, csv or json.",
             "--fields": "Fields to print: comma-separated names, or `all`.",
         ],

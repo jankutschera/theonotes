@@ -18,29 +18,43 @@ most a duplicate note, never a lost one.
    Notes trash for a note, the folder's `.trash/` subfolder (Obsidian's own trash folder) for a file.
 2. **A file is only overwritten when it still holds the bytes we wrote last time.** The file is read
    again and its SHA-256 compared right before the atomic replace; any difference makes it a conflict
-   instead.
+   instead. The other way round, **a file only replaces its note's text when it is whole**: a changed
+   file modified in the last 2 seconds, or one whose size or date changed while it was read, waits for a
+   later run (a writer may be in the middle of it), and a file that reads as empty (no bytes, blank
+   lines, only its id block) never empties its note; the run warns instead.
 3. **A note is only overwritten at the revision we read** (`updateText(expectedRevision:)`). Typing in
    the app meanwhile makes the write fail; the next run sees the change.
-4. **Both changed means keep both.** The Theo Notes text stays in its note and in its file; the file's
-   text becomes a new note beside it (same title, so its file is `Title 2.md`). Nothing is merged by guesswork.
-5. **Large or suspicious runs stop and ask.** A run stops before changing anything when it would move
-   more than 25 notes to the trash, move more than 25 files to `.trash/`, import more than 200 new
-   files, or when every file it knew is gone and notes would go to the trash (an emptied folder). The app asks; the CLI
-   needs `--yes`.
-6. **Unreadable is not deleted.** A file that cannot be read, or an iCloud Drive placeholder
-   (`.Name.md.icloud`) that is not downloaded yet, counts as present and unchanged.
+4. **Both changed means keep both.** The file is not touched (it may be open in an editor that would
+   save over a rewrite): the note takes the file's text, and the Theo Notes text becomes a new note beside
+   it (same title, so its file is `Title 2.md`). Nothing is merged by guesswork.
+5. **Large or suspicious changes wait for a yes.** When a run would move more than 25 notes to the
+   trash, move more than 25 files to `.trash/`, import more than 200 new files, or trash notes because
+   every file it knew is missing (an emptied folder), that part is held back and reported; everything
+   else is synced, so the two sides do not drift apart while the question waits. The app asks (Sync
+   Anyway); the CLI needs `--yes`. A yes covers what was reported: if the held change has grown since,
+   it is held and reported again.
+6. **Unreadable is not deleted.** A file that cannot be read, a folder that cannot be listed (no
+   permission, at any depth), and a file whose contents are not on this Mac (an iCloud Drive or other
+   file provider file that is not downloaded, or an older `.Name.md.icloud` placeholder) count as present
+   and unchanged; a run never reads such a file, so it never downloads the vault. When the folder itself
+   cannot be listed, the run stops with an error and changes nothing.
 7. **Locked notes never leave the database.** They are not written to the folder, and a file whose id
    names a locked note is never imported.
-8. **One sync at a time.** A file lock in the library (`FolderSync/run.lock`) keeps the app and the CLI
-   from running at once.
-9. **The folder must be separate from the library.** A folder inside the library folder (or containing
-   it), the home folder and `/` are refused.
+8. **One sync at a time, one library per folder.** A file lock in the library (`FolderSync/run.lock`)
+   keeps the app and the CLI from running at once. The first run writes a hidden `.theo-sync.json` into
+   the folder naming this library; another library (on another Mac, or a second library on this one)
+   refuses that folder until folder sync is turned off where it runs (which removes the file) or the
+   file is deleted.
+9. **The folder must be a folder of its own.** A folder inside the library folder (or containing it),
+   `/`, `/Users`, the home folder, Documents, Desktop, Downloads, the iCloud Drive root, a cloud storage
+   provider's root and a disk's root are refused. Inside the folder, subfolders that are git repositories
+   of their own and `node_modules` are not read (the vault itself may be a git repository).
 
 ## What goes into the folder
 
 - **Which notes:** notes in Notes. Archived, trashed and locked notes are not in the folder; when a
   synced note gets one of those states its file moves to `.trash/`. (Locking: the plaintext copy then
-  sits in `.trash/` until the user empties it; the status says so.)
+  sits in `.trash/` until the user empties it; the run warns about it.)
 - **File names:** the title as a file name (`ExportNaming.stem`, the export rule), `.md`. Equal titles
   get `Title 2.md`, `Title 3.md`. A file is renamed only when the title changes in Theo Notes; a file
   renamed in the folder keeps the user's name (the id in the file ties it to its note); renaming a file
@@ -76,8 +90,10 @@ most a duplicate note, never a lost one.
 ## How a run decides
 
 A run reads the folder (every `.md`, recursively, hidden folders skipped), the notes, and the state of
-the last run (`FolderSync/state.json` in the library: per note id the file path, the SHA-256 of the
-file and of the note text at the last sync, and the title). It compares each side **only with its own
+the last run for this folder (`FolderSync/state-<folder hash>.json` in the library: per note id the file
+path, the SHA-256 of the file and of the note text at the last sync, and the title). Each folder has its
+own state, so switching to another folder and back continues where it stopped. A file is matched to its
+note by the id inside it first: a file renamed onto the name another deleted file had stays its own note. It compares each side **only with its own
 last state**, never with the other side, so a link or attachment rewrite cannot look like a change and
 two runs in a row reach a fixed point (the second does nothing: loop protection by construction).
 
@@ -86,7 +102,7 @@ two runs in a row reach a fixed point (the second does nothing: loop protection 
 | unchanged | unchanged | nothing (a moved file: remember the new path) |
 | unchanged | changed | write the file's text into the note |
 | changed | unchanged | write the note into the file (rename if the title changed) |
-| changed | changed | same text: remember; else **conflict**: keep both |
+| changed | changed | same text (line endings aside): remember; else **conflict**: keep both |
 | unchanged | gone | note to Theo Notes trash |
 | changed | gone | write the file again (the edit wins over the delete) |
 | trashed, archived, locked or gone | unchanged | file to `.trash/` |
@@ -103,8 +119,10 @@ both sides holding the text.
 ## When it runs (Mac)
 
 - After the setting is turned on, at launch, when the app becomes active, and on **Sync Now**.
-- **Folder watcher:** an FSEvents stream on the folder (file-level events, 1 s latency); events start a
-  run 2 s after the last one, so a burst of saves is one run.
+- **Folder watcher:** an FSEvents stream on the folder (file-level events, 1 s latency); events for
+  Markdown files and folders start a run 2 s after the last one, so a burst of saves is one run. Hidden
+  items (`.obsidian/workspace.json`, which Obsidian writes on every pane change), `.trash/`, attachments
+  and other files are ignored. A run that left a file waiting (rule 2) runs again a few seconds later.
 - **Library changes:** the app's change notifications (also edits from the CLI, MCP and iCloud) start a
   run the same way.
 - A run never starts while one is running; events that arrive during a run start one more run
@@ -114,20 +132,22 @@ both sides holding the text.
 
 - **Theo Notes iCloud sync** is unaffected: a note changed on the iPhone arrives in the database and is
   written to the folder like any other change.
-- **Use it on one Mac per folder.** The setting and the state are per Mac (in the library folder, not
-  synced). Two Macs syncing the same folder (for example a vault in iCloud Drive or Dropbox) and the same
-  library would both write the same changes; equal texts are recognised, but slightly different timing
-  can create conflict copies. The settings pane says so.
-- **Folder in iCloud Drive** (Obsidian's iCloud vault): not-downloaded files are placeholders and count
-  as unchanged (rule 6), so an evicted file never deletes a note.
+- **One Mac per folder.** The setting and the state are per Mac (in the library folder, not synced).
+  Two Macs syncing the same folder (for example a vault in iCloud Drive or Dropbox) and the same library
+  would each export every note and create duplicates, so the folder's `.theo-sync.json` (rule 8) makes
+  the second Mac refuse. To move to another Mac, turn folder sync off on the first.
+- **Folder in iCloud Drive** (Obsidian's iCloud vault): files that are not downloaded count as unchanged
+  (rule 6) and are not read, so an evicted file never deletes a note and a run never downloads the
+  vault.
 
 ## Turning it on and off (Mac)
 
 Settings ▸ Folder Sync: **Sync with a folder** (off), **Choose Folder…**, the folder's path, **Sync
 Now**, and a status line (last run, counts, warnings). Turning it on with a folder that already has
-Markdown files shows how many files will be imported and that each gets a `theo-id` line; the user
-confirms. Turning it off stops the watcher and keeps the folder and the state as they are, so turning
-it on again continues where it stopped. Choosing a different folder starts a new state.
+Markdown files shows how many files will be imported, that each gets a `theo-id` line, and how many
+notes will be written into the folder; the user confirms. Turning it off stops the watcher, removes the
+folder's `.theo-sync.json` and keeps the files and the state as they are, so turning it on again
+continues where it stopped. Choosing a different folder starts that folder's own state.
 
 CLI: `theonotes sync-folder status` prints the folder, whether it is on, the last run and what a run
 would do now (a dry run). `theonotes sync-folder run [--yes]` runs once; it works with the app closed,
