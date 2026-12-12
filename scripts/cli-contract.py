@@ -150,7 +150,7 @@ def group_default(lines):
 # Theo Notes' own commands, not in bearcli: inserted before `mcp-server`, their group appended.
 _SYNC_FIELDS = [
     "enabled", "folder", "lastRun", "filesCreated", "filesUpdated", "notesCreated", "notesUpdated", "conflicts",
-    "notesTrashed", "filesTrashed", "needsConfirmation", "warnings",
+    "notesTrashed", "filesTrashed", "deferred", "needsConfirmation", "warnings",
 ]
 _OUTPUT_OPTIONS = [
     {"long": "--format", "short": None, "aliases": [], "value": "format", "default": "tsv", "escapes": False},

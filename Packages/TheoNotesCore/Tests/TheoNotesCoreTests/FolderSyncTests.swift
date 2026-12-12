@@ -13,15 +13,26 @@ import Testing
         let vault: URL
         let sync: FolderSync
 
-        init() throws {
+        /// `settle` 0: files the test just wrote count as finished (the settle tests pass their own).
+        init(vault shared: URL? = nil, settle: TimeInterval = 0) throws {
             library = try TempPaths()
             store = NoteStore(db: try AppDatabase(path: library.paths.database), notifier: nil, paths: library.paths)
-            vault = FileManager.default.temporaryDirectory.appendingPathComponent("folder-sync-\(UUID().uuidString)", isDirectory: true)
+            vault = shared ?? FileManager.default.temporaryDirectory.appendingPathComponent("folder-sync-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
-            sync = FolderSync(store: store, folder: vault)
+            sync = FolderSync(store: store, folder: vault, settle: settle)
         }
 
-        deinit { try? FileManager.default.removeItem(at: vault) }
+        deinit {
+            // Undo any permission a test took away, so the folder can be removed.
+            if let walker = FileManager.default.enumerator(atPath: vault.path) {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: vault.path)
+                for case let path as String in walker {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: vault.appendingPathComponent(path).path)
+                }
+            }
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: vault.path)
+            try? FileManager.default.removeItem(at: vault)
+        }
 
         @discardableResult
         func run(allowingLargeChanges: Bool = false) throws -> FolderSyncReport {
@@ -76,21 +87,35 @@ import Testing
         #expect(try f.run().changes == 0)
     }
 
-    @Test func bothSidesChangedKeepsBothTexts() throws {
+    /// The file is never rewritten (it may be open in an editor): the note takes its text and the app's
+    /// text becomes a new note with a file of its own.
+    @Test func bothSidesChangedKeepsBothTextsAndLeavesTheFileAlone() throws {
         let f = try Fixture()
         let note = try f.store.create(text: "# Plan\nbase")
         try f.run()
         _ = try f.store.updateText(id: note.id, text: "# Plan\napp version", expectedRevision: note.revision)
-        try f.write("Plan.md", "---\ntheo-id: \(note.id)\n---\n# Plan\nfolder version")
+        let edited = "---\ntheo-id: \(note.id)\n---\n# Plan\nfolder version"
+        try f.write("Plan.md", edited)
         let report = try f.run()
         #expect(report.conflicts == 1)
-        #expect(try f.store.note(id: note.id)?.text == "# Plan\napp version")
-        #expect(f.file("Plan.md")?.hasSuffix("# Plan\napp version") == true)
-        let texts = try f.notes().map(\.text)
-        #expect(texts.contains("# Plan\nfolder version"))
+        #expect(f.file("Plan.md") == edited)
+        #expect(try f.store.note(id: note.id)?.text == "# Plan\nfolder version")
+        let copy = try #require(try f.notes().first { $0.id != note.id })
+        #expect(copy.text == "# Plan\napp version")
         #expect(f.markdownFiles() == ["Plan 2.md", "Plan.md"])
-        #expect(f.file("Plan 2.md")?.hasSuffix("# Plan\nfolder version") == true)
+        #expect(f.file("Plan 2.md") == "---\ntheo-id: \(copy.id)\n---\n# Plan\napp version")
         #expect(try f.run().changes == 0)
+    }
+
+    @Test func lineEndingsAloneAreNotAConflict() throws {
+        let f = try Fixture()
+        let note = try f.store.create(text: "# Plan\none\ntwo")
+        try f.run()
+        try FileManager.default.removeItem(at: FolderSyncFiles.state(f.library.paths, folder: f.vault.standardizedFileURL.path))
+        try f.write("Plan.md", "---\r\ntheo-id: \(note.id)\r\n---\r\n# Plan\r\none\r\ntwo")
+        let report = try f.run()
+        #expect(report.conflicts == 0 && report.notesCreated == 0)
+        #expect(try f.notes().count == 1)
     }
 
     @Test func aRenamedOrMovedFileStaysTheSameNote() throws {
@@ -176,8 +201,9 @@ import Testing
         #expect(f.exists("Secret.md"))
         let access = try NotePrivacy(store: f.store).setPassword("folder-sync-test-password")
         try access.lock(noteId: secret.id)
-        try f.run()
+        let locked = try f.run()
         #expect(!f.exists("Secret.md") && f.exists(".trash/Secret.md"))
+        #expect(locked.warnings.contains { $0.contains("Secret.md") && $0.contains("locked") && $0.contains(".trash") })
         try f.write("Copy.md", "---\ntheo-id: \(secret.id)\n---\n# Secret\nplain")
         let report = try f.run()
         #expect(report.notesCreated == 0 && report.warnings.contains { $0.contains("locked") })
@@ -207,11 +233,32 @@ import Testing
         try f.run()
         for name in f.markdownFiles() { try FileManager.default.removeItem(at: f.vault.appendingPathComponent(name)) }
         let stopped = try f.run()
-        #expect(stopped.needsConfirmation != nil && stopped.notesTrashed == 30)
+        #expect(stopped.needsConfirmation?.contains("30") == true && stopped.notesTrashed == 0)
         #expect(try f.notes().count == 30)
         let confirmed = try f.run(allowingLargeChanges: true)
-        #expect(confirmed.notesTrashed == 30)
+        #expect(confirmed.notesTrashed == 30 && confirmed.needsConfirmation == nil)
         #expect(try f.notes().isEmpty && f.notes(.trash).count == 30)
+    }
+
+    /// A confirmation approves what the person saw: a change that grew since is held again, and while it
+    /// waits everything else keeps syncing.
+    @Test func aConfirmationCoversOnlyWhatWasShown() throws {
+        let f = try Fixture()
+        for n in 1...30 { _ = try f.store.create(text: "# Note \(n)\nx") }
+        let kept = try f.store.create(text: "# Kept\nx")
+        try f.run()
+        let deleted = f.markdownFiles().filter { $0 != "Kept.md" }
+        for name in deleted.prefix(27) { try FileManager.default.removeItem(at: f.vault.appendingPathComponent(name)) }
+        try f.write("Kept.md", "---\ntheo-id: \(kept.id)\n---\n# Kept\nedited while a change waits")
+        let first = try f.run()
+        #expect(first.needsConfirmation?.contains("27") == true && first.notesUpdated == 1)
+        #expect(try f.store.note(id: kept.id)?.text == "# Kept\nedited while a change waits")
+        for name in deleted.suffix(3) { try FileManager.default.removeItem(at: f.vault.appendingPathComponent(name)) }
+        let grown = try f.run(allowingLargeChanges: true)
+        #expect(grown.needsConfirmation?.contains("30") == true && grown.notesTrashed == 0)
+        #expect(try f.notes().count == 31)
+        #expect(try f.run(allowingLargeChanges: true).notesTrashed == 30)
+        #expect(try f.notes().map(\.id) == [kept.id])
     }
 
     @Test func anEmptiedFolderAsksEvenForAFewNotes() throws {
@@ -266,7 +313,7 @@ import Testing
         let f = try Fixture()
         let note = try f.store.create(text: "# Plan\nx")
         try f.run()
-        try FileManager.default.removeItem(at: FolderSyncFiles.state(f.library.paths))
+        try FileManager.default.removeItem(at: FolderSyncFiles.state(f.library.paths, folder: f.vault.standardizedFileURL.path))
         let report = try f.run()
         #expect(report.changes == 0)
         #expect(try f.notes().map(\.id) == [note.id] && f.markdownFiles() == ["Plan.md"])

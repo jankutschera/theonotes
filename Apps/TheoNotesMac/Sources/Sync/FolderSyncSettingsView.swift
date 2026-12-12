@@ -10,7 +10,7 @@ struct FolderSyncSettingsView: View {
     let controller: FolderSyncController
 
     /// A folder that already holds Markdown files, waiting for the person to confirm the import.
-    @State private var proposed: (folder: URL, files: Int)?
+    @State private var proposed: (folder: URL, files: Int, notes: Int)?
     @State private var choosing = false
 
     var body: some View {
@@ -67,7 +67,7 @@ struct FolderSyncSettingsView: View {
             Button("Import and Sync") { turnOn(choice.folder) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Each file in this folder becomes a note, and a theo-id line is added at the top of each file so it stays linked to its note.")
+            Text("Each file in this folder becomes a note, and a theo-id line is added at the top of each file so it stays linked to its note. \(Self.count(proposed?.notes ?? 0, "note")) from Theo Notes will be written into the folder as files.")
         }
     }
 
@@ -115,7 +115,7 @@ struct FolderSyncSettingsView: View {
             defer { choosing = false }
             switch await controller.preview(folder: folder) {
             case let .success(report) where report.notesCreated > 0:
-                proposed = (folder, report.notesCreated)
+                proposed = (folder, report.notesCreated, report.filesCreated)
             case .success:
                 turnOn(folder)
             case let .failure(error):
