@@ -82,6 +82,31 @@ import Testing
         #expect(try f.store.note(id: note.id)?.text == "# Plan\nrepaired")
     }
 
+    /// A blank file never empties its note, but the note's newer text fills it again.
+    @Test func aChangedNoteRefillsABlankFile() throws {
+        let f = try Fixture()
+        let note = try f.store.create(text: "# Plan\nold")
+        try f.run()
+        try f.write("Plan.md", "")
+        _ = try f.store.updateText(id: note.id, text: "# Plan\nnewer", expectedRevision: try #require(try f.store.note(id: note.id)).revision)
+        let report = try f.run()
+        #expect(report.filesUpdated == 1 && report.notesUpdated == 0 && report.warnings.isEmpty)
+        #expect(f.file("Plan.md")?.hasSuffix("# Plan\nnewer") == true)
+    }
+
+    /// A link put where a synced file was is not followed, and not taken as a delete either.
+    @Test func aLinkAtAKnownPathKeepsTheNote() throws {
+        let f = try Fixture()
+        let note = try f.store.create(text: "# Plan\nx")
+        try f.run()
+        let plan = f.vault.appendingPathComponent("Plan.md")
+        try FileManager.default.removeItem(at: plan)
+        try FileManager.default.createSymbolicLink(atPath: plan.path, withDestinationPath: "/etc/hosts")
+        let report = try f.run(allowingLargeChanges: true)
+        #expect(report.notesTrashed == 0)
+        #expect(try f.store.note(id: note.id)?.location == .notes)
+    }
+
     /// A file modified moments ago may be half written: whatever it holds (a cut-off line, a lone id block,
     /// a new file) it waits, and is synced once it has been still for the settle time.
     @Test(arguments: ["---\ntheo-id: ID\n---\n# Pla", "# Plan\nthe text that must sur", "---\ntheo-id: ID\n"])
@@ -100,6 +125,24 @@ import Testing
         }
         let later = try f.run()
         #expect(later.deferred == 0 && later.notesCreated == 1)
+    }
+
+    /// R1: a file dated in the future (a skewed clock on a share or another device) or far in the past
+    /// syncs on the first run, changed or new, and never counts as being written.
+    @Test(arguments: [31_536_000, 3600, 5, 0.5, -1_576_800_000] as [TimeInterval])
+    func aSkewedFileDateNeverHoldsAFileBack(offset: TimeInterval) throws {
+        let f = try Fixture(settle: 30)
+        let note = try f.store.create(text: "# Plan\nold")
+        try f.run()
+        try f.write("Plan.md", "---\ntheo-id: \(note.id)\n---\n# Plan\nnew")
+        try f.write("New.md", "# New\nx")
+        for name in ["Plan.md", "New.md"] {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: offset)], ofItemAtPath: f.vault.appendingPathComponent(name).path)
+        }
+        let report = try f.run()
+        #expect(report.deferred == 0 && report.notesUpdated == 1 && report.notesCreated == 1)
+        #expect(try f.store.note(id: note.id)?.text == "# Plan\nnew")
+        #expect(try f.run().changes == 0)
     }
 
     // MARK: Should-fix
@@ -162,9 +205,12 @@ import Testing
 
     /// S5: the watcher starts runs only for changes that can matter.
     @Test func theWatcherIgnoresSettingsAndAttachments() {
-        #expect(FolderSync.watches("Plan.md") && FolderSync.watches("Work/Plan.MD") && FolderSync.watches("Work") && FolderSync.watches(""))
-        #expect(!FolderSync.watches(".obsidian/workspace.json") && !FolderSync.watches(".trash/Plan.md"))
-        #expect(!FolderSync.watches("Attachments/abc/photo.png") && !FolderSync.watches("board.canvas") && !FolderSync.watches("Work/.DS_Store"))
+        #expect(FolderSync.watches("Plan.md", isFile: true) && FolderSync.watches("Work/Plan.MD", isFile: true))
+        #expect(FolderSync.watches("Work", isFile: false) && FolderSync.watches("", isFile: false) && FolderSync.watches("2026.12", isFile: false))
+        #expect(FolderSync.watches("2026.12/Plan.md", isFile: false))  // removed: no longer there
+        #expect(!FolderSync.watches(".obsidian/workspace.json", isFile: true) && !FolderSync.watches(".trash/Plan.md", isFile: true))
+        #expect(!FolderSync.watches("Attachments/abc/photo.png", isFile: true) && !FolderSync.watches("board.canvas", isFile: true))
+        #expect(!FolderSync.watches("Work/.DS_Store", isFile: true))
     }
 
     /// S8: a second library (another Mac, or another library on this one) cannot sync the same folder

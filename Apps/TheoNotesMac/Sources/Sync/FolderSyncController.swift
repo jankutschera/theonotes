@@ -27,6 +27,9 @@ final class FolderSyncController {
     @ObservationIgnored private var activeObservation: (any NSObjectProtocol)?
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var runAgain = false
+    /// Quick re-runs in a row for files that were being written; capped so a file that never settles
+    /// cannot keep the app rescanning (the next change or activation tries again).
+    @ObservationIgnored private var settleRetries = 0
     /// Seconds of quiet after the last change before a run starts.
     @ObservationIgnored var delay: Duration = .seconds(2)
 
@@ -115,8 +118,13 @@ final class FolderSyncController {
             confirmation = report.needsConfirmation
             errorMessage = nil
             (lastRun, lastReport) = sync.lastRun()
-            // A file was being written: look again once it has settled.
-            if report.deferred > 0 { schedule(after: .seconds(3)) }
+            // A file was being written: look again once it has settled, a few times at most.
+            if report.deferred > 0, settleRetries < 5 {
+                settleRetries += 1
+                schedule(after: .seconds(3))
+            } else if report.deferred == 0 {
+                settleRetries = 0
+            }
         case let .failure(error as FolderSyncError) where error == .busy:
             runAgain = true  // the CLI is syncing; try again after it
         case let .failure(error):
@@ -161,7 +169,9 @@ private final class FolderWatcher {
     private func matters(_ path: String) -> Bool {
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         guard resolved.hasPrefix(root + "/") else { return true }
-        return FolderSync.watches(String(resolved.dropFirst(root.count + 1)))
+        var isDirectory: ObjCBool = false
+        let isFile = FileManager.default.fileExists(atPath: resolved, isDirectory: &isDirectory) && !isDirectory.boolValue
+        return FolderSync.watches(String(resolved.dropFirst(root.count + 1)), isFile: isFile)
     }
 
     deinit {
