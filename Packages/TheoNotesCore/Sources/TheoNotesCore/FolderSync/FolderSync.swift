@@ -125,13 +125,14 @@ public struct FolderSync: Sendable {
     }
 
     /// Whether a change at `relativePath` inside the folder (as a file watcher reports it) can matter to a
-    /// run: Markdown files and folders, not hidden items (`.obsidian`, `.trash`) or the attachments folder.
-    public static func watches(_ relativePath: String) -> Bool {
+    /// run: Markdown files and folders (also `2026.12/`), not other files (`isFile`: a regular file is
+    /// there now), hidden items (`.obsidian`, `.trash`) or the attachments folder.
+    public static func watches(_ relativePath: String, isFile: Bool) -> Bool {
         let parts = relativePath.split(separator: "/")
         guard let last = parts.last else { return true }
         if parts.contains(where: { $0.hasPrefix(".") }) || parts.first == Substring(FolderSyncFormat.attachmentsFolder) { return false }
         let ext = (String(last) as NSString).pathExtension.lowercased()
-        return ext.isEmpty || ext == "md"
+        return ext.isEmpty || ext == "md" || !isFile
     }
 
     /// One folder, one library on one Mac (safety rule 8): a marker of another owner stops the run.
@@ -265,30 +266,36 @@ private struct Run {
                 file = files[moved]
             }
             if let file { claimed.insert(file.path) }
+            let noteChanged = note.map { FolderSyncFormat.hash($0.text) != entry.noteHash } ?? false
             var unavailable = file == nil
                 && (unreadable.contains(entry.path) || away.contains(entry.path) || inSkippedFolder(entry.path) || isPlaceholder(entry.path))
+            if unavailable, noteChanged {
+                warnings.append("\(entry.path): not available (not downloaded, not readable or a link), skipped")
+            }
             // A changed file that is still being written, or reads as empty, never replaces its note's text (rule 2).
             if let file, file.hash != entry.fileHash {
                 if !file.settled {
                     deferred += 1
                     unavailable = true
+                    if noteChanged { warnings.append("\(file.path): being written; synced on a later run") }
                 } else if file.isBlank {
+                    if let note, noteChanged {
+                        // The note's newer text may replace a blank file (the write still checks the file's bytes).
+                        actions.append(.writeFile(note, entry, file))
+                        continue
+                    }
                     warnings.append("\(file.path): the file is empty; its note keeps its text. Undo the change in the file, or delete the file to move the note to the trash.")
                     unavailable = true
                 }
             }
             if unavailable {
                 claimed.insert(entry.path)
-                if let note, FolderSyncFormat.hash(note.text) != entry.noteHash {
-                    warnings.append("\(entry.path): not available (not downloaded or not readable), skipped")
-                }
                 continue
             }
             if file == nil { missingKnownFiles += 1 }
             let fileChanged = file.map { $0.hash != entry.fileHash } ?? false
             switch (note, file) {
             case let (note?, file?):
-                let noteChanged = FolderSyncFormat.hash(note.text) != entry.noteHash
                 switch (noteChanged, fileChanged) {
                 case (false, false): if file.path != entry.path { actions.append(.record(note, file)) }
                 case (false, true): actions.append(.writeNote(note, file))
@@ -433,7 +440,10 @@ private struct Run {
                 skipped.append(path)
                 continue
             }
-            if values.isSymbolicLink == true { continue }
+            if values.isSymbolicLink == true {
+                skipped.append(path)  // not followed, and not taken as deleted either
+                continue
+            }
             if values.isDirectory == true {
                 if path == FolderSyncFormat.attachmentsFolder { walker.skipDescendants() }
                 else if url.lastPathComponent == "node_modules" || path.split(separator: "/").count >= 32
@@ -453,10 +463,12 @@ private struct Run {
                 continue
             }
             let after = try? FileManager.default.attributesOfItem(atPath: url.path)
-            let modified = values.contentModificationDate ?? .distantPast
+            let age = now.timeIntervalSince(values.contentModificationDate ?? .distantPast)
+            // A date in the future (a skewed clock on a share or another device) says nothing about a writer:
+            // such a file settles on the read check alone, or it would wait forever.
             let settled = data.count == values.fileSize && (after?[.size] as? Int) == data.count
                 && (after?[.modificationDate] as? Date) == values.contentModificationDate
-                && now.timeIntervalSince(modified) >= sync.settle
+                && (age >= sync.settle || age < 0)
             let split = FolderSyncFormat.split(text)
             files[path] = ScannedFile(path: path, hash: FolderSyncFormat.hash(data), id: split.id, body: split.body, settled: settled)
         }

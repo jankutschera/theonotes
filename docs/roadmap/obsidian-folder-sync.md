@@ -20,8 +20,11 @@ most a duplicate note, never a lost one.
    again and its SHA-256 compared right before the atomic replace; any difference makes it a conflict
    instead. The other way round, **a file only replaces its note's text when it is whole**: a changed
    file modified in the last 2 seconds, or one whose size or date changed while it was read, waits for a
-   later run (a writer may be in the middle of it), and a file that reads as empty (no bytes, blank
-   lines, only its id block) never empties its note; the run warns instead.
+   later run (a writer may be in the middle of it). A date in the future (a clock that is off on a share
+   or another device) says nothing about a writer, so such a file goes by the read check alone. A file
+   that reads as empty (no bytes, blank lines, only its id block) never empties its note; the run warns
+   instead, unless the note changed too, in which case the note's text fills the file again. A link
+   where a synced file was is not followed and not taken as a delete.
 3. **A note is only overwritten at the revision we read** (`updateText(expectedRevision:)`). Typing in
    the app meanwhile makes the write fail; the next run sees the change.
 4. **Both changed means keep both.** The file is not touched (it may be open in an editor that would
@@ -122,7 +125,8 @@ both sides holding the text.
 - **Folder watcher:** an FSEvents stream on the folder (file-level events, 1 s latency); events for
   Markdown files and folders start a run 2 s after the last one, so a burst of saves is one run. Hidden
   items (`.obsidian/workspace.json`, which Obsidian writes on every pane change), `.trash/`, attachments
-  and other files are ignored. A run that left a file waiting (rule 2) runs again a few seconds later.
+  and other files are ignored. A run that left a file waiting (rule 2) runs again a few seconds later,
+  at most five times in a row; after that the next change or activation tries again.
 - **Library changes:** the app's change notifications (also edits from the CLI, MCP and iCloud) start a
   run the same way.
 - A run never starts while one is running; events that arrive during a run start one more run
