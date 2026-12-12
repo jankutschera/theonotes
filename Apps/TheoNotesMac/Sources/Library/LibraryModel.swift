@@ -607,6 +607,18 @@ final class LibraryModel: LinkUpdatePresenter {
         copyToPasteboard(selectedListedIDs.map { NoteLink.url(id: $0).absoluteString })
     }
 
+    /// Copy Wiki Link: `[[Title]]` per note (several give one per line); a note no title can name
+    /// (untitled, trashed, shadowed by a newer note of the same title, or with `[ ] |`) is left out.
+    func copyWikiLinkSelected() {
+        copyToPasteboard(selectedListedIDs.compactMap(wikiLinkText(noteId:)))
+    }
+
+    /// `[[Title]]` for the note, or nil when no link can open exactly it (`NoteStore.wikiLink`).
+    func wikiLinkText(noteId: String) -> String? {
+        if case .success(let link)? = try? store.wikiLink(noteId: noteId) { return link }
+        return nil
+    }
+
     /// Copy Identifier: the note's id, one per line for several notes.
     func copyIdentifierSelected() {
         copyToPasteboard(selectedListedIDs)
@@ -617,7 +629,7 @@ final class LibraryModel: LinkUpdatePresenter {
     /// Where Copy Link and Copy Identifier write (a test's own pasteboard, never the user's).
     @ObservationIgnored var pasteboard = NSPasteboard.general
 
-    private func copyToPasteboard(_ lines: [String]) {
+    func copyToPasteboard(_ lines: [String]) {
         guard !lines.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(lines.joined(separator: "\n"), forType: .string)

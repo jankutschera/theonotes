@@ -109,6 +109,8 @@ enum NoteCommandMenu {
     static let makeReadOnly = "Make Read-Only"
     static let allowEditing = "Allow Editing"
     static let copyLink = "Copy Link"
+    /// `[[Title]]`: the link that opens the note when pasted into another note.
+    static let copyWikiLink = "Copy Wiki Link"
     static let copyIdentifier = "Copy Identifier"
 }
 
@@ -348,6 +350,8 @@ struct TheoNotesCommands: Commands {
                 .disabled(!state.canSetReadOnly)
             Button(NoteCommandMenu.copyLink) { window?.model.copyLinkSelected() }
                 .keyboardShortcut("l", modifiers: [.command, .option, .shift])
+                .disabled(!state.canCopyLink)
+            Button(NoteCommandMenu.copyWikiLink) { window?.model.copyWikiLinkSelected() }
                 .disabled(!state.canCopyLink)
             Button(NoteCommandMenu.copyIdentifier) { window?.model.copyIdentifierSelected() }
                 .keyboardShortcut("i", modifiers: [.command, .option, .shift])

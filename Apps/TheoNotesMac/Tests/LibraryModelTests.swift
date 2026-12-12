@@ -559,6 +559,21 @@ import Testing
         #expect(board.string(forType: .string) == [b.id, a.id].joined(separator: "\n"))
     }
 
+    @Test func copyWikiLinkWritesTitleLinksAndSkipsShadowedNotes() throws {
+        let env = try Env()
+        let a = try env.store.create(text: "Plan", now: start)
+        let b = try env.store.create(text: "Plan", now: start.addingTimeInterval(1))
+        let c = try env.store.create(text: "Notes / Ideas", now: start.addingTimeInterval(2))
+        env.model.refresh()
+        let board = NSPasteboard(name: NSPasteboard.Name("TheoNotesTest-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        env.model.pasteboard = board
+        env.model.selectedNoteIDs = [a.id, b.id, c.id]
+        env.model.copyWikiLinkSelected()
+        // `a` is shadowed by the newer `b`, so no link can open it.
+        #expect(board.string(forType: .string) == "[[Notes \\/ Ideas]]\n[[Plan]]")
+    }
+
     @Test func testTrashMovesFocusToNextItem() throws {
         let env = try Env()
         let a = try env.store.create(text: "A", now: start)
