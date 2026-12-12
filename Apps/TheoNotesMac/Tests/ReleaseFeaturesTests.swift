@@ -54,13 +54,13 @@ import Testing
 
     @Test func settingsHaveNoSyncPaneWhenSyncIsHidden() {
         let hidden = SettingsTab.order(syncSetup: false)
-        #expect(hidden.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Privacy", "Advanced"])
+        #expect(hidden.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Privacy", "Advanced"])
         #expect(!hidden.contains(.sync))
     }
 
     @Test func settingsKeepTheSyncPaneWhenSyncIsOn() {
         let shown = SettingsTab.order(syncSetup: true)
-        #expect(shown.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Sync", "Privacy", "Advanced"])
+        #expect(shown.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Sync", "Privacy", "Advanced"])
         #expect(Set(shown + [.icloud]) == Set(SettingsTab.allCases))
         #expect(SettingsTab.order == SettingsTab.order(syncSetup: true, icloud: ReleaseFeatures.cloudSyncAvailable()),
                 "in this (dev) build the default keeps Sync; iCloud follows its own flag")

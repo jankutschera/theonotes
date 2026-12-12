@@ -210,7 +210,7 @@ import Testing
 
     @Test func settingsTabsRenderOffscreen() async throws {
         let all = SettingsTab.order(syncSetup: true, icloud: true)
-        #expect(all.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Sync", "iCloud", "Privacy", "Advanced"])
+        #expect(all.map(\.title) == ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Sync", "iCloud", "Privacy", "Advanced"])
         #expect(Set(all) == Set(SettingsTab.allCases))
         #expect(SettingsTab.order == SettingsTab.order(syncSetup: true, icloud: ReleaseFeatures.cloudSyncAvailable()), "the dev build keeps Sync; iCloud follows its own flag")
         let captureDefaults = UserDefaults(suiteName: "SettingsAppearanceTests.\(UUID().uuidString)")!

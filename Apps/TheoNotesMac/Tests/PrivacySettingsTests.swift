@@ -65,7 +65,7 @@ struct PrivacySettingsFixture {
 
     @Test func privacyIsTheTabBetweenSyncAndAdvanced() {
         let titles = SettingsTab.order(syncSetup: true).map(\.title)
-        #expect(titles == ["General", "Capture", "Appearance", "Typography", "Automation", "Sync", "Privacy", "Advanced"])
+        #expect(titles == ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Sync", "Privacy", "Advanced"])
         #expect(SettingsTab.privacy.systemImage == "lock")
         #expect(Set(SettingsTab.order(syncSetup: true, icloud: true)) == Set(SettingsTab.allCases))
     }
