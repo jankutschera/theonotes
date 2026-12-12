@@ -3,6 +3,7 @@
 
 import AppKit
 import SwiftUI
+import TheoNotesCore
 
 /// The formatting bar under the editor: the pointer surface of the Format menu,
 /// not a second menu. Every control runs a Format menu item through `FormatTarget.perform`, carries
@@ -15,6 +16,17 @@ enum FormattingBar {
     static let hideTitle = "Hide Formatting Bar"
     static let accessibilityLabel = "Formatting"
     static let moreTitle = "More"
+    static let customizeTitle = "Customize Formatting Bar…"
+    /// The person's controls and their order (`ToolbarLayout` as JSON), app-wide like `shownKey`; "" is the default bar.
+    static let layoutKey = "formattingBarLayout"
+
+    static func layout(from json: String) -> ToolbarLayout {
+        (try? JSONDecoder().decode(ToolbarLayout.self, from: Data(json.utf8))) ?? ToolbarLayout()
+    }
+
+    static func json(for layout: ToolbarLayout) -> String {
+        layout == ToolbarLayout() ? "" : (try? String(data: JSONEncoder().encode(layout), encoding: .utf8)) ?? ""
+    }
 
     static func isShown(in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: shownKey) as? Bool ?? true
@@ -79,12 +91,23 @@ enum FormattingBar {
 
     static let moreSymbol = "ellipsis"
 
+    /// The catalogue's ids in their default order.
+    static let defaultOrder = controls.map(\.id)
+
+    /// The controls the layout shows, in its order.
+    static func controls(for layout: ToolbarLayout) -> [Control] {
+        layout.shown(defaults: defaultOrder).compactMap { id in controls.first { $0.id == id } }
+    }
+
     // MARK: - More
 
     /// The Format menu's entries without the items the bar's controls carry, in the menu's order;
     /// submenus that lose every item vanish and dividers never double up.
-    static let moreEntries: [FormatMenu.Entry] = {
-        let onBar = Set(controls.flatMap(\.items).map(\.title))
+    static let moreEntries = moreEntries(excluding: controls)
+
+    /// What More lists when the bar carries `onBarControls`: a control the person hid is listed here too.
+    static func moreEntries(excluding onBarControls: [Control]) -> [FormatMenu.Entry] {
+        let onBar = Set(onBarControls.flatMap(\.items).map(\.title))
         var out: [FormatMenu.Entry] = []
         for entry in FormatMenu.entries {
             switch entry {
@@ -102,7 +125,7 @@ enum FormattingBar {
         }
         if let last = out.last, case .divider = last { out.removeLast() }
         return out
-    }()
+    }
 
     /// The items More lists (without the controls a narrow bar moved there).
     static var moreItems: [FormatMenuItem] {
@@ -136,14 +159,15 @@ enum FormattingBar {
 
     static func width(of shown: [Control]) -> CGFloat {
         let controlsWidth = shown.reduce(0) { $0 + ($1.isMenu ? menuWidth : buttonWidth) }
-        let groups = Set(shown.map(\.group)).count
+        // A divider closes each run of one group (a reordered bar may split a group).
+        let groups = zip(shown, shown.dropFirst()).reduce(shown.isEmpty ? 0 : 1) { $0 + ($1.0.group == $1.1.group ? 0 : 1) }
         // Spacing between neighbours of one group; a divider after each group, the last one before More.
         let gaps = CGFloat(max(0, shown.count - groups)) * spacing
         return controlsWidth + gaps + CGFloat(groups) * dividerWidth + buttonWidth + 2 * padding
     }
 
     /// The controls that fit `width`, always a prefix of `controls`: the rest go into More, rightmost first.
-    static func visibleControls(fitting width: CGFloat) -> [Control] {
+    static func visibleControls(fitting width: CGFloat, of controls: [Control] = FormattingBar.controls) -> [Control] {
         for count in stride(from: controls.count, through: 1, by: -1) where Self.width(of: Array(controls.prefix(count))) <= width {
             return Array(controls.prefix(count))
         }
@@ -206,15 +230,20 @@ private struct FormattingBarPlacement: ViewModifier {
 private struct FormattingBarBand: View {
     let target: any FormatTarget
     @AppStorage(FormattingBar.shownKey) private var shown = true
+    @AppStorage(FormattingBar.layoutKey) private var layoutJSON = ""
+    @State private var customizing = false
     @Environment(\.shellPalette) private var palette
 
     var body: some View {
+        let onBar = FormattingBar.controls(for: FormattingBar.layout(from: layoutJSON))
         GeometryReader { geometry in
             FormattingBarView(
-                target: target, state: target.formattingBarState,
-                visible: FormattingBar.visibleControls(fitting: geometry.size.width - 24), hide: { shown = false })
+                target: target, state: target.formattingBarState, onBar: onBar,
+                visible: FormattingBar.visibleControls(fitting: geometry.size.width - 24, of: onBar),
+                hide: { shown = false }, customize: { customizing = true })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .sheet(isPresented: $customizing) { FormattingBarCustomizer() }
         .frame(height: FormattingBar.bandHeight)
         .background(palette.background)
     }
@@ -223,8 +252,10 @@ private struct FormattingBarBand: View {
 private struct FormattingBarView: View {
     let target: any FormatTarget
     let state: EditorMenuState
+    let onBar: [FormattingBar.Control]
     let visible: [FormattingBar.Control]
     let hide: () -> Void
+    let customize: () -> Void
     @Environment(\.shellPalette) private var palette
 
     var body: some View {
@@ -298,7 +329,8 @@ private struct FormattingBarView: View {
     }
 
     private var moreMenu: some View {
-        let collapsed = FormattingBar.controls.filter { !visible.contains($0) }
+        let collapsed = onBar.filter { !visible.contains($0) }
+        let entries = FormattingBar.moreEntries(excluding: onBar)
         return Menu {
             if !collapsed.isEmpty {
                 ForEach(collapsed) { control in
@@ -311,7 +343,7 @@ private struct FormattingBarView: View {
                 }
                 Divider()
             }
-            ForEach(Array(FormattingBar.moreEntries.enumerated()), id: \.offset) { _, entry in
+            ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                 switch entry {
                 case .item(let item):
                     menuItem(item)
@@ -325,6 +357,7 @@ private struct FormattingBarView: View {
                 }
             }
             Divider()
+            Button(FormattingBar.customizeTitle, action: customize)
             Button(FormattingBar.hideTitle, action: hide)
         } label: {
             Image(systemName: FormattingBar.moreSymbol).font(.system(size: 15, weight: .regular))

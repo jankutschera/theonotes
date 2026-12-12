@@ -226,6 +226,7 @@ private struct GeneralSettings: View {
                 Toggle("Autocomplete tags, links and emoji", isOn: settings.binding(.autocomplete, \.autocomplete))
                 Toggle("Checked to-dos at bottom", isOn: settings.binding(.autoSortTodos, \.autoSortTodos))
                 Toggle("Typewriter mode (keep the caret line centered)", isOn: settings.binding(.typewriterMode, \.typewriterMode))
+                FormattingBarSettingsRow()
             }
             Section {
                 Picker("Start new notes with", selection: startTemplate) {

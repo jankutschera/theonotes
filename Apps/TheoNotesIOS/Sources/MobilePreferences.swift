@@ -27,10 +27,12 @@ struct MobilePreferences: Codable, Equatable, Sendable {
     var exportIncludeAttachments = true
     var exportEmbedImages = false
     var recentTemplateIDs: [String] = []
+    /// Edit Toolbar: the formatting bar's controls and order; empty is today's bar.
+    var toolbar = ToolbarLayout()
 
     init() {}
     private enum CodingKeys: String, CodingKey {
-        case appearance, palette, lightThemeID, darkThemeID, textFont, headingFont, codeFont, fontSize, lineHeight, lineWidth, paragraphSpacing, paragraphIndent, useDynamicType, previewLines, showThumbnails, startContent, keepTagsOnExport, recentTemplateIDs, relativeWikiLinksOnExport, exportIncludeAttachments, exportEmbedImages
+        case appearance, palette, lightThemeID, darkThemeID, textFont, headingFont, codeFont, fontSize, lineHeight, lineWidth, paragraphSpacing, paragraphIndent, useDynamicType, previewLines, showThumbnails, startContent, keepTagsOnExport, recentTemplateIDs, relativeWikiLinksOnExport, exportIncludeAttachments, exportEmbedImages, toolbar
     }
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -55,6 +57,7 @@ struct MobilePreferences: Codable, Equatable, Sendable {
         exportIncludeAttachments = try c.decodeIfPresent(Bool.self, forKey: .exportIncludeAttachments) ?? true
         exportEmbedImages = try c.decodeIfPresent(Bool.self, forKey: .exportEmbedImages) ?? false
         recentTemplateIDs = Array((try c.decodeIfPresent([String].self, forKey: .recentTemplateIDs) ?? []).prefix(5))
+        toolbar = try c.decodeIfPresent(ToolbarLayout.self, forKey: .toolbar) ?? ToolbarLayout()
     }
 
     private var typography: [AnyHashable] { [textFont, headingFont, codeFont, fontSize, lineHeight, lineWidth, paragraphSpacing, paragraphIndent, useDynamicType] }

@@ -191,6 +191,38 @@ import Testing
         #expect(!view.items.contains { $0.title == "Customize Toolbar…" }, "M6-R4")
     }
 
+    // MARK: - Customizing
+
+    @Test func testDefaultLayoutIsTheDefaultBar() {
+        #expect(FormattingBar.controls(for: ToolbarLayout()) == FormattingBar.controls)
+        #expect(FormattingBar.layout(from: "") == ToolbarLayout())
+        #expect(FormattingBar.layout(from: "not json") == ToolbarLayout())
+    }
+
+    @Test func testReorderedAndHiddenControls() throws {
+        var layout = ToolbarLayout()
+        layout.move(from: IndexSet(integer: 3), to: 0, defaults: FormattingBar.defaultOrder)
+        layout.setShown("Todo", false, defaults: FormattingBar.defaultOrder)
+        let onBar = FormattingBar.controls(for: layout)
+        #expect(onBar.first?.title == "Bold")
+        #expect(!onBar.contains { $0.title == "Todo" })
+        // A hidden control is still reachable: its items fall into More.
+        let more = FormattingBar.moreEntries(excluding: onBar)
+        #expect(more.contains { if case .item(let i) = $0 { i.title == "Todo" } else { false } })
+        // The choice survives the stored JSON.
+        let json = FormattingBar.json(for: layout)
+        #expect(FormattingBar.controls(for: FormattingBar.layout(from: json)) == onBar)
+        #expect(FormattingBar.json(for: ToolbarLayout()) == "")
+    }
+
+    @Test func testWidthCountsRunsOfAGroup() {
+        let all = FormattingBar.controls
+        let reordered = [all[3], all[0], all[4]]  // groups 1, 0, 1: three runs
+        let sorted = [all[0], all[3], all[4]]  // groups 0, 1, 1: two runs
+        #expect(FormattingBar.width(of: reordered) > FormattingBar.width(of: sorted))
+        #expect(FormattingBar.visibleControls(fitting: 10_000, of: reordered) == reordered)
+    }
+
     private func item(_ title: String) throws -> FormatMenuItem {
         try #require(FormatMenu.items.first { $0.title == title })
     }
