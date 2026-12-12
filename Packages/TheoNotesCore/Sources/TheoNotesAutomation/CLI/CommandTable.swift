@@ -8,7 +8,7 @@ enum CommandTable {
     static let all: [CommandSpec] = specs.map(withExtensions)
 
     /// Group name to its default subcommand (`tags` means `tags list`); `app` has none.
-    static let groupDefaults: [String: String] = ["tags": "list", "attachments": "list", "pin": "list"]
+    static let groupDefaults: [String: String] = ["tags": "list", "attachments": "list", "pin": "list", "sync-folder": "status"]
 
     static func spec(_ path: [String]) -> CommandSpec? { index[path] }
 
@@ -219,6 +219,10 @@ enum CommandTable {
             defaultFields: ["id", "title", "selectionOffset", "selectionLength", "selectionText"],
             allFields: noteFields + ["selectionOffset", "selectionLength", "selectionText"],
             extraFields: contentField),
+        command(["sync-folder", "status"], arguments: [], options: [format, fields], acceptsFormat: true,
+                defaultFields: FolderSyncCommands.fields, allFields: FolderSyncCommands.fields),
+        command(["sync-folder", "run"], arguments: [], options: [flag("--yes"), format, fields], acceptsFormat: true,
+                defaultFields: FolderSyncCommands.fields, allFields: FolderSyncCommands.fields),
         command(
             ["mcp-server"], arguments: [],
             options: [opt("--only-tags", value: "only-tags"), opt("--exclude-tags", value: "exclude-tags")]),

@@ -148,11 +148,11 @@ final class LockedFlags: @unchecked Sendable {
 
     @Test func theFlagShownTabSitsBesideSyncAndFallsBackOtherwise() {
         #expect(SettingsTab.order(syncSetup: true, icloud: true).map(\.title) ==
-                ["General", "Capture", "Appearance", "Typography", "Automation", "Sync", "iCloud", "Privacy", "Advanced"])
+                ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Sync", "iCloud", "Privacy", "Advanced"])
         #expect(SettingsTab.order(syncSetup: false, icloud: true).map(\.title) ==
-                ["General", "Capture", "Appearance", "Typography", "Automation", "iCloud", "Privacy", "Advanced"])
+                ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "iCloud", "Privacy", "Advanced"])
         #expect(SettingsTab.order(syncSetup: false, icloud: false).map(\.title) ==
-                ["General", "Capture", "Appearance", "Typography", "Automation", "Privacy", "Advanced"])
+                ["General", "Capture", "Appearance", "Typography", "Automation", "Folder Sync", "Privacy", "Advanced"])
         #expect(SettingsTab.icloud.shown(syncSetup: true, icloud: true) == .icloud)
         #expect(SettingsTab.sync.shown(syncSetup: false, icloud: true) == .general)
     }

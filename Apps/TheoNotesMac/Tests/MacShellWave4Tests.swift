@@ -125,7 +125,7 @@ import Testing
         let (window, id) = try noteWindow(env)
         defer { window.close() }
         #expect(titles(NoteActions.entries(for: window)) == [
-            "Export Note", "Copy As", "Share", "-", "Pin", "Make Read-Only", "Archive", "-", "Copy Link", "New Note from Selection",
+            "Export Note", "Copy As", "Share", "-", "Pin", "Make Read-Only", "Archive", "-", "Copy Link", "Copy Wiki Link", "New Note from Selection",
         ])
         #expect(titles(try entry("Export Note", window).children) == ExportFormat.allCases.map(\.title))
         #expect(titles(try entry("Share", window).children) == ExportFormat.allCases.map(\.title))

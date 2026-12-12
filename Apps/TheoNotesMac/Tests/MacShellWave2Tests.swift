@@ -96,7 +96,7 @@ import TheoNotesCore
         show(id, in: main)
         #expect(titles(NoteActions.entries(for: main)) == [
             "Export Note", "Copy As", "Share", "-", "Pin", "Make Read-Only", "Archive", "Lock Note", "-",
-            "Copy Link", "New Note from Selection",
+            "Copy Link", "Copy Wiki Link", "New Note from Selection",
         ])
         #expect(titles(try entry("Export Note", main).children) == ExportFormat.allCases.map(\.title))
         #expect(titles(try entry("Share", main).children) == ExportFormat.allCases.map(\.title))

@@ -31,6 +31,9 @@ IGNORE = {
     "docs/readme/PROVENANCE.md:website/public/img/app/search-dark.png": "source file in the private website repo",
     "docs/readme/PROVENANCE.md:docs/release/store-screenshots/1.0/iphone/02-recipe-editor.png": "release assets are not in the public export",
     "docs/readme/PROVENANCE.md:website/og/social-preview.html": "source file in the private website repo",
+    "docs/roadmap/obsidian-folder-sync.md:FolderSync/run.lock": "a file in the user's library, not in this repo",
+    "docs/roadmap/obsidian-folder-sync.md:photo.jpg": "an example attachment link inside a note",
+    "docs/roadmap/obsidian-folder-sync.md:.obsidian/workspace.json": "a file in the user's Obsidian vault, not in this repo",
 }
 
 
