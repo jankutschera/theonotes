@@ -153,12 +153,20 @@ struct MCPTools: MCPToolHandler {
         let sort = try SortSpec.parse(try a.string("sort"))
         let includeContent = try a.bool("includeContent") ?? false
         let library = try openLibrary()
+        let index = try a.bool("semantic") == true && limit != 0 ? try SemanticSearch.openIndex(library) : nil
         let (records, matches, total) = try ReadFailure.read(library) { db -> ([NoteRecord], [String: Int], Int) in
             let found = try AutomationQueries.searchNotes(
                 query, location: location, sort: sort, limit: limit, offset: offset, scope: scope,
                 now: context.now(), calendar: context.calendar, locale: context.locale, db: db)
             guard limit != 0 else { return ([], [:], found.total) }
-            let records = try NoteRecord.loadMany(found.hits.map(\.note), db: db, attachments: attachments(library))
+            var notes = found.hits.map(\.note)
+            // Related notes follow the exact matches and have a matchCount of 0.
+            if let index {
+                notes += try SemanticSearch.related(
+                    query: query, after: notes, limit: limit, offset: offset, location: location, scope: scope,
+                    index: index, db: db)
+            }
+            let records = try NoteRecord.loadMany(notes, db: db, attachments: attachments(library))
             let counts = Dictionary(found.hits.map { ($0.note.id, $0.matches) }, uniquingKeysWith: { first, _ in first })
             return (records, counts, found.total)
         }

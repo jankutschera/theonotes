@@ -122,24 +122,16 @@ struct NoteListView: View {
 
     var body: some View {
         List(selection: Binding(get: { model.selectedNoteIDs }, set: { model.selectNotes($0) })) {
-            ForEach(model.items) { item in
-                NoteRow(
-                    item: item, date: date(of: item), thumbnailURL: thumbnailURL(of: item), terms: model.search.terms,
-                    isSelected: model.selectedNoteIDs.contains(item.id))
-                    // VoiceOver (M7 Task 12): one label with title, flags and date, the preview as value,
-                    // and the context menu's actions by name.
-                    .accessibilityLabel(NoteListAccessibility.label(for: item, date: item.modifiedAt, now: .now))
-                    .accessibilityValue(NoteListAccessibility.value(for: item))
-                    .accessibilityIdentifier(item.id)
-                    .accessibilityActions {
-                        ForEach(NoteListAccessibility.actions(for: item, inTrash: model.scope == .trash)) { action in
-                            Button(action.rawValue) { perform(action, on: item.id) }
-                        }
-                    }
-                    .id(item.id)
-                    .tag(item.id)
-                    .draggable(NoteDragItem(noteIDs: state.draggedNoteIDs(startingAt: item.id)))
-                    .onAppear { if item.id == model.items.last?.id { model.search.loadMore() } }
+            let related = Set(model.related.map(\.id))
+            ForEach(related.isEmpty ? model.items : model.items.filter { !related.contains($0.id) }) { item in
+                row(item)
+            }
+            if !related.isEmpty {
+                Section {
+                    ForEach(model.items.filter { related.contains($0.id) }) { item in row(item) }
+                } header: {
+                    Text("Related by meaning")
+                }
             }
         }
         // The list is content, not chrome: an opaque theme background (OLED Black reaches it as #000000).
@@ -247,6 +239,32 @@ struct NoteListView: View {
         Divider()
         Button(ExportTarget.selection(model.items.map(\.id)).menuTitle) { state.exporter.exportSelection(model.items.map(\.id)) }
             .disabled(state.isExportBlocked || model.items.isEmpty)
+    }
+
+    private func row(_ item: NoteListItem) -> some View {
+        NoteRow(
+            item: item, date: date(of: item), thumbnailURL: thumbnailURL(of: item), terms: model.search.terms,
+            isSelected: model.selectedNoteIDs.contains(item.id))
+            // VoiceOver (M7 Task 12): one label with title, flags and date, the preview as value,
+            // and the context menu's actions by name.
+            .accessibilityLabel(NoteListAccessibility.label(for: item, date: item.modifiedAt, now: .now))
+            .accessibilityValue(NoteListAccessibility.value(for: item))
+            .accessibilityIdentifier(item.id)
+            .accessibilityActions {
+                ForEach(NoteListAccessibility.actions(for: item, inTrash: model.scope == .trash)) { action in
+                    Button(action.rawValue) { perform(action, on: item.id) }
+                }
+            }
+            .id(item.id)
+            .tag(item.id)
+            .draggable(NoteDragItem(noteIDs: state.draggedNoteIDs(startingAt: item.id)))
+            .onAppear { if item.id == lastExactID { model.search.loadMore() } }
+    }
+
+    /// The last note that is an exact match: scrolling to it loads the next page of results.
+    private var lastExactID: String? {
+        let related = Set(model.related.map(\.id))
+        return model.items.last { !related.contains($0.id) }?.id
     }
 
     private func date(of item: NoteListItem) -> Date {

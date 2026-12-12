@@ -43,6 +43,8 @@ final class MobileLibrary {
     let database: AppDatabase
     let store: NoteStore
     let ocr: OCRQueue
+    /// The on-device "related by meaning" index of this library (idle while the setting is off).
+    @ObservationIgnored private(set) lazy var semantic = SemanticService(library: database, paths: paths)
     private var ocrActive = false
     var isActive: Bool { ocrActive }
     private var syncExclusive = false
@@ -600,6 +602,8 @@ final class MobileLibrary {
         }
         preferences = try settings.value(.mobilePreferences)
         loadListSettings()
+        let intelligenceOn = (try? settings.value(.onDeviceIntelligence)) ?? true
+        Task { [semantic] in await semantic.setEnabled(intelligenceOn) }
         let restoration = try settings.value(.mobileRestoration)
         workspace = restoration.workspace.map(Workspace.init(path:))
         scope = restoration.scopeValue
@@ -1354,6 +1358,7 @@ final class MobileLibrary {
         runPendingLinkRewrites(forced: true)
         try requireNoOrphanSessionsBeforeEviction()
         syncController?.stopScheduling()
+        Task { [semantic] in await semantic.stop() }
         searchTask?.cancel()
         observation?.cancel()
         observation = nil
@@ -2316,6 +2321,12 @@ final class MobileLibrary {
     func setHideSubtagNotes(_ hidden: Bool) throws {
         try settings.set(.hideSubtagNotes, to: hidden)
         hideSubtagNotes = hidden
+    }
+
+    /// Settings ▸ General ▸ On-Device Intelligence. Turning it off deletes the index.
+    func setOnDeviceIntelligence(_ on: Bool) throws {
+        try settings.set(.onDeviceIntelligence, to: on)
+        Task { [semantic] in await semantic.setEnabled(on) }
     }
 
     func setHideAttachmentPreviews(_ hidden: Bool) throws {

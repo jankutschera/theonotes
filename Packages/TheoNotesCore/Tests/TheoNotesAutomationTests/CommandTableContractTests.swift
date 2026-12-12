@@ -11,7 +11,7 @@ import Testing
         #expect(CommandTable.all.count == contract.commands.count)
         for c in contract.commands {
             let spec = try #require(CommandTable.spec(c.path))
-            #expect(Set(spec.options.map(\.long)).subtracting(["--data-dir", "--template"]) == Set(c.options.map(\.long) + c.flags))
+            #expect(Set(spec.options.map(\.long)).subtracting(["--data-dir", "--template", "--semantic"]) == Set(c.options.map(\.long) + c.flags))
             #expect(spec.defaultFields == c.defaultFields && spec.allFields == c.allFields)
         }
     }
@@ -61,6 +61,7 @@ import Testing
             let dataDir = try #require(spec.option(named: "--data-dir"))
             #expect(dataDir.valueName == "path" && !dataDir.escapes)
             #expect((spec.option(named: "--template") != nil) == (spec.path == ["create"]))
+            #expect((spec.option(named: "--semantic") != nil) == (spec.path == ["search"]))
         }
         let template = try #require(CommandTable.spec(["create"])?.option(named: "--template"))
         #expect(template.valueName == "template" && !template.escapes)

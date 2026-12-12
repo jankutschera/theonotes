@@ -77,7 +77,7 @@ enum MCPFixtures {
     @Test func descriptionsComeFromOurFixtureAndNameNoOtherProduct() throws {
         let slots = try #require(try MCPFixtures.descriptions()["descriptions"])
         let catalog = MCPToolCatalog.tools
-        #expect(slots.keys.count == 262)
+        #expect(slots.keys.count == 263)
         for path in slots.keys {
             let text = try #require(slots[path]?.string, "\(path)")
             #expect(!text.isEmpty, "\(path)")

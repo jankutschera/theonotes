@@ -22,6 +22,8 @@ import TheoNotesCore
         let calendar: Calendar
     }
     typealias SearchOperation = @Sendable (SearchRequest, AppDatabase) async throws -> SearchResult
+    /// The notes related in meaning to a search, given the ids of its exact results; nil or empty when there are none.
+    typealias RelatedOperation = @Sendable (SearchRequest, Set<String>) async -> [NoteListItem]
     private struct Context: Equatable {
         let scope: SidebarScope
         let workspace: Workspace?
@@ -42,6 +44,7 @@ import TheoNotesCore
     @ObservationIgnored private let isCurrent: @MainActor () -> Bool
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private let searchOperation: SearchOperation
+    @ObservationIgnored private let relatedOperation: RelatedOperation?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var observation: ObservationToken?
@@ -61,11 +64,14 @@ import TheoNotesCore
     private var storedSnapshot = LibrarySnapshot()
     private var storedItems: [NoteListItem] = []
     private var storedTerms: [String] = []
+    private var storedRelated: [NoteListItem] = []
     private var storedError: String?
 
     /// Gate getters as well as callbacks: a lock invalidates cached display values without
     /// waiting for the observation onChange task to reach the main actor.
     var items: [NoteListItem] { canExpose && visibleContext == context ? storedItems : [] }
+    /// Notes related in meaning to the search, shown after `items`; empty without a search.
+    var relatedItems: [NoteListItem] { canExpose && visibleContext == context ? storedRelated : [] }
     var searchTerms: [String] { canExpose && visibleContext == context ? storedTerms : [] }
     var snapshot: LibrarySnapshot {
         canExpose && observedContext == snapshotContext ? storedSnapshot : LibrarySnapshot()
@@ -84,6 +90,7 @@ import TheoNotesCore
          isCurrent: @escaping @MainActor () -> Bool,
          debounce: Duration = .milliseconds(150), calendar: Calendar = .current,
          now: @escaping @Sendable () -> Date = { .now },
+         relatedOperation: RelatedOperation? = nil,
          searchOperation: @escaping SearchOperation = { request, database in
              try await database.pool.read { db in
                  try LibraryQueries.search(request.query, in: request.scope, sort: request.sort,
@@ -93,6 +100,7 @@ import TheoNotesCore
         self.navigation = navigation; self.database = database; self.isCurrent = isCurrent
         self.debounce = debounce; self.calendar = calendar; self.now = now
         self.searchOperation = searchOperation
+        self.relatedOperation = relatedOperation
     }
 
     deinit { observation?.cancel(); for task in workers.values { task.cancel() } }
@@ -174,7 +182,7 @@ import TheoNotesCore
         for task in workers.values { task.cancel() }
         searchTask = nil; requestedSearch = nil
         observedContext = nil; visibleContext = nil
-        storedSnapshot = LibrarySnapshot(); storedItems = []; storedTerms = []; storedError = nil
+        storedSnapshot = LibrarySnapshot(); storedItems = []; storedTerms = []; storedRelated = []; storedError = nil
     }
     private func beginSearch(force: Bool = false) {
         let expected = context
@@ -185,13 +193,13 @@ import TheoNotesCore
         searchTask?.cancel(); searchTask = nil; searchID = UUID()
         let id = searchID, observer = observationID
         if expected.query.isEmpty {
-            storedItems = storedSnapshot.items; storedTerms = []; visibleContext = expected
+            storedItems = storedSnapshot.items; storedTerms = []; storedRelated = []; visibleContext = expected
             return
         }
-        visibleContext = nil; storedItems = []; storedTerms = []
+        visibleContext = nil; storedItems = []; storedTerms = []; storedRelated = []
         let request = SearchRequest(query: expected.query, scope: expected.scope, workspace: expected.workspace,
             sort: storedSnapshot.sort, now: now(), calendar: calendar)
-        let search = searchOperation, database = database, pause = debounce
+        let search = searchOperation, related = relatedOperation, database = database, pause = debounce
         let task = Task { [weak self] in
             defer { self?.workers.removeValue(forKey: id) }
             do {
@@ -202,6 +210,13 @@ import TheoNotesCore
                 guard let self, self.acceptsSearch(id, observer: observer, context: expected) else { return }
                 self.storedItems = result.items; self.storedTerms = result.terms
                 self.visibleContext = expected; self.storedError = nil
+                // The exact results are on screen; related notes follow when the index answers.
+                if let related {
+                    let found = await related(request, Set(result.items.map(\.id)))
+                    try Task.checkCancellation()
+                    guard self.acceptsSearch(id, observer: observer, context: expected) else { return }
+                    self.storedRelated = found
+                }
             } catch is CancellationError {
                 // A newer request, lock, stop or database boundary owns the display.
             } catch {

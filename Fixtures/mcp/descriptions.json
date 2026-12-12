@@ -101,6 +101,7 @@
   "search_notes/inputSchema/properties/location": "Which notes to cover: notes, trash, archive or all. Default: notes.",
   "search_notes/inputSchema/properties/offset": "Number of notes to skip before the first one returned.",
   "search_notes/inputSchema/properties/query": "Search query: words, \"quoted phrases\", -negation, #tag, !#tag (exact tag), #*/tag (sub-tags only) and the @ filters for dates (@today, @date(...), @created7days ...), task state (@todo, @done, @task), tags (@tagged, @untagged), @title, @pinned, attachments (@images, @files, @attachments, @code, @ocr), state (@locked, @readonly, @empty, @untitled) and links (@wikilinks, @backlinks). Details are in the search reference of the CLI help (`theonotes help search`).",
+  "search_notes/inputSchema/properties/semantic": "Also return notes related in meaning to the query, after the exact matches. Needs the app's on-device index (Settings ▸ General ▸ On-device intelligence); fails when there is none. Locked notes are never included.",
   "search_notes/inputSchema/properties/sort": "Comma-separated sort keys, each optionally with :asc or :desc. Keys: pinned, modified, created, title. Default: pinned,modified.",
   "search_notes/outputSchema/properties/results/items/properties/metadata/properties/created": "Creation time, UTC, ISO 8601.",
   "search_notes/outputSchema/properties/results/items/properties/metadata/properties/done": "Number of checked tasks.",

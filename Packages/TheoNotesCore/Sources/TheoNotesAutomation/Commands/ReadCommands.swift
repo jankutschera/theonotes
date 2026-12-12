@@ -60,15 +60,21 @@ enum ReadCommands {
         let fields = counting ? [] : try NoteFields.parse(parsed.fieldsArgument, spec: parsed.spec)
         let library = try env.library()
         if paging.limit == 0, !counting { return }
+        let index = parsed.flag("--semantic") && !counting ? try SemanticSearch.openIndex(library) : nil
         let (records, matches, total) = try ReadFailure.read(library) { db in
             let found = try AutomationQueries.searchNotes(
                 query, location: location, sort: sort, limit: counting ? 0 : paging.limit, offset: paging.offset,
                 scope: .unrestricted, now: env.context.now(), calendar: env.context.calendar,
                 locale: env.context.locale, countTotal: counting, db: db)
             guard !counting else { return ([NoteRecord](), [String: Int](), found.total) }
+            var notes = found.hits.map(\.note)
+            if let index {
+                notes += try SemanticSearch.related(
+                    query: query, after: notes, limit: paging.limit, offset: paging.offset, location: location,
+                    scope: .unrestricted, index: index, db: db)
+            }
             let attachments = AttachmentStore(paths: library.paths, database: library.database)
-            let records = try NoteRecord.loadMany(
-                found.hits.map(\.note), db: db, attachments: attachments, fields: Set(fields))
+            let records = try NoteRecord.loadMany(notes, db: db, attachments: attachments, fields: Set(fields))
             return (records, Dictionary(found.hits.map { ($0.note.id, $0.matches) }, uniquingKeysWith: { first, _ in first }), 0)
         }
         if counting { return writeCount(total, format: parsed.format, env: env) }

@@ -188,6 +188,7 @@ private struct MobileGeneralSettings: View {
     @Binding var template: String
     let templates: [TemplateInfo]
     @State private var linkPreviews = false
+    @State private var intelligence = true
     private var startChoice: Binding<String> {
         Binding(get: { MobileStartChoice.value(content: library.preferences.startContent, template: template, known: templates.map(\.id)) },
                 set: { value in
@@ -225,6 +226,17 @@ private struct MobileGeneralSettings: View {
                         }
                     Button(LinkPreviews.clearTitle) { library.perform { try LinkPreviews(db: library.database).clear() } }
                 } header: { Text("Link Previews") } footer: { Text(verbatim: LinkPreviews.caption) }
+                Section {
+                    Toggle("Related notes by meaning", isOn: $intelligence)
+                        .onAppear { intelligence = (try? library.settings.value(.onDeviceIntelligence)) ?? true }
+                        .onChange(of: intelligence) { _, value in
+                            if value != ((try? library.settings.value(.onDeviceIntelligence)) ?? true) {
+                                library.perform { try library.setOnDeviceIntelligence(value) }
+                            }
+                        }
+                } header: { Text("On-Device Intelligence") } footer: {
+                    Text("Search also lists notes that match in meaning, below the exact matches. Computed on this device; nothing is sent anywhere. Locked notes are never included.")
+                }
                 Section("Library") {
                     Toggle("Show Note Counts", isOn: $showCounts)
                     Toggle("Show Thumbnails", isOn: $library.preferences.showThumbnails)
