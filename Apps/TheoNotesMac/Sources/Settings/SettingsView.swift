@@ -230,12 +230,12 @@ private struct GeneralSettings: View {
                 FormattingBarSettingsRow()
             }
             Section {
-                Toggle("Related notes by meaning", isOn: Binding(
+                Toggle("Related notes and suggested titles", isOn: Binding(
                     get: { intelligenceOn }, set: { intelligenceOn = $0; environment.setOnDeviceIntelligence($0) }))
             } header: {
                 Text("On-Device Intelligence")
             } footer: {
-                Text("Search also lists notes that match in meaning, below the exact matches. Computed on this Mac; nothing is sent anywhere. Locked notes are never included.")
+                Text("Search also lists notes that match in meaning, below the exact matches, and an untitled note can get a suggested title. Computed on this Mac; nothing is sent anywhere. Locked notes are never included.")
                     .foregroundStyle(.secondary)
             }
             Section {

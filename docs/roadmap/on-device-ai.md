@@ -58,7 +58,7 @@ Measured by unit test and estimate for 20,000 notes at 512 dimensions:
 
 ## Title suggestions (second pull request)
 
-An "untitled" note has no heading and a first line that is empty or very short... see the pull request for the exact rule and the accept flow. The suggestion appears as a one-line banner above the editor (Mac) and above the keyboard area (iPhone and iPad) once the note has at least 40 words and has been idle for two seconds; Accept inserts `# Title` as the first line through the editor's normal undoable edit; Dismiss hides it for that note until its text changes substantially.
+An untitled note is one whose first body line (after YAML front matter) is blank or markup-only, as the note list already treats it. Once it has at least 30 words and the text has held still for two seconds, a one-line banner above the editor offers a title ("Use Title" / "Dismiss"; on iPhone and iPad the same line sits at the top of the note). Nothing is written until the user accepts: then `# Title` goes in as the first body line through the editor's own undoable edit. Dismiss hides it for that note until the text has grown by half. The model sees at most the first 2,000 characters, on device. Locked and read-only notes never get one, and where `availability != .available` or the setting is off, no UI exists at all.
 
 ## Not in scope
 

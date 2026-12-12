@@ -299,6 +299,7 @@ struct MobileLibraryView: View {
     @State private var expandedTags: Set<String> = []
     /// The typing bar is for a keyboard on screen; its own dismiss key brings the formatting bar back.
     @State private var typingBarDismissed = false
+    @State private var titles: TitleSuggestionModel?
     @State private var exportDocument: MobileExportDocument?
     @State private var exporting = false
     @State private var exportBusy = false
@@ -365,6 +366,31 @@ struct MobileLibraryView: View {
                 to: request.query, in: request.scope, workspace: request.workspace, sort: request.sort, excluding: exact,
                 now: request.now, calendar: request.calendar)
         })
+    }
+
+    /// Offers a title for an untitled note while this editor is shown; the setting is read on each look.
+    private func suggestTitles(in editor: MobileEditor) async {
+        let library = library
+        let model = TitleSuggestionModel(
+            snapshot: {
+                guard (try? library.settings.value(.onDeviceIntelligence)) ?? true, editor.editable,
+                      let session = editor.session, !session.wasOriginallyLocked else { return nil }
+                return .init(noteId: session.noteId, text: TextNormalization.normalizeLineEndings(session.text))
+            },
+            apply: { noteId, at, text in
+                guard editor.session?.noteId == noteId else { return }
+                editor.command(.replaceRange, args: [
+                    "from": .int(at), "to": .int(at), "expect": .string(""), "text": .string(text),
+                    "keepSelection": .bool(true),
+                ])
+            })
+        titles = model
+        model.setEnabled(true)
+        await withTaskCancellationHandler {
+            try? await Task.sleep(for: .seconds(31_536_000))
+        } onCancel: {
+            Task { @MainActor in model.setEnabled(false) }
+        }
     }
 
     @ViewBuilder private func noteRow(_ note: NoteListItem) -> some View {
@@ -2706,8 +2732,11 @@ struct MobileLibraryView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let reason = editor.readOnlyReason {
                         Text(reason).font(.callout).foregroundStyle(.secondary).padding().frame(maxWidth: .infinity).background(.bar)
+                    } else if let titles {
+                        MobileTitleSuggestionBanner(model: titles)
                     }
                 }
+                .task(id: ObjectIdentifier(editor)) { await suggestTitles(in: editor) }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if editor.typingKind != nil, editor.editable, !typingBarDismissed {
                         MobileTypingBar(editor: editor) { typingBarDismissed = true; editor.webView.endEditing(true) }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import SwiftUI
+import TheoNotesCore
 
 /// The editor column: the focused note, or "No Note Selected". The web view stays in the
 /// hierarchy (hidden) so switching notes never reloads the editor bundle. The column is opaque
@@ -12,6 +13,7 @@ struct EditorPane: View {
     @State private var confirmDiscardBrowserText = false
     @State private var browserDiscardToken: EditorBridgeController.BrowserDiscardToken?
     @AppStorage(FormattingBar.shownKey) private var showsFormattingBar = true
+    @State private var titles: TitleSuggestionModel?
 
     private var hasNote: Bool { state.model.focusedNoteID != nil }
     /// A locked note while the vault is locked: the lock view stands in for the editor.
@@ -33,6 +35,9 @@ struct EditorPane: View {
                         .foregroundStyle(palette.secondaryText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let titles { TitleSuggestionBanner(model: titles) }
             }
             .formattingBar(state, isShown: hasNote && showsFormattingBar)
             .editorExtraBars(state)
@@ -63,10 +68,36 @@ struct EditorPane: View {
                 Button("Keep Note Open", role: .cancel) {}
             } message: { Text("The unsaved text could not be saved. If you discard it, that text will be lost.") }
             .onChange(of: state.model.focusedNoteID, initial: true) { state.showFocusedNote() }
+            .onAppear { startTitleSuggestions() }
+            .onDisappear { titles?.setEnabled(false); titles = nil }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { NoteTypeToolbarMenu(model: state.model) }
                 ToolbarItem(placement: .primaryAction) { InfoToolbarButton(info: state.info) }
                 ToolbarItem(placement: .primaryAction) { NoteActionsToolbarMenu(state: state) }
             }
+    }
+
+    /// Offers a title for an untitled note; the setting is read on each look, so turning it off
+    /// takes effect without a restart.
+    private func startTitleSuggestions() {
+        guard titles == nil else { return }
+        let editor = state.editor
+        let environment = state.model.environment
+        let model = TitleSuggestionModel(
+            snapshot: {
+                guard (try? TheoNotesCore.Settings(db: environment.database).value(.onDeviceIntelligence)) ?? true,
+                      editor.status.isEditable, editor.status.lockedNoteId == nil,
+                      let session = editor.session, !session.wasOriginallyLocked else { return nil }
+                return .init(noteId: session.noteId, text: TextNormalization.normalizeLineEndings(session.text))
+            },
+            apply: { noteId, at, text in
+                guard editor.session?.noteId == noteId else { return }
+                editor.apply(.replaceRange, args: [
+                    "from": .int(at), "to": .int(at), "expect": .string(""), "text": .string(text),
+                    "keepSelection": .bool(true),
+                ])
+            })
+        model.setEnabled(true)
+        titles = model
     }
 }
