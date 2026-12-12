@@ -111,7 +111,7 @@ func runServerChunked(_ chunks: [Data], handler: any MCPToolHandler = RecordingT
     @Test func toolsListIsTheCatalog() async throws {
         let replies = try await runServer([#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#])
         let tools = try #require(replies[0]["result"]?["tools"]?.array)
-        #expect(tools.count == 28)
+        #expect(tools.count == 29)
         #expect(tools.compactMap { $0["name"]?.string } == MCPToolCatalog.toolNames)
         // Keys come out sorted, so compare as sets of sorted serializations.
         #expect(
@@ -347,7 +347,7 @@ func runServerChunked(_ chunks: [Data], handler: any MCPToolHandler = RecordingT
         let replies = try r.out.split(separator: "\n").map { try JSONValue(parsing: Data($0.utf8)) }
         #expect(replies.map { $0["id"] } == [.int(1), .int(2), .int(3), .int(4), .int(5)])
         #expect(replies[0]["result"]?["serverInfo"]?["name"] == "theonotes")
-        #expect(replies[2]["result"]?["tools"]?.array?.count == 28)
+        #expect(replies[2]["result"]?["tools"]?.array?.count == 29)
         let failure = try #require(replies[3]["result"])
         #expect(failure["isError"] == true)
         let envelope = try JSONValue(parsing: Data((failure["content"]?.array?.first?["text"]?.string ?? "").utf8))

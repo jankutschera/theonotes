@@ -218,6 +218,7 @@ private struct GeneralSettings: View {
 
     @State private var templates: [TemplateInfo] = []
     @State private var intelligenceOn = true
+    @State private var dailyTemplateID = ""
 
     var body: some View {
         Form {
@@ -250,6 +251,18 @@ private struct GeneralSettings: View {
                 Text("⌘N makes a note from this template. Tag a note #template to make one.")
                     .foregroundStyle(.secondary)
             }
+            Section {
+                Picker("Daily note starts with", selection: dailyTemplate) {
+                    Text("Empty Note").tag("")
+                    if !templates.isEmpty { Divider() }
+                    ForEach(templates) { Text(TemplateChoice.label(for: $0, among: templates)).tag($0.id) }
+                }
+            } header: {
+                Text("Daily Note")
+            } footer: {
+                Text("⇧⌘D opens today's note, titled with the date, and makes it from this template when the day has none.")
+                    .foregroundStyle(.secondary)
+            }
             Section("Tags") {
                 Picker("Add tags at", selection: settings.binding(.tagPosition, \.tagPosition)) {
                     Text("Top of Note").tag(TagPosition.top)
@@ -263,6 +276,9 @@ private struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .onAppear { intelligenceOn = (try? TheoNotesCore.Settings(db: environment.database).value(.onDeviceIntelligence)) ?? true }
+        .task {
+            dailyTemplateID = (try? TheoNotesCore.Settings(db: environment.database).value(.dailyNoteTemplate)) ?? ""
+        }
         // The list follows the library: a template made, retagged, trashed or renamed while Settings is open.
         .task {
             do {
@@ -273,6 +289,18 @@ private struct GeneralSettings: View {
                 appLogger.error("template list observation failed: \(error)")
             }
         }
+    }
+
+    /// The daily note's template; "" (Empty Note) while the stored one is no longer among the templates
+    /// (the daily note then starts empty, `NoteStore.dailyNote`).
+    private var dailyTemplate: Binding<String> {
+        Binding(
+            get: { templates.contains { $0.id == dailyTemplateID } ? dailyTemplateID : "" },
+            set: { id in
+                dailyTemplateID = id
+                try? TheoNotesCore.Settings(db: environment.database).set(.dailyNoteTemplate, to: id)
+            }
+        )
     }
 
     /// The chosen template; "" (Empty Note) while the stored one is no longer among the templates.

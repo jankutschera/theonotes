@@ -10,7 +10,7 @@ metadata:
 # Theo Notes for OpenClaw
 
 Theo Notes is a Markdown notes app for Mac, iPhone and iPad. The Mac app contains an MCP server
-(`theonotes mcp-server`, stdio, 28 tools). This skill shows an OpenClaw operator how to publish
+(`theonotes mcp-server`, stdio, 29 tools). This skill shows an OpenClaw operator how to publish
 those tools from the Mac, as a paired node, to the Gateway.
 
 The notes library stays on the Mac. Tool calls and their results pass through your Gateway and

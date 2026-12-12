@@ -59,6 +59,7 @@ struct MCPTools: MCPToolHandler {
         case "create_note": return try createNote(a)
         case "create_note_from_template": return try createNoteFromTemplate(a)
         case "capture_thought": return try captureThought(a)
+        case "daily_note": return try dailyNote(a)
         case "append_to_note": return try appendToNote(a)
         case "overwrite_note": return try overwriteNote(a)
         case "edit_note": return try editNote(a)

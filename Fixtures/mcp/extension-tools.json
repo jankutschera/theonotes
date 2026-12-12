@@ -52,6 +52,28 @@
     }
    },
    "outputSchemaFrom": "create_note"
+  },
+  {
+   "name": "daily_note",
+   "title": "Daily Note",
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "readOnlyHint": false
+   },
+   "inputSchema": {
+    "additionalProperties": false,
+    "type": "object",
+    "properties": {
+     "create": {
+      "type": "boolean"
+     },
+     "template": {
+      "type": "string"
+     }
+    }
+   },
+   "outputSchemaFrom": "create_note"
   }
  ]
 }

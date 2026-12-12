@@ -189,6 +189,7 @@ private struct MobileGeneralSettings: View {
     let templates: [TemplateInfo]
     @State private var linkPreviews = false
     @State private var intelligence = true
+    @State private var dailyTemplate = ""
     private var startChoice: Binding<String> {
         Binding(get: { MobileStartChoice.value(content: library.preferences.startContent, template: template, known: templates.map(\.id)) },
                 set: { value in
@@ -217,6 +218,15 @@ private struct MobileGeneralSettings: View {
                     Picker("Add Tags", selection: $tagPosition) { Text("At Bottom").tag(TagPosition.bottom); Text("At Top").tag(TagPosition.top) }
                 } header: { Text("Editor") } footer: {
                     Text(verbatim: "Autocomplete suggests tags, wiki links and emoji as you type. Checked To-Dos at Bottom moves a to-do down when you check it.")
+                }
+                Section {
+                    Picker("Daily Note Starts With", selection: Binding(get: { templates.contains { $0.id == dailyTemplate } ? dailyTemplate : "" },
+                        set: { id in dailyTemplate = id; library.perform { try library.settings.set(.dailyNoteTemplate, to: id) } })) {
+                        Text("Empty").tag("")
+                        ForEach(templates) { Text($0.title.isEmpty ? "Untitled" : $0.title).tag($0.id) }
+                    }.onAppear { dailyTemplate = (try? library.settings.value(.dailyNoteTemplate)) ?? "" }
+                } header: { Text("Daily Note") } footer: {
+                    Text(verbatim: "Daily Note opens today's note, titled with the date, and makes it from this template when the day has none.")
                 }
                 Section {
                     Toggle(LinkPreviews.toggleTitle, isOn: $linkPreviews)

@@ -179,7 +179,7 @@ private func handshake(_ mcp: MCPClientHarness) async throws -> JSONValue {
         let initReply = try await handshake(mcp)
         #expect(initReply["serverInfo"]?["name"] == .string("theonotes"))
         #expect(initReply["protocolVersion"] == .string("2025-06-18"))
-        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 28)
+        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 29)
         let created = try await mcp.callTool(
             "create_note", ["title": "Plan", "content": "## Steps\n- a", "tags": ["work"]])
         let id = try #require(created["structuredContent"]?["id"]?.string)
@@ -217,7 +217,7 @@ private func handshake(_ mcp: MCPClientHarness) async throws -> JSONValue {
             binary: link, arguments: ["mcp-server"],
             environment: ["HOME": tmp.path, "BAERCHEN_DATA_DIR": lib.paths.root.path], cwd: URL(fileURLWithPath: "/"))
         _ = try await handshake(mcp)
-        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 28)
+        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 29)
         let listed = try await mcp.callTool("list_notes", [:])
         #expect(listed["structuredContent"]?["total"] == .int(1), "\(listed.text)")
         #expect(listed["structuredContent"]?["metadata"]?.array?.first?["title"] == "Only note")
@@ -235,7 +235,7 @@ private func handshake(_ mcp: MCPClientHarness) async throws -> JSONValue {
             binary: BuiltProducts.theonotes, arguments: ["mcp-server", "--data-dir", empty.path], environment: [:],
             cwd: URL(fileURLWithPath: "/"))
         _ = try await handshake(mcp)
-        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 28)
+        #expect(try await mcp.request("tools/list", [:])["tools"]?.array?.count == 29)
         #expect(try await mcp.request("ping", [:]) == .object([]))
         let call = try await mcp.request("tools/call", ["name": "list_notes", "arguments": [:]])
         let envelope = try JSONValue(parsing: Data(call.text.utf8))

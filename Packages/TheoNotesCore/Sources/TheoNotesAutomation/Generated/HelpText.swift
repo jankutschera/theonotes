@@ -1124,6 +1124,7 @@ SCOPES:
 ADDITIONS:
   create_note_from_template   An extra tool: creates a note from a template (the title or id of a note tagged #template).
   capture_thought   An extra tool: saves the given text as a new note, unchanged.
+  daily_note   An extra tool: returns today's note (titled with the date) and makes it from the daily template when the day has none.
   THEONOTES_MCP_ONLY_TAGS     Same as --only-tags when the flag is absent.
   THEONOTES_MCP_EXCLUDE_TAGS  Same as --exclude-tags when the flag is absent.
 
@@ -2221,6 +2222,7 @@ SCOPES:
 ADDITIONS:
   create_note_from_template   An extra tool: creates a note from a template (the title or id of a note tagged #template).
   capture_thought   An extra tool: saves the given text as a new note, unchanged.
+  daily_note   An extra tool: returns today's note (titled with the date) and makes it from the daily template when the day has none.
   THEONOTES_MCP_ONLY_TAGS     Same as --only-tags when the flag is absent.
   THEONOTES_MCP_EXCLUDE_TAGS  Same as --exclude-tags when the flag is absent.
 
