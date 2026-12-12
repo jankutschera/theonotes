@@ -60,7 +60,8 @@ import Testing
             #expect(usage.hasPrefix(([ArgvParser.program] + spec.path).joined(separator: " ")), "\(spec.path)")
             if spec.path == ["edit"] { continue }  // `[<options>] [<note-id>]`
             for argument in spec.arguments { #expect(usage.contains("<\(argument.name)>"), "\(spec.path) \(argument.name)") }
-            for option in spec.options where option.long != "--data-dir" {
+            // `--semantic` stays out of the usage line, which parse errors quote and which equals the observed one.
+            for option in spec.options where option.long != "--data-dir" && option.long != "--semantic" {
                 #expect(usage.contains("[\(option.long)"), "\(spec.path) \(option.long)")
             }
         }

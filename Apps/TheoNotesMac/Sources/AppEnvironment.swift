@@ -1233,6 +1233,21 @@ final class AppEnvironment: ObservableObject {
         return try change()
     }
 
+    /// The on-device "related by meaning" index of this library; idle until `startIntelligence`.
+    private(set) lazy var semantic = SemanticService(library: database, paths: paths)
+
+    /// Settings ▸ General ▸ On-device intelligence, read at launch.
+    func startIntelligence() {
+        let on = (try? Settings(db: database).value(.onDeviceIntelligence)) ?? true
+        Task { await semantic.setEnabled(on) }
+    }
+
+    /// Turning it off deletes the index; turning it on builds it in the background.
+    func setOnDeviceIntelligence(_ on: Bool) {
+        try? Settings(db: database).set(.onDeviceIntelligence, to: on)
+        Task { await semantic.setEnabled(on) }
+    }
+
     /// A local-only library, or a build without the sync setup, starts nothing: no scheduler, observer, timer or retry loop.
     func startSync() {
         guard syncPolicy == .enabled else { return }
@@ -1241,6 +1256,7 @@ final class AppEnvironment: ObservableObject {
         if cloudSyncAvailable { Task { await cloudSync.start() } }
     }
     func stopSync() {
+        Task { await semantic.stop() }
         syncClosed = true
         sync.stopScheduling()
         Task { await sync.shutdown() }

@@ -232,6 +232,10 @@
     "--offset": "Skip this many notes first.",
     "--location": "Which notes: notes, trash, archive or all.",
     "--count": "Print only how many notes match.",
+    "--semantic": {
+     "label": "--semantic",
+     "text": "Also list notes related in meaning after the exact matches. Needs the app's on-device index; fails when there is none."
+    },
     "--format": "@format",
     "--fields": "@fields"
    },

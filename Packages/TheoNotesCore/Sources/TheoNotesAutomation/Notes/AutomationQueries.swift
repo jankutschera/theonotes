@@ -117,6 +117,25 @@ enum AutomationQueries {
         return (found.hits.map { ($0.note.id, $0.matches) }, found.total)
     }
 
+    /// The readable notes among `ids` that are in `location` and `scope`, in the order of `ids`
+    /// (locked notes never: their text is not searchable and not part of any index).
+    static func notes(
+        ids: [String], location: LocationFilter, scope: NoteScope, db: Database
+    ) throws -> [Note] {
+        guard !ids.isEmpty else { return [] }
+        var conditions = ["n.deletedAt IS NULL", "NOT n.isLocked", "n.id IN (\(ids.map { _ in "?" }.joined(separator: ",")))"]
+        var arguments: [(any DatabaseValueConvertible)?] = ids
+        locationCondition(location, into: &conditions, arguments: &arguments)
+        let inScope = scope.predicate(note: "n")
+        conditions.append("(\(inScope.sql))")
+        arguments += inScope.arguments
+        let found = try Note.fetchAll(
+            db, sql: "SELECT n.* FROM note n WHERE \(conditions.joined(separator: " AND "))",
+            arguments: StatementArguments(arguments))
+        let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byID[$0] }
+    }
+
     private static func locationCondition(
         _ location: LocationFilter, into conditions: inout [String], arguments: inout [(any DatabaseValueConvertible)?]
     ) {

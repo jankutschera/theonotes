@@ -676,6 +676,9 @@
      "query": {
       "type": "string"
      },
+     "semantic": {
+      "type": "boolean"
+     },
      "sort": {
       "type": "string"
      }

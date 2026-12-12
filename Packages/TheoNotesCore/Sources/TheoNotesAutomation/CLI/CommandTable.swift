@@ -29,12 +29,16 @@ enum CommandTable {
 
     // MARK: Extensions beyond bearcli
 
-    /// Every command accepts `--data-dir`; `create` also takes `--template` (not escaped).
+    /// Every command accepts `--data-dir`; `create` also takes `--template` (not escaped); `search` takes `--semantic`.
     private static func withExtensions(_ spec: CommandSpec) -> CommandSpec {
         var spec = spec
         if spec.path == ["create"] {
             let at = spec.options.firstIndex { $0.long == "--if-not-exists" } ?? spec.options.endIndex
             spec.options.insert(opt("--template", value: "template"), at: at)
+        }
+        if spec.path == ["search"] {
+            let at = spec.options.firstIndex { $0.long == "--format" } ?? spec.options.endIndex
+            spec.options.insert(flag("--semantic"), at: at)
         }
         spec.options.append(opt("--data-dir", value: "path"))
         return spec

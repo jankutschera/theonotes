@@ -80,6 +80,9 @@ final class LibraryModel: LinkUpdatePresenter {
     /// The listed notes: the scope's, or while searching the loaded results (in the same order).
     private(set) var items: [NoteListItem] = []
     @ObservationIgnored private var scopeItems: [NoteListItem] = []
+    /// While a search shows results: the notes related in meaning, listed after them (also in `items`).
+    private(set) var related: [NoteListItem] = []
+    @ObservationIgnored private var relatedTask: Task<Void, Never>?
     private(set) var tagTree: [TagNode] = []
     /// The tags this window's sidebar shows opened, by `TagNode.id`.
     var expandedTagIDs: Set<String> = []
@@ -172,6 +175,7 @@ final class LibraryModel: LinkUpdatePresenter {
         tagRenameObserver = nil
         observation?.cancel()
         notifierObservation?.cancel()
+        relatedTask?.cancel()
     }
 
     private var store: NoteStore { environment.store }
@@ -273,6 +277,8 @@ final class LibraryModel: LinkUpdatePresenter {
         if let ids = search.resultIDs {
             let matching = Set(ids)
             listed = searchableItems().filter { matching.contains($0.id) }
+            // Exact matches first and unchanged; a related note that is also an exact match is listed once, as that.
+            listed += related.filter { !matching.contains($0.id) }
         }
         if items != listed { items = listed }
     }
@@ -280,7 +286,9 @@ final class LibraryModel: LinkUpdatePresenter {
     /// A new query or scope keeps the shown note when it matches, else shows the first result. A
     /// refresh (the library changed, e.g. typing in the shown note) never moves the editor.
     private func searchResultsChanged(isNewSearch: Bool) {
+        if isNewSearch, !related.isEmpty { related = [] }
         showListedItems()
+        refreshRelated()
         updateUnlistedFocusedItem()
         guard isNewSearch else { return }
         let selectFirst = selectFirstWhenResultsArrive
@@ -289,6 +297,26 @@ final class LibraryModel: LinkUpdatePresenter {
             selectNotes([first.id])
         } else {
             keepFocusOrSelectFirst()
+        }
+    }
+
+    /// Asks the on-device index for notes related in meaning to the query, off the main actor, and lists
+    /// them after the exact matches when they arrive. Nothing changes while the feature is off.
+    private func refreshRelated() {
+        relatedTask?.cancel()
+        guard search.isActive, let ids = search.resultIDs else {
+            if !related.isEmpty { related = []; showListedItems() }
+            return
+        }
+        let query = search.query, scope = scope, workspace = workspace, sort = sort, now = now(), calendar = calendar
+        let exact = Set(ids), semantic = environment.semantic
+        relatedTask = Task { [weak self] in
+            let found = await semantic.relatedItems(
+                to: query, in: scope, workspace: workspace, sort: sort, excluding: exact, now: now, calendar: calendar)
+            guard let self, !Task.isCancelled, self.search.query == query, self.related != found else { return }
+            self.related = found
+            self.showListedItems()
+            self.updateUnlistedFocusedItem()
         }
     }
 

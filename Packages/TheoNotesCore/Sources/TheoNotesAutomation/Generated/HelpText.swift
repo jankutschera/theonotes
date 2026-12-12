@@ -157,6 +157,9 @@ OPTIONS:
                           Which notes: notes, trash, archive or all. (default:
                           notes)
   --count                 Print only how many notes match.
+  --semantic              Also list notes related in meaning after the exact
+                          matches. Needs the app's on-device index; fails when
+                          there is none.
   --format <format>       Output format: tsv, csv or json. (default: tsv)
   --fields <fields>       Fields to print: comma-separated names, or `all`.
   -h, --help              Show help for this command.
@@ -1313,6 +1316,9 @@ OPTIONS:
                           Which notes: notes, trash, archive or all. (default:
                           notes)
   --count                 Print only how many notes match.
+  --semantic              Also list notes related in meaning after the exact
+                          matches. Needs the app's on-device index; fails when
+                          there is none.
   --format <format>       Output format: tsv, csv or json. (default: tsv)
   --fields <fields>       Fields to print: comma-separated names, or `all`.
   -h, --help              Show help for this command.
@@ -2286,6 +2292,7 @@ PRIVACY:
             "--offset": "Skip this many notes first.",
             "--location": "Which notes: notes, trash, archive or all.",
             "--count": "Print only how many notes match.",
+            "--semantic": "Also list notes related in meaning after the exact matches. Needs the app's on-device index; fails when there is none.",
             "--format": "Output format: tsv, csv or json.",
             "--fields": "Fields to print: comma-separated names, or `all`.",
         ],

@@ -477,6 +477,8 @@ public struct AppPaths: Sendable {
     public var journal: URL { root.appendingPathComponent("Journal", isDirectory: true) }
     /// Cached attachment previews (`Thumbnails/<noteId>/…`), regenerated when missing.
     public var thumbnails: URL { root.appendingPathComponent("Thumbnails", isDirectory: true) }
+    /// The rebuildable "related by meaning" index (`SemanticIndex`); safe to delete.
+    public var semanticIndex: URL { root.appendingPathComponent("SemanticIndex.sqlite") }
     public var backups: URL { root.appendingPathComponent("Backups", isDirectory: true) }
     public var logs: URL { root.appendingPathComponent("Logs", isDirectory: true) }
     /// Voice recordings while they are made (`Recordings/<noteId>/`); a file left here is adopted

@@ -54,6 +54,9 @@ extension SettingKey where Value == Bool {
     /// Mac: require Touch ID or the Mac password to open the app (App Lock). Off until the
     /// user turns it on. Device-local; never part of `Settings.Snapshot`.
     public static var appLockEnabled: SettingKey<Bool> { .init("appLockEnabled", default: false) }
+    /// Settings ▸ General "On-device intelligence": related-by-meaning search and title suggestions,
+    /// both computed on the device. Device-local; never part of `Settings.Snapshot`.
+    public static var onDeviceIntelligence: SettingKey<Bool> { .init("onDeviceIntelligence", default: true) }
 }
 
 extension SettingKey where Value == Int {

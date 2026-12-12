@@ -355,11 +355,72 @@ struct MobileLibraryView: View {
 
     private static func makeSceneObservation(library: MobileLibrary, navigation: MobileSceneNavigation, readGate: MobileSceneReadGate) -> MobileSceneLibraryObservation {
         let generation = library.libraryGeneration
+        let semantic = library.semantic
         return MobileSceneLibraryObservation(navigation: navigation, database: library.database, isCurrent: { [weak library] in
             guard let library else { return false }
             return readGate.allowed && library.libraryGeneration == generation && !library.isClosed && !library.isClosing &&
                 !library.libraryOperationBusy && !library.sceneOperationPending && !library.appLocked
+        }, relatedOperation: { request, exact in
+            await semantic.relatedItems(
+                to: request.query, in: request.scope, workspace: request.workspace, sort: request.sort, excluding: exact,
+                now: request.now, calendar: request.calendar)
         })
+    }
+
+    @ViewBuilder private func noteRow(_ note: NoteListItem) -> some View {
+        // Search results come with their attachment previews; the list setting drops them here.
+        let shown = library.hideAttachmentPreviews ? note.withoutAttachmentPreview : note
+        Group {
+            if selecting {
+                Button {
+                    if !selectedNotes.insert(note.id).inserted { selectedNotes.remove(note.id) }
+                } label: {
+                    HStack {
+                        Image(systemName: selectedNotes.contains(note.id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selectedNotes.contains(note.id) ? Color.accentColor : Color.secondary)
+                        MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms)
+                    }
+                }
+                // A list with a selection binding swallows plain row buttons on iPad; borderless ones still fire.
+                .buttonStyle(.borderless).tint(.primary)
+                .accessibilityAddTraits(selectedNotes.contains(note.id) ? [.isSelected] : [])
+            } else {
+                NavigationLink(value: note.id) { MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms) }
+                    .onDrag { (try? MobileNoteSceneActivation.dragProvider(noteID: note.id, library: library)) ?? NSItemProvider() }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if sceneNavigation.scope != .trash {
+                Button("Trash", systemImage: "trash", role: .destructive) { move(note.id, to: .trash) }
+            }
+            if sceneNavigation.scope == .trash || sceneNavigation.scope == .archive {
+                Button("Restore", systemImage: "arrow.uturn.backward") { move(note.id, to: .notes) }.tint(.green)
+            } else {
+                Button("Archive", systemImage: "archivebox") { move(note.id, to: .archive) }.tint(.orange)
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin") {
+                library.perform { try togglePin(note) }
+            }.tint(MobileSurface.accentFill)
+        }
+        .contextMenu {
+            Button("Copy Link to Note", systemImage: "link") { UIPasteboard.general.string = MobileShortcutCapture.noteLink(id: note.id).absoluteString }
+            Button("Copy Identifier", systemImage: "number") { UIPasteboard.general.string = note.id }
+            if MobileNoteSceneActivation.supportsMultipleWindows {
+                Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                    library.perform { openWindow(value: try MobileNoteSceneActivation.requestedAddress(noteID: note.id, library: library)) }
+                }
+            }
+            Button(note.isPinned ? "Unpin" : "Pin", systemImage: "pin") { library.perform { try togglePin(note) } }
+            Button("Duplicate", systemImage: "plus.square.on.square") {
+                library.perform { try library.flush(); let copy = try library.store.duplicate(id: note.id); try reveal(copy.id) }
+            }.disabled(note.isLocked)
+            if sceneNavigation.scope == .trash {
+                Button("Restore", systemImage: "arrow.uturn.backward") { move(note.id, to: .notes) }
+                Button("Delete Permanently", systemImage: "trash", role: .destructive) { deleteID = note.id }
+            } else { Button("Move to Trash", systemImage: "trash", role: .destructive) { move(note.id, to: .trash) } }
+        }
     }
 
     private func reveal(_ id: String) throws { try library.reveal(id, in: sceneNavigation) }
@@ -2449,59 +2510,11 @@ struct MobileLibraryView: View {
             if library.mergeUndo != nil {
                 Button("Undo Merge", systemImage: "arrow.uturn.backward") { undoMerge() }.accessibilityIdentifier("undo-merge")
             }
-            ForEach(sceneObservation.items) { note in
-                // Search results come with their attachment previews; the list setting drops them here.
-                let shown = library.hideAttachmentPreviews ? note.withoutAttachmentPreview : note
-                Group {
-                    if selecting {
-                        Button {
-                            if !selectedNotes.insert(note.id).inserted { selectedNotes.remove(note.id) }
-                        } label: {
-                            HStack {
-                                Image(systemName: selectedNotes.contains(note.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selectedNotes.contains(note.id) ? Color.accentColor : Color.secondary)
-                                MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms)
-                            }
-                        }
-                        // A list with a selection binding swallows plain row buttons on iPad; borderless ones still fire.
-                        .buttonStyle(.borderless).tint(.primary)
-                        .accessibilityAddTraits(selectedNotes.contains(note.id) ? [.isSelected] : [])
-                    } else {
-                        NavigationLink(value: note.id) { MobileNoteRow(note: shown, preferences: library.preferences, paths: library.paths, searchTerms: searchTerms) }
-                            .onDrag { (try? MobileNoteSceneActivation.dragProvider(noteID: note.id, library: library)) ?? NSItemProvider() }
-                    }
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if sceneNavigation.scope != .trash {
-                        Button("Trash", systemImage: "trash", role: .destructive) { move(note.id, to: .trash) }
-                    }
-                    if sceneNavigation.scope == .trash || sceneNavigation.scope == .archive {
-                        Button("Restore", systemImage: "arrow.uturn.backward") { move(note.id, to: .notes) }.tint(.green)
-                    } else {
-                        Button("Archive", systemImage: "archivebox") { move(note.id, to: .archive) }.tint(.orange)
-                    }
-                }
-                .swipeActions(edge: .leading) {
-                    Button(note.isPinned ? "Unpin" : "Pin", systemImage: note.isPinned ? "pin.slash" : "pin") {
-                        library.perform { try togglePin(note) }
-                    }.tint(MobileSurface.accentFill)
-                }
-                .contextMenu {
-                    Button("Copy Link to Note", systemImage: "link") { UIPasteboard.general.string = MobileShortcutCapture.noteLink(id: note.id).absoluteString }
-                    Button("Copy Identifier", systemImage: "number") { UIPasteboard.general.string = note.id }
-                    if MobileNoteSceneActivation.supportsMultipleWindows {
-                        Button("Open in New Window", systemImage: "macwindow.badge.plus") {
-                            library.perform { openWindow(value: try MobileNoteSceneActivation.requestedAddress(noteID: note.id, library: library)) }
-                        }
-                    }
-                    Button(note.isPinned ? "Unpin" : "Pin", systemImage: "pin") { library.perform { try togglePin(note) } }
-                    Button("Duplicate", systemImage: "plus.square.on.square") {
-                        library.perform { try library.flush(); let copy = try library.store.duplicate(id: note.id); try reveal(copy.id) }
-                    }.disabled(note.isLocked)
-                    if sceneNavigation.scope == .trash {
-                        Button("Restore", systemImage: "arrow.uturn.backward") { move(note.id, to: .notes) }
-                        Button("Delete Permanently", systemImage: "trash", role: .destructive) { deleteID = note.id }
-                    } else { Button("Move to Trash", systemImage: "trash", role: .destructive) { move(note.id, to: .trash) } }
+            ForEach(sceneObservation.items) { note in noteRow(note) }
+            // After the exact matches, never mixed into them.
+            if !sceneObservation.relatedItems.isEmpty {
+                Section("Related by meaning") {
+                    ForEach(sceneObservation.relatedItems) { note in noteRow(note) }
                 }
             }
         }
