@@ -387,6 +387,14 @@ final class MainWindowState: FormatTarget {
     /// A note `newNote()` made while it is shown: it gets no search highlight (it is being written).
     @ObservationIgnored private var createdNoteID: String?
 
+    /// Find ▸ Save Search…: asks for a name and keeps the search in the field as a sidebar item.
+    func saveCurrentSearch() {
+        guard model.search.isActive,
+              let name = SavedSearchText.promptForName(title: SavedSearchText.saveTitle, initial: model.search.query)
+        else { return }
+        model.saveCurrentSearch(named: name)
+    }
+
     func focusSearch() {
         if layout == .editorOnly { setLayout(.notesAndEditor) }
         searchFocusRequest += 1

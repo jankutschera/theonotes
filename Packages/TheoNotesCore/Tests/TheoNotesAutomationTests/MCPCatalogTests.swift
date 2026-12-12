@@ -50,8 +50,8 @@ enum MCPFixtures {
         let names = schemas.compactMap { $0["name"]?.string }
         #expect(schemas.count == 26)
         #expect(Array(MCPToolCatalog.toolNames.prefix(26)) == names)
-        #expect(Array(MCPToolCatalog.toolNames.suffix(3)) == ["create_note_from_template", "capture_thought", "daily_note"])
-        #expect(MCPToolCatalog.tools.count == 29)
+        #expect(Array(MCPToolCatalog.toolNames.suffix(5)) == ["create_note_from_template", "capture_thought", "daily_note", "list_saved_searches", "run_saved_search"])
+        #expect(MCPToolCatalog.tools.count == 31)
         for (ours, theirs) in zip(MCPToolCatalog.tools.prefix(26), schemas) {
             #expect(ours.removingKeys("description") == theirs, "\(ours["name"]?.string ?? "")")
         }
@@ -68,7 +68,7 @@ enum MCPFixtures {
         let entryKeys = try #require(facts["mcpToolEntryKeys"]?.array).compactMap(\.string)
         for tool in MCPToolCatalog.tools { #expect(tool.keys.sorted() == entryKeys.sorted(), "\(tool["name"]?.string ?? "")") }
         let readOnly = try #require(facts["mcpReadOnlyHintTools"]?.array).compactMap(\.string)
-        let ours = MCPToolCatalog.tools.filter { $0["annotations"]?["readOnlyHint"] == .bool(true) }.compactMap { $0["name"]?.string }
+        let ours = MCPToolCatalog.tools.prefix(26).filter { $0["annotations"]?["readOnlyHint"] == .bool(true) }.compactMap { $0["name"]?.string }
         #expect(ours == readOnly)
     }
 
@@ -100,26 +100,29 @@ enum MCPFixtures {
 
     /// The two extension tools are owned in Fixtures/mcp/extension-tools.json (structure only): the
     /// catalog is that fixture, `outputSchemaFrom` resolved to the named tool's output schema, plus our
-    /// descriptions. All 29 tools are checked, the first 26 against the schema fixture.
-    @Test func catalogEqualsTheOwnedFixturesForAll29Tools() throws {
+    /// descriptions. All 31 tools are checked, the first 26 against the schema fixture.
+    @Test func catalogEqualsTheOwnedFixturesForAll31Tools() throws {
         let schemas = try MCPFixtures.schemaTools()
         let extensions = try #require(try MCPFixtures.load("Fixtures/mcp/extension-tools.json")["tools"]?.array)
         let catalog = MCPToolCatalog.tools
-        #expect(catalog.count == 29 && schemas.count == 26 && extensions.count == 3)
+        #expect(catalog.count == 31 && schemas.count == 26 && extensions.count == 5)
         for (ours, theirs) in zip(catalog.prefix(26), schemas) {
             #expect(ours.removingKeys("description") == theirs, "\(ours["name"]?.string ?? "")")
         }
-        for (ours, owned) in zip(catalog.suffix(3), extensions) {
+        for (ours, owned) in zip(catalog.suffix(5), extensions) {
             let name = owned["name"]?.string ?? ""
             #expect(ours["name"] == owned["name"], "\(name)")
-            let source = try #require(owned["outputSchemaFrom"]?.string, "\(name)")
-            let from = try #require(catalog.first { $0["name"]?.string == source }, "\(name)")
-            #expect(ours["outputSchema"] == from["outputSchema"] && ours["outputSchema"] != nil, "\(name)")
+            if let source = owned["outputSchemaFrom"]?.string {
+                let from = try #require(catalog.first { $0["name"]?.string == source }, "\(name)")
+                #expect(ours["outputSchema"] == from["outputSchema"] && ours["outputSchema"] != nil, "\(name)")
+            } else {  // the fixture carries its own output schema
+                #expect(ours["outputSchema"] == owned["outputSchema"] && ours["outputSchema"] != nil, "\(name)")
+            }
             for key in ["title", "annotations", "inputSchema"] {
                 #expect(ours.removingKeys("description")[key] == owned[key], "\(name) \(key)")
             }
             #expect(ours.keys.sorted() == ["annotations", "description", "inputSchema", "name", "outputSchema", "title"], "\(name)")
-            #expect(owned.keys.sorted() == ["annotations", "inputSchema", "name", "outputSchemaFrom", "title"], "\(name)")
+            #expect(owned.keys.sorted() == ["annotations", "inputSchema", "name", owned["outputSchemaFrom"] == nil ? "outputSchema" : "outputSchemaFrom", "title"], "\(name)")
         }
         let text = try String(
             contentsOf: MCPFixtures.root.appendingPathComponent("Fixtures/mcp/extension-tools.json"), encoding: .utf8)

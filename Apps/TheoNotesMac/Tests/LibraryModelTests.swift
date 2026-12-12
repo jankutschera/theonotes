@@ -574,6 +574,24 @@ import Testing
         #expect(board.string(forType: .string) == "[[Notes \\/ Ideas]]\n[[Plan]]")
     }
 
+    @Test func savedSearchRunsSavesAndSurvivesARelaunch() throws {
+        let env = try Env()
+        env.model.search.query = "#work @todo"
+        env.model.saveCurrentSearch(named: "Work todos")
+        let saved = try #require(env.model.savedSearches.first)
+        #expect(saved.name == "Work todos" && saved.query == "#work @todo")
+        env.model.search.clear()
+        env.model.selectScope(.trash)
+        env.model.openSavedSearch(saved)
+        #expect(env.model.scope == .notes && env.model.search.query == "#work @todo")
+        // A new window's model reads the same list from the library.
+        #expect(LibraryModel(environment: env.environment).savedSearches == [saved])
+        env.model.renameSavedSearch(saved, to: "Todos")
+        #expect(env.model.savedSearches.first?.name == "Todos")
+        env.model.deleteSavedSearch(saved)
+        #expect(env.model.savedSearches.isEmpty)
+    }
+
     @Test func testTrashMovesFocusToNextItem() throws {
         let env = try Env()
         let a = try env.store.create(text: "A", now: start)

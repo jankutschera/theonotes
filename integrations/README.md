@@ -30,7 +30,7 @@ entry by hand (a JSON round-trip reformats their whole catalog), then run their 
 - Pull request title: Add the Theo Notes plugin
 - Description: Theo Notes is an open-source (GPL-3.0-only) Markdown notes app for Mac, iPhone and
   iPad. This plugin connects Grok Build to the MCP server inside the Mac app: search, read and
-  write your local notes library (29 tools, stdio, macOS only). The user installs the app
+  write your local notes library (31 tools, stdio, macOS only). The user installs the app
   separately; the plugin downloads and installs nothing.
 - Network endpoints: none, except that the tool `add_attachment_from_url` downloads the address
   it is given.

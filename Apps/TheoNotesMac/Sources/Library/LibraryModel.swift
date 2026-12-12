@@ -87,6 +87,8 @@ final class LibraryModel: LinkUpdatePresenter {
     /// The tags this window's sidebar shows opened, by `TagNode.id`.
     var expandedTagIDs: Set<String> = []
     private(set) var counts = SidebarCounts()
+    /// The searches kept in the sidebar (`SavedSearches`), reloaded with every refresh.
+    var savedSearches: [SavedSearch] = []
     private(set) var sort = SettingKey<NoteSort>.noteSort.defaultValue
     /// The notice shown; later ones wait in `queuedBanners` until it is dismissed.
     var banner: LibraryBanner?
@@ -155,6 +157,7 @@ final class LibraryModel: LinkUpdatePresenter {
         }
         startObservation()
         search.onResults = { [weak self] in self?.searchResultsChanged(isNewSearch: $0) }
+        reloadSavedSearches()
     }
 
     isolated deinit {
@@ -191,6 +194,7 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// Re-reads everything synchronously (other processes' writes, the clock for Today).
     func refresh() {
+        reloadSavedSearches()
         do {
             let scope = scope, workspace = workspace, now = now(), calendar = calendar
             apply(try environment.database.pool.read {

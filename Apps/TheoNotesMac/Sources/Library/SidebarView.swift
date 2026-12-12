@@ -217,6 +217,11 @@ struct SidebarView: View {
                     }
                 }
             }
+            if !model.savedSearches.isEmpty {
+                Section("Saved Searches") {
+                    ForEach(model.savedSearches) { savedSearchRow($0) }
+                }
+            }
             if !model.tagTree.isEmpty {
                 Section {
                     ForEach(orderedTags) { TagBranch(tag: $0, model: model, row: tagRow) }
@@ -378,6 +383,25 @@ struct SidebarView: View {
     }
 
     static let emptyTrashTitle = "Empty Trash…"
+
+    /// A saved search: a button, not a scope. It shows Notes and runs the search in the field.
+    private func savedSearchRow(_ saved: SavedSearch) -> some View {
+        Button { model.openSavedSearch(saved) } label: {
+            Label(saved.name, systemImage: "magnifyingglass")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(saved.query)
+        .contextMenu {
+            Button(SavedSearchText.rename) {
+                if let name = SavedSearchText.promptForName(title: SavedSearchText.renameTitle, initial: saved.name) {
+                    model.renameSavedSearch(saved, to: name)
+                }
+            }
+            Button(SavedSearchText.delete, role: .destructive) { model.deleteSavedSearch(saved) }
+        }
+    }
 
     private func attachmentsRow(_ show: @escaping () -> Void) -> some View {
         Button(action: show) {

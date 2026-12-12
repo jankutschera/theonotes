@@ -305,6 +305,8 @@ struct TheoNotesCommands: Commands {
                 Button("Search Notes") { window?.focusSearch() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                     .disabled(window == nil)
+                Button(SavedSearchText.save) { window?.saveCurrentSearch() }
+                    .disabled(window?.model.search.isActive != true)
                 ForEach(FindMenu.items) { item in
                     Button(item.title) { findTarget?.perform(item) }
                         .keyboardShortcut(item.shortcut)

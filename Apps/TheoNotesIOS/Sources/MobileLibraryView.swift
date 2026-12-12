@@ -228,6 +228,9 @@ struct MobileLibraryView: View {
     @State private var deferredSelection: DeferredSelection?
     @State private var lifecycleSuspended = false
     @State private var sidebarFrame: CGRect = .null
+    @State private var savedSearches: [SavedSearch] = []
+    /// The name prompt of Save Search (`id` nil) and Rename (`id` set).
+    @State private var savedSearchPrompt: (id: String?, name: String)?
     @State private var noteListFrame: CGRect = .null
     /// The on-screen keyboard in window coordinates and the window's height, from `keyboardWillChangeFrame`.
     @State private var keyboardInWindow: (frame: CGRect, windowHeight: CGFloat)?
@@ -919,6 +922,19 @@ struct MobileLibraryView: View {
         .onChange(of: sceneNavigation.query) { _, _ in highlightSearch() }
         .onChange(of: sceneNavigation.pendingCallbackNavigation?.id) { _, _ in applyCallbackNavigation() }
         .onChange(of: colorScheme) { _, value in editor.appearance(dark: value == .dark, increasedContrast: contrast == .increased) }
+        .alert(savedSearchPrompt?.id == nil ? "Save this search in the sidebar" : "Rename saved search",
+               isPresented: Binding(get: { savedSearchPrompt != nil }, set: { if !$0 { savedSearchPrompt = nil } })) {
+            TextField("Name", text: Binding(get: { savedSearchPrompt?.name ?? "" }, set: { savedSearchPrompt?.name = $0 }))
+            Button("Save") {
+                guard let prompt = savedSearchPrompt else { return }
+                let query = sceneNavigation.query
+                changeSavedSearches { saved in
+                    if let id = prompt.id { try saved.rename(id: id, to: prompt.name) } else { try saved.add(name: prompt.name, query: query) }
+                }
+                savedSearchPrompt = nil
+            }
+            Button("Cancel", role: .cancel) { savedSearchPrompt = nil }
+        }
         .alert("Theo Notes", isPresented: Binding(get: { library.errorMessage != nil && !library.appLocked }, set: { if !$0 { library.errorMessage = nil } })) {
             if library.errorMessage == MobileEditor.recoveryLimitMessage || library.errorMessage == MobileEditor.protectionMismatchMessage ||
                 library.errorMessage == MobileEditor.recoveryBlockedMessage || library.errorMessage == MobileEditor.deliveryFailureMessage {
@@ -2331,6 +2347,24 @@ struct MobileLibraryView: View {
                 scopeRow("Today", "sun.max", .today, sceneObservation.snapshot.counts.today)
                 if sceneObservation.snapshot.counts.locked > 0 { scopeRow("Locked", "lock", .locked, sceneObservation.snapshot.counts.locked) }
             }
+            if !savedSearches.isEmpty {
+                Section("Saved Searches") {
+                    ForEach(savedSearches) { saved in
+                        Button { openSavedSearch(saved) } label: {
+                            Label(saved.name, systemImage: "magnifyingglass").foregroundStyle(.primary)
+                        }
+                        .accessibilityIdentifier("saved-search-\(saved.name)")
+                        .swipeActions(edge: .trailing) {
+                            Button("Delete", systemImage: "trash", role: .destructive) { changeSavedSearches { try $0.delete(id: saved.id) } }
+                            Button("Rename", systemImage: "pencil") { savedSearchPrompt = (saved.id, saved.name) }.tint(.orange)
+                        }
+                        .contextMenu {
+                            Button("Rename", systemImage: "pencil") { savedSearchPrompt = (saved.id, saved.name) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { changeSavedSearches { try $0.delete(id: saved.id) } }
+                        }
+                    }
+                }
+            }
             if !sceneObservation.snapshot.tagTree.isEmpty {
                 Section {
                     // Flat rows with their own chevron: in a DisclosureGroup a tap on a parent only expanded it.
@@ -2347,6 +2381,7 @@ struct MobileLibraryView: View {
         // The floating Library Options button never sits on the last row.
         .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
         .mobileSurface(surface(.sidebar))
+        .task(id: library.libraryGeneration) { reloadSavedSearches() }
         .navigationTitle("Theo Notes")
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
@@ -2448,6 +2483,20 @@ struct MobileLibraryView: View {
         }
     }
 
+    private func reloadSavedSearches() {
+        savedSearches = (try? SavedSearches(db: library.database).list()) ?? []
+    }
+    private func changeSavedSearches(_ body: (SavedSearches) throws -> Void) {
+        library.perform {
+            try body(SavedSearches(db: library.database))
+            reloadSavedSearches()
+        }
+    }
+    /// A saved search shows Notes with its query in the search field.
+    private func openSavedSearch(_ saved: SavedSearch) {
+        sceneNavigation.scope = .notes; sceneNavigation.query = saved.query; sceneNavigation.selectedID = nil; preferredColumn = .content
+        dismissOverlappingSidebar()
+    }
     private func selectScope(_ scope: SidebarScope) {
         sceneNavigation.scope = scope; sceneNavigation.query = ""; sceneNavigation.selectedID = nil; preferredColumn = .content
         dismissOverlappingSidebar()
@@ -2602,6 +2651,10 @@ struct MobileLibraryView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    Button("Save Search…", systemImage: "magnifyingglass") {
+                        savedSearchPrompt = (nil, sceneNavigation.query.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }.disabled(sceneNavigation.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("list-save-search")
                     Button("Select All") { selectAllFromKeyboard() }
                     Menu("Sort Notes") {
                         Picker("Sort Notes", selection: Binding(get: { sceneObservation.snapshot.sort }, set: { value in library.perform { try library.settings.set(.noteSort, to: value) } })) {
