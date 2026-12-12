@@ -74,6 +74,89 @@
     }
    },
    "outputSchemaFrom": "create_note"
+  },
+  {
+   "name": "list_saved_searches",
+   "title": "List Saved Searches",
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "readOnlyHint": true
+   },
+   "inputSchema": {
+    "additionalProperties": false,
+    "type": "object",
+    "properties": {}
+   },
+   "outputSchema": {
+    "type": "object",
+    "required": [
+     "searches"
+    ],
+    "properties": {
+     "searches": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "name",
+        "query"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "query": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "run_saved_search",
+   "title": "Run Saved Search",
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "readOnlyHint": true
+   },
+   "inputSchema": {
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "search"
+    ],
+    "properties": {
+     "search": {
+      "type": "string"
+     },
+     "includeContent": {
+      "type": "boolean"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "location": {
+      "type": "string"
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "sort": {
+      "type": "string"
+     }
+    }
+   },
+   "outputSchemaFrom": "search_notes"
   }
  ]
 }

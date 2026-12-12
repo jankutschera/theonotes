@@ -7,7 +7,7 @@ import Testing
 @testable import TheoNotesAutomation
 @testable import TheoNotesCore
 
-/// The 29 tools against throw-away libraries: called directly (`MCPTools.call`) and, for the shapes
+/// The 31 tools against throw-away libraries: called directly (`MCPTools.call`) and, for the shapes
 /// Bear's server was probed with, through `MCPServer` so keys come out sorted.
 final class OpenCounter: @unchecked Sendable {
     private let lock = NSLock()
@@ -395,6 +395,23 @@ private func schemaProblems(_ value: JSONValue, _ schema: JSONValue, path: Strin
         #expect(fromTemplate["content"]?.string == "# \(title)\n\n# Tpl\n- [ ] plan")
         let h = try ToolFixture([TestNote(text: "# Tpl\n#template")])
         #expect(try await h.fail("daily_note", ###"{"template":"Nope"}"###).code == .noteNotFound)
+    }
+
+    @Test func savedSearchesListAndRun() async throws {
+        let f = try ToolFixture([TestNote(text: "# Work one\n#work"), TestNote(text: "# Home\n#home"), TestNote(text: "# Work two\n#work")])
+        #expect(try await f.ok("list_saved_searches")["searches"] == .array([]))
+        let saved = SavedSearches(db: f.lib.library.database)
+        let made = try saved.add(name: "Work", query: "#work")
+        let listed = try await f.ok("list_saved_searches")
+        #expect(listed["searches"]?.array?.first?["id"]?.string == made.id && listed["searches"]?.array?.first?["query"] == "#work")
+        for reference in [made.id, "work"] {
+            let run = try await f.ok("run_saved_search", ###"{"search":"\###(reference)"}"###)
+            #expect(run["total"] == 2 && run["results"]?.array?.count == 2)
+        }
+        // Paging passes through; a gone search is an error.
+        #expect(try await f.ok("run_saved_search", ###"{"search":"Work","limit":1}"###)["results"]?.array?.count == 1)
+        #expect(try await f.fail("run_saved_search", ###"{"search":"Nope"}"###).code == .noteNotFound)
+        #expect(try await f.fail("run_saved_search", "{}").message == "missing required field: search")
     }
 
     // MARK: Reads

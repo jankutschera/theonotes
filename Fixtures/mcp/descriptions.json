@@ -21,6 +21,21 @@
     "create": "Default true. With false nothing is created: the call fails with note_not_found when the day has no note.",
     "template": "Title or id of a #template note to make a new daily note from, instead of the user's default."
    }
+  },
+  "list_saved_searches": {
+   "description": "List the saved searches the user keeps in the sidebar: each has an id, a name and the query text it runs. Run one with run_saved_search.",
+   "properties": {}
+  },
+  "run_saved_search": {
+   "description": "Run one of the user's saved searches, given by id or name, and return its hits like search_notes. Use list_saved_searches to see them.",
+   "properties": {
+    "search": "Id or name (case-insensitive) of a saved search.",
+    "includeContent": "Add each note's Markdown text to its hit. Locked notes are left out.",
+    "limit": "Maximum number of notes to return. 0 returns only the total, without any notes.",
+    "location": "Which notes to cover: notes, trash, archive or all. Default: notes.",
+    "offset": "Number of notes to skip before the first one returned.",
+    "sort": "Comma-separated sort keys, each optionally with :asc or :desc. Keys: pinned, modified, created, title. Default: pinned,modified."
+   }
   }
  },
  "descriptions": {

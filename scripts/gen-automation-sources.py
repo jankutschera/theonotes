@@ -283,7 +283,7 @@ def extension_tool(owned, tools, extension):
     and the output schema of the tool it names. Key order inside the input schema is the fixture's; the
     tool's own keys are in alphabetical order like every other tool of the catalog."""
     owned = dict(owned)
-    source = owned.pop("outputSchemaFrom")
+    source = owned.pop("outputSchemaFrom", None)
     schema = json.loads(json.dumps(owned["inputSchema"]))
     texts = extension["properties"]
     assert set(texts) == set(schema["properties"]), (owned["name"], sorted(set(texts) ^ set(schema["properties"])))
@@ -291,7 +291,8 @@ def extension_tool(owned, tools, extension):
         prop["description"] = texts[name]
     owned["inputSchema"] = schema
     owned["description"] = extension["description"]
-    owned["outputSchema"] = next(t for t in tools if t["name"] == source)["outputSchema"]
+    if source:  # else the fixture carries its own outputSchema
+        owned["outputSchema"] = next(t for t in tools if t["name"] == source)["outputSchema"]
     return dict(sorted(owned.items()))
 
 

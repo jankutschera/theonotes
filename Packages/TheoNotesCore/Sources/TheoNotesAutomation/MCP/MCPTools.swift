@@ -60,6 +60,8 @@ struct MCPTools: MCPToolHandler {
         case "create_note_from_template": return try createNoteFromTemplate(a)
         case "capture_thought": return try captureThought(a)
         case "daily_note": return try dailyNote(a)
+        case "list_saved_searches": return try listSavedSearches()
+        case "run_saved_search": return try runSavedSearch(a)
         case "append_to_note": return try appendToNote(a)
         case "overwrite_note": return try overwriteNote(a)
         case "edit_note": return try editNote(a)
@@ -144,8 +146,10 @@ struct MCPTools: MCPToolHandler {
         return .object([("metadata", .array(records.map { $0.mcpMetadata() })), ("total", .int(total))])
     }
 
-    private func searchNotes(_ a: MCPArguments) throws(AutomationError) -> JSONValue {
-        guard let query = try a.string("query"), !query.isEmpty else {
+    /// `search_notes`; `savedQuery` is the query of a saved search that `run_saved_search` runs with `a`'s paging.
+    private func searchNotes(_ a: MCPArguments, savedQuery: String? = nil) throws(AutomationError) -> JSONValue {
+        let given = try a.string("query")
+        guard let query = savedQuery ?? given, !query.isEmpty else {
             throw AutomationError(code: .usage, message: "Query is required")
         }
         let limit = try a.nonNegative("limit", "Limit")
@@ -183,6 +187,30 @@ struct MCPTools: MCPToolHandler {
             JSONValue.object([("matchCount", .int(matches[record.id] ?? 0)), ("metadata", record.mcpMetadata())])
         }
         return .object([("results", .array(hits)), ("total", .int(total))])
+    }
+
+    // MARK: list_saved_searches, run_saved_search
+
+    private func listSavedSearches() throws(AutomationError) -> JSONValue {
+        let all = try savedSearches { try $0.list() }
+        return .object([("searches", .array(all.map {
+            .object([("id", .string($0.id)), ("name", .string($0.name)), ("query", .string($0.query))])
+        }))])
+    }
+
+    private func runSavedSearch(_ a: MCPArguments) throws(AutomationError) -> JSONValue {
+        guard let reference = try a.string("search") else {
+            throw AutomationError(code: .usage, message: "missing required field: search")
+        }
+        guard let found = try savedSearches({ try $0.find(reference) }) else {
+            throw AutomationError(code: .noteNotFound, message: "No saved search: \(reference)")
+        }
+        return try searchNotes(a, savedQuery: found.query)
+    }
+
+    private func savedSearches<T>(_ body: (SavedSearches) throws -> T) throws(AutomationError) -> T {
+        let library = try openLibrary()
+        do { return try body(SavedSearches(db: library.database)) } catch { throw ReadFailure.wrap(error) }
     }
 
     // MARK: get_note, read_note_content, read_note_outline, search_in_note

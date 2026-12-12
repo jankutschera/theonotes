@@ -23,7 +23,7 @@ import sys
 import threading
 
 REPLY_TIMEOUT = 10
-EXPECTED_TOOLS = 29
+EXPECTED_TOOLS = 31
 
 
 def real_library_paths():
