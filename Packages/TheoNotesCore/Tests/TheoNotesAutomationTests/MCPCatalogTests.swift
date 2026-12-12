@@ -50,8 +50,8 @@ enum MCPFixtures {
         let names = schemas.compactMap { $0["name"]?.string }
         #expect(schemas.count == 26)
         #expect(Array(MCPToolCatalog.toolNames.prefix(26)) == names)
-        #expect(Array(MCPToolCatalog.toolNames.suffix(2)) == ["create_note_from_template", "capture_thought"])
-        #expect(MCPToolCatalog.tools.count == 28)
+        #expect(Array(MCPToolCatalog.toolNames.suffix(3)) == ["create_note_from_template", "capture_thought", "daily_note"])
+        #expect(MCPToolCatalog.tools.count == 29)
         for (ours, theirs) in zip(MCPToolCatalog.tools.prefix(26), schemas) {
             #expect(ours.removingKeys("description") == theirs, "\(ours["name"]?.string ?? "")")
         }
@@ -100,16 +100,16 @@ enum MCPFixtures {
 
     /// The two extension tools are owned in Fixtures/mcp/extension-tools.json (structure only): the
     /// catalog is that fixture, `outputSchemaFrom` resolved to the named tool's output schema, plus our
-    /// descriptions. All 28 tools are checked, the first 26 against the schema fixture.
-    @Test func catalogEqualsTheOwnedFixturesForAll28Tools() throws {
+    /// descriptions. All 29 tools are checked, the first 26 against the schema fixture.
+    @Test func catalogEqualsTheOwnedFixturesForAll29Tools() throws {
         let schemas = try MCPFixtures.schemaTools()
         let extensions = try #require(try MCPFixtures.load("Fixtures/mcp/extension-tools.json")["tools"]?.array)
         let catalog = MCPToolCatalog.tools
-        #expect(catalog.count == 28 && schemas.count == 26 && extensions.count == 2)
+        #expect(catalog.count == 29 && schemas.count == 26 && extensions.count == 3)
         for (ours, theirs) in zip(catalog.prefix(26), schemas) {
             #expect(ours.removingKeys("description") == theirs, "\(ours["name"]?.string ?? "")")
         }
-        for (ours, owned) in zip(catalog.suffix(2), extensions) {
+        for (ours, owned) in zip(catalog.suffix(3), extensions) {
             let name = owned["name"]?.string ?? ""
             #expect(ours["name"] == owned["name"], "\(name)")
             let source = try #require(owned["outputSchemaFrom"]?.string, "\(name)")
@@ -137,7 +137,7 @@ enum MCPFixtures {
     private static let templateToolBeforeTheMove = ###"{"annotations":{"destructiveHint":false,"idempotentHint":false,"readOnlyHint":false},"description":"Create a new note from a template: a note tagged #template (or a nested #template/…), given by its title or id. `title` fills {{title}}; `tags` are added like create_note's tags. Returns the same fields as create_note.","inputSchema":{"additionalProperties":false,"type":"object","required":["template"],"properties":{"template":{"type":"string","description":"Title or id of a note tagged #template (or a nested #template/…)."},"title":{"type":"string","description":"Fills {{title}}."},"tags":{"type":"array","items":{"type":"string"},"description":"Extra tags, added like create_note's tags."}}},"name":"create_note_from_template","outputSchema":{"properties":{"attachments":{"items":{"type":"string"},"type":"array"},"content":{"type":"string"},"created":{"description":"Creation time, UTC, ISO 8601.","type":"string"},"done":{"description":"Number of checked tasks.","type":"integer"},"id":{"type":"string"},"length":{"description":"Size of the note text in UTF-8 bytes.","type":"integer"},"location":{"type":"string"},"locked":{"type":"boolean"},"modified":{"description":"Last modification time, UTC, ISO 8601.","type":"string"},"pins":{"items":{"type":"string"},"type":"array"},"tags":{"items":{"type":"string"},"type":"array"},"title":{"type":"string"},"todos":{"description":"Number of unchecked tasks. Total tasks = todos + done.","type":"integer"}},"type":"object"},"title":"Create Note From Template"}"###
 
     @Test func captureThoughtIsDescribedInOurOwnWords() throws {
-        let tool = try #require(MCPToolCatalog.tools.last)
+        let tool = try #require(MCPToolCatalog.tools.first { $0["name"] == "capture_thought" })
         #expect(tool["name"] == "capture_thought" && tool["title"] == "Capture Thought")
         #expect(tool["annotations"] == .object([
             ("destructiveHint", .bool(false)), ("idempotentHint", .bool(false)), ("readOnlyHint", .bool(false)),

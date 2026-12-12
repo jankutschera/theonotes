@@ -11,7 +11,7 @@ installed app and runs the `theonotes mcp-server` helper inside it over stdio.
 
 ## What it can do
 
-28 tools for notes, search, tags, pins and attachments. Some of them edit, trash or delete; every
+29 tools for notes, search, tags, pins and attachments. Some of them edit, trash or delete; every
 tool is annotated as read-only or destructive so your client can ask first.
 
 ## Limit what is visible

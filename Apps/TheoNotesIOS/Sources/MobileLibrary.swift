@@ -2017,6 +2017,18 @@ final class MobileLibrary {
         navigation.selectedID = created.0.id
         return created.0.id
     }
+    /// Daily Note: shows today's note, made first from Settings' daily template (or empty) when the day has none.
+    /// `created` tells the caller to focus the editor of a new note.
+    func openDailyNote(in navigation: MobileSceneNavigation) throws -> (id: String, created: Bool) {
+        try requireSceneMutation(); try flush()
+        guard let result = try store.dailyNote(templateId: try settings.value(.dailyNoteTemplate)) else {
+            throw StoreError.noteNotFound(id: "daily")
+        }
+        if let caret = result.caretOffset { navigation.pendingCaret[result.note.id] = caret }
+        navigation.query = ""
+        try reveal(result.note.id, in: navigation)
+        return (result.note.id, result.created)
+    }
     @discardableResult func createFromTemplate(_ id: String, title: String, clipboard: String?, in navigation: MobileSceneNavigation) throws -> String {
         try requireSceneMutation(); try flush()
         let tags: [String] = if case .tag(let path) = navigation.scope { [path] } else { [] }

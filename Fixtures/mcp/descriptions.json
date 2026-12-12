@@ -14,6 +14,13 @@
    "properties": {
     "text": "The thought to save."
    }
+  },
+  "daily_note": {
+   "description": "Get today's note, titled with today's date in the user's locale (for example \"December 12, 2026\"). When the day has no note yet it is created, from the user's daily note template when one is set, else empty. Same fields as create_note, plus createdNow: true when this call made the note.",
+   "properties": {
+    "create": "Default true. With false nothing is created: the call fails with note_not_found when the day has no note.",
+    "template": "Title or id of a #template note to make a new daily note from, instead of the user's default."
+   }
   }
  },
  "descriptions": {

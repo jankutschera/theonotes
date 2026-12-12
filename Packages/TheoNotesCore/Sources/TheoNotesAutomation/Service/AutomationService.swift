@@ -487,6 +487,34 @@ final class AutomationService: Sendable {
         }
     }
 
+    /// `daily_note`: the note titled with today's date (`DailyNote.title` in the caller's locale), or, with
+    /// `create`, a new one from `template` (a title or id) or else Settings' daily template; a template of the
+    /// settings that is gone is ignored, one the caller names must exist. Everything goes through `create`, so
+    /// the scope tag lands on the new note like on any other.
+    func dailyNote(create: Bool, template: String?) throws(AutomationError) -> (record: NoteRecord, createdNow: Bool) {
+        let now = context.now()
+        let title = DailyNote.title(for: now, calendar: context.calendar, locale: context.locale)
+        do {
+            let existing = try ReadFailure.read(library) { db in
+                try NoteResolver.resolve(.title(title), scope: scope, db: db)
+            }
+            return (try record(of: existing), false)
+        } catch {
+            guard error.code == .noteNotFound else { throw error }
+        }
+        guard create else { throw AutomationError(code: .noteNotFound, message: "No note for today: \(title)") }
+        var source: Note?
+        if let template {
+            source = try templateNote(template)
+        } else if case let id = (try? Settings(db: library.database).value(.dailyNoteTemplate)) ?? "", !id.isEmpty {
+            source = try? templateNote(id)
+        }
+        let templateContext = TemplateContext(now: now, calendar: context.calendar, locale: context.locale)
+        let (text, _) = DailyNote.text(title: title, templateText: source?.text, context: templateContext)
+        let record = try self.create(title: nil, content: text, tags: [], ifNotExists: false, template: nil)
+        return (record, true)
+    }
+
     /// The template named by title or id: a note in Notes tagged `#template`. Under a scope a title
     /// finds in-scope templates only and an id outside the scope is `out_of_scope`, as for any note
     ///; the scope is checked again when the copy is written.

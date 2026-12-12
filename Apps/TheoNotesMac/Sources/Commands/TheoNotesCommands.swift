@@ -273,6 +273,9 @@ struct TheoNotesCommands: Commands {
             Button("New Note from Template…") { app?.showTemplatePicker(main: window, noteWindow: noteWindow) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(app == nil || app?.isLocked == true)
+            Button(DailyNoteMenu.title) { app?.openDailyNote(main: window, noteWindow: noteWindow) }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(app == nil || app?.isLocked == true)
             // No shortcut on purpose.
             Button("New Window") { app?.newMainWindow() }
                 .disabled(app == nil)

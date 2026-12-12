@@ -623,6 +623,7 @@ struct MobileLibraryView: View {
                     }.keyboardShortcut("f")
                     Button("Quick Open") { showingQuickOpen = true }.keyboardShortcut("o")
                     Button("From Template") { showingTemplates = true }.keyboardShortcut("n", modifiers: [.command, .shift])
+                    Button("Daily Note") { openDailyNote() }.keyboardShortcut("d", modifiers: [.command, .shift])
                     // A10: ⇧⌘C is Copy As ▸ Rich Text, as on the Mac. A shortcut on the item inside Note Actions never fired.
                     Button("Copy As Rich Text") { copyAs(.rtf) }.keyboardShortcut("c", modifiers: [.command, .shift])
                         .disabled(exportBusy || !editor.canExport)
@@ -1178,6 +1179,15 @@ struct MobileLibraryView: View {
     }
 
     /// The in-app way to the same voice note as the Control Center and widget buttons.
+    /// Daily Note: today's note (made from the daily template when the day has none), shown in this scene;
+    /// a new one takes the keyboard like a new note does.
+    private func openDailyNote() {
+        library.perform {
+            let (id, created) = try library.openDailyNote(in: sceneNavigation)
+            if created { pendingNewNoteFocus = id }
+        }
+    }
+
     private func startVoiceNote() {
         guard let router = captureRouter, sceneRegistered, phase == .active, !library.appLocked else { return }
         library.markSceneFrontmost(id: sceneNavigation.id)
@@ -2689,6 +2699,9 @@ struct MobileLibraryView: View {
             ToolbarItem(placement: .bottomBar) {
                 Button("From Template", systemImage: "doc.badge.plus") { showingTemplates = true }.accessibilityIdentifier("list-from-template")
             }
+            ToolbarItem(placement: .bottomBar) {
+                Button("Daily Note", systemImage: "calendar") { openDailyNote() }.accessibilityIdentifier("list-daily-note")
+            }
             }
         }
     }
@@ -2758,6 +2771,7 @@ struct MobileLibraryView: View {
                             if horizontalSizeClass == .compact || visibility == .detailOnly || listBarCovered {
                                 Button("Quick Open", systemImage: "doc.text.magnifyingglass") { showingQuickOpen = true }.accessibilityIdentifier("note-quick-open")
                                 Button("From Template", systemImage: "doc.badge.plus") { showingTemplates = true }.accessibilityIdentifier("note-from-template")
+                                Button("Daily Note", systemImage: "calendar") { openDailyNote() }.accessibilityIdentifier("note-daily-note")
                             }
                             if MobileNoteSceneActivation.supportsMultipleWindows {
                                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {

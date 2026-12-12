@@ -7,7 +7,7 @@ import Testing
 @testable import TheoNotesAutomation
 @testable import TheoNotesCore
 
-/// The 28 tools against throw-away libraries: called directly (`MCPTools.call`) and, for the shapes
+/// The 29 tools against throw-away libraries: called directly (`MCPTools.call`) and, for the shapes
 /// Bear's server was probed with, through `MCPServer` so keys come out sorted.
 final class OpenCounter: @unchecked Sendable {
     private let lock = NSLock()
@@ -376,6 +376,25 @@ private func schemaProblems(_ value: JSONValue, _ schema: JSONValue, path: Strin
         #expect(try await f.fail("create_note_from_template", ###"{"template":"Secret"}"###).code == .noteLocked)
         #expect(try await f.fail("create_note_from_template", "{}").message == "missing required field: template")
         #expect(try await f.fail("create_note_from_template", ###"{"template":"Plain","tags":[" "]}"###).code == .usage)
+    }
+
+    @Test func dailyNoteOpensOrCreatesTodaysNote() async throws {
+        let f = try ToolFixture([TestNote(text: "# Tpl\n- [ ] plan {{date}}\n#template")])
+        let context = AutomationContext.fixed(TestLibrary.epoch)
+        let title = DailyNote.title(for: TestLibrary.epoch, calendar: context.calendar, locale: context.locale)
+        // `create: false` only looks.
+        #expect(try await f.fail("daily_note", ###"{"create":false}"###).code == .noteNotFound)
+        let made = try await f.ok("daily_note")
+        #expect(made["title"]?.string == title && made["createdNow"] == .bool(true))
+        // The second call finds the same note.
+        let again = try await f.ok("daily_note")
+        #expect(again["id"] == made["id"] && again["createdNow"] == .bool(false))
+        // A named template shapes a new day's note: the date becomes the title line above the template.
+        let g = try ToolFixture([TestNote(text: "# Tpl\n- [ ] plan\n#template")])
+        let fromTemplate = try await g.ok("daily_note", ###"{"template":"Tpl"}"###)
+        #expect(fromTemplate["content"]?.string == "# \(title)\n\n# Tpl\n- [ ] plan")
+        let h = try ToolFixture([TestNote(text: "# Tpl\n#template")])
+        #expect(try await h.fail("daily_note", ###"{"template":"Nope"}"###).code == .noteNotFound)
     }
 
     // MARK: Reads

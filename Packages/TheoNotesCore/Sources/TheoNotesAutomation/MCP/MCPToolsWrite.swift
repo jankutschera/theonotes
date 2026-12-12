@@ -33,6 +33,14 @@ extension MCPTools {
         return Self.flat(record)
     }
 
+    /// `daily_note`: today's note, made from the daily template when the day has none (unless `create` is false).
+    func dailyNote(_ a: MCPArguments) throws(AutomationError) -> JSONValue {
+        let create = try a.bool("create") ?? true
+        let (record, createdNow) = try makeService().dailyNote(create: create, template: try a.string("template"))
+        guard case .object(let fields) = Self.flat(record) else { return .object([]) }
+        return .object(fields + [("createdNow", .bool(createdNow))])
+    }
+
     /// `capture_thought`: the text, stored as given. Same result shape as `create_note`.
     func captureThought(_ a: MCPArguments) throws(AutomationError) -> JSONValue {
         guard let text = try a.string("text") else {
