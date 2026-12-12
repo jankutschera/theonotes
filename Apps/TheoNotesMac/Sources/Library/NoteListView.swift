@@ -350,6 +350,7 @@ struct NoteListView: View {
             Button(commands.readOnlyTitle) { select(); model.toggleReadOnlySelected() }
                 .disabled(!commands.canSetReadOnly)
             Button(NoteCommandMenu.copyLink) { select(); model.copyLinkSelected() }
+            Button(NoteCommandMenu.copyWikiLink) { select(); model.copyWikiLinkSelected() }
             Button(NoteCommandMenu.copyIdentifier) { select(); model.copyIdentifierSelected() }
             Divider()
             Menu(NotePrivacyMenu.submenu) {

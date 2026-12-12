@@ -2061,6 +2061,11 @@ final class MobileLibrary {
             guard let note = try? store.note(id: $0) else { return false }; return note.deletedAt == nil
         }) { try reveal(id, in: navigation) }
     }
+    /// Copy Wiki Link: `[[Title]]` when that link opens exactly this note, else nil (`NoteStore.wikiLink`).
+    func wikiLinkText(noteId: String) -> String? {
+        if case .success(let link)? = try? store.wikiLink(noteId: noteId) { return link }
+        return nil
+    }
     func headingLink(for request: HeadingMenuRequest, in navigation: MobileSceneNavigation) throws -> String? {
         guard navigation.selectedID == request.noteId, let note = try store.note(id: request.noteId), note.location != .trash, canRead(note) else { return nil }
         let text = try session(for: request.noteId).text

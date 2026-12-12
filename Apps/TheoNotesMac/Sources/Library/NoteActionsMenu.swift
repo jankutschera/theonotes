@@ -68,6 +68,9 @@ enum NoteActions {
             lock,
             .divider,
             NoteActionEntry(title: NoteCommandMenu.copyLink) { model.copyLink(noteId: id) },
+            NoteActionEntry(title: NoteCommandMenu.copyWikiLink, isEnabled: model.wikiLinkText(noteId: id) != nil) {
+                model.copyToPasteboard(model.wikiLinkText(noteId: id).map { [$0] } ?? [])
+            },
             NoteActionEntry(title: NewNoteFromSelection.title, isEnabled: NewNoteFromSelection.hasSelection(in: window.editor)) {
                 window.newNoteFromSelection()
             },
@@ -123,10 +126,20 @@ enum NoteActions {
                 window.pasteboard.clearContents()
                 window.pasteboard.setString(NoteLink.url(id: id).absoluteString, forType: .string)
             },
+            NoteActionEntry(title: NoteCommandMenu.copyWikiLink, isEnabled: wikiLink(id, in: store) != nil) {
+                guard let link = wikiLink(id, in: store) else { return }
+                window.pasteboard.clearContents()
+                window.pasteboard.setString(link, forType: .string)
+            },
             NoteActionEntry(title: NewNoteFromSelection.title, isEnabled: NewNoteFromSelection.hasSelection(in: window.editor)) {
                 window.newNoteFromSelection()
             },
         ]
+    }
+
+    private static func wikiLink(_ id: String, in store: NoteStore) -> String? {
+        if case .success(let link)? = try? store.wikiLink(noteId: id) { return link }
+        return nil
     }
 }
 

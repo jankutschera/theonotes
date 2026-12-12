@@ -432,6 +432,8 @@ struct MobileLibraryView: View {
         }
         .contextMenu {
             Button("Copy Link to Note", systemImage: "link") { UIPasteboard.general.string = MobileShortcutCapture.noteLink(id: note.id).absoluteString }
+            Button("Copy Wiki Link", systemImage: "curlybraces") { UIPasteboard.general.string = library.wikiLinkText(noteId: note.id) }
+                .disabled(library.wikiLinkText(noteId: note.id) == nil)
             Button("Copy Identifier", systemImage: "number") { UIPasteboard.general.string = note.id }
             if MobileNoteSceneActivation.supportsMultipleWindows {
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
@@ -2787,6 +2789,9 @@ struct MobileLibraryView: View {
                                 Button("Copy Link to Note", systemImage: "link") {
                                     if let id = sceneNavigation.selectedID { UIPasteboard.general.string = MobileShortcutCapture.noteLink(id: id).absoluteString }
                                 }.keyboardShortcut("l", modifiers: [.command, .shift, .option])
+                                Button("Copy Wiki Link", systemImage: "curlybraces") {
+                                    if let id = sceneNavigation.selectedID { UIPasteboard.general.string = library.wikiLinkText(noteId: id) }
+                                }.disabled(sceneNavigation.selectedID.flatMap { library.wikiLinkText(noteId: $0) } == nil)
                                 if editor.canShare {
                                     // A10: the selected text, else the whole note. Keep Tags is the Settings switch only.
                                     Menu("Copy As", systemImage: "doc.on.clipboard") {
