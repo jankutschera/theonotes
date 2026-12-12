@@ -35,7 +35,7 @@ private struct TopicEmbedder: SemanticEmbedder {
     }
 
     private func cli(_ lib: TestLibrary, _ args: [String]) -> CLIResult {
-        runCLI(["baerchen", "--data-dir", lib.paths.root.path] + args)
+        runCLI(["theonotes", "--data-dir", lib.paths.root.path] + args)
     }
 
     @Test func semanticAppendsRelatedNotesAfterTheExactOnesAndNeverReplacesThem() async throws {
