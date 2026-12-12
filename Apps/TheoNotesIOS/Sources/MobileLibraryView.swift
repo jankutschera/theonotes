@@ -284,6 +284,7 @@ struct MobileLibraryView: View {
     @State private var voiceSheetRequest: MobileCaptureRouter.Presentation?
     @State private var voiceCaptureModel: MobileVoiceCaptureModel?
     @State private var showingVoice = false
+    @State private var editingToolbar = false
     @State private var voiceTeardownInFlight = false
     @State private var voiceTeardownComplete = false
     @State private var voiceSheetDismissed = false
@@ -1000,6 +1001,7 @@ struct MobileLibraryView: View {
                 attachmentEditContent(request).privacySensitive().interactiveDismissDisabled()
             }
         }
+        .sheet(isPresented: $editingToolbar) { MobileToolbarEditor(library: library) }
         .sheet(isPresented: $showingVoice, onDismiss: { [request = voiceSheetRequest] in
             guard let request, voiceSheetRequest?.id == request.id else { return }
             voiceSheetDismissed = true
@@ -2873,11 +2875,25 @@ struct MobileLibraryView: View {
     ]
 
     private var formattingBar: some View {
-        // Eight cells share the width evenly (no scrolling), so a 375-point phone shows the last one whole.
+        // Every cell shares the width evenly (no scrolling), so a 375-point phone shows the last one whole.
         HStack(spacing: 0) {
+            ForEach(MobileToolbar.shown(library.preferences.toolbar)) { control in barControl(control) }
+            Button { editor.webView.endEditing(true) } label: { barIcon("keyboard.chevron.compact.down") }
+                .accessibilityLabel("Dismiss Keyboard").accessibilityIdentifier("toolbar-dismiss-keyboard")
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    @ViewBuilder
+    private func barControl(_ control: MobileToolbar) -> some View {
+        switch control {
+        case .format:
             // (Jan, 2026-11-10): one menu holds every text style; no separate Bold, Italic or Headings buttons.
             // Headings in a submenu, a symbol on every top-level entry, states as menu checkmarks.
-            // Six top-level rows, so the whole menu fits above the keyboard of a 375-point phone.
+            // Six style rows and Edit Toolbar under a divider; a 375-point phone scrolls the menu if it must.
             Menu {
                 formatToggle("Bold", "bold", .bold)
                 formatToggle("Italic", "italic", .italic)
@@ -2949,10 +2965,14 @@ struct MobileLibraryView: View {
                     formatMenuButton("Footnote", "textformat.superscript", .footnote)
                     formatMenuButton("Horizontal Rule", "minus", .horizontalRule)
                 } label: { Label("Insert", systemImage: "plus.square") }
+                Divider()
+                Button(MobileToolbar.editTitle, systemImage: "slider.horizontal.3") { editingToolbar = true }
+                    .accessibilityIdentifier("toolbar-edit")
             } label: { barIcon("textformat").accessibilityLabel("Formatting") }
                 // One reading order whichever way the menu opens (Bold and Heading 1 first).
                 .menuOrder(.fixed)
                 .accessibilityIdentifier("toolbar-format").disabled(!editor.editable)
+        case .attach:
             // IOS-TOOLBAR (2026-11-08): attachments and the camera live on the bar only.
             Menu {
                 Button("Photo Library", systemImage: "photo.on.rectangle") { beginAttachment(.photos) }
@@ -2965,19 +2985,14 @@ struct MobileLibraryView: View {
                     .accessibilityIdentifier("toolbar-attach-sketch").disabled(attachmentDisabled(.sketch))
             } label: { barIcon("plus.circle").accessibilityLabel("Attach") }
                 .accessibilityIdentifier("toolbar-attach")
+        case .camera:
             Button { beginAttachment(.camera) } label: { barIcon("camera") }
                 .accessibilityLabel("Take Photo").accessibilityIdentifier("toolbar-camera").disabled(attachmentDisabled(.camera))
-            formatButton("To Do", "checklist", .todo)
-            formatButton("Bullet List", "list.bullet", .bulletList)
-            formatButton("Link", "link", .link)
-            formatButton("Code Block", "chevron.left.forwardslash.chevron.right", .codeBlock)
-            Button { editor.webView.endEditing(true) } label: { barIcon("keyboard.chevron.compact.down") }
-                .accessibilityLabel("Dismiss Keyboard").accessibilityIdentifier("toolbar-dismiss-keyboard")
+        case .todo: formatButton("To Do", "checklist", .todo)
+        case .bullet: formatButton("Bullet List", "list.bullet", .bulletList)
+        case .link: formatButton("Link", "link", .link)
+        case .code: formatButton("Code Block", "chevron.left.forwardslash.chevron.right", .codeBlock)
         }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 
     private func barIcon(_ name: String, active: Bool = false) -> some View { MobileBarIcon(name: name, active: active) }
