@@ -19,6 +19,8 @@ public actor SemanticService {
     private let url: URL
     private let embedder: any SemanticEmbedder
     private let quiet: Duration
+    private let notifier: ChangeNotifier?
+    private var changeToken: ObservationToken?
     private var index: SemanticIndex?
     private var observer: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
@@ -27,8 +29,9 @@ public actor SemanticService {
 
     public init(
         library: AppDatabase, paths: AppPaths, embedder: any SemanticEmbedder = NLSentenceEmbedder(),
-        quietPeriod: Duration = SemanticService.quietPeriod
+        quietPeriod: Duration = SemanticService.quietPeriod, notifier: ChangeNotifier? = nil
     ) {
+        self.notifier = notifier
         self.library = library
         self.url = paths.semanticIndex
         self.embedder = embedder
@@ -53,6 +56,7 @@ public actor SemanticService {
     /// Stops background work (the library closes, or the feature is off). The index file stays.
     public func stop() {
         observer?.cancel(); observer = nil
+        changeToken?.cancel(); changeToken = nil
         syncTask?.cancel(); syncTask = nil
         index?.dropCache(); index = nil
     }
@@ -61,6 +65,10 @@ public actor SemanticService {
     public func waitForSync() async { await syncTask?.value }
 
     private func observeLibrary() {
+        // The observation below sees only this connection; the CLI and MCP server write from other processes.
+        changeToken = notifier?.observe { [weak self] in
+            Task { await self?.scheduleSync(immediately: false) }
+        }
         let pool = library.pool
         observer = Task { [weak self] in
             // Any write to the notes changes this row; locked and trashed notes count, as they leave the index.

@@ -182,4 +182,23 @@ struct TopicEmbedder: SemanticEmbedder {
         #expect(related.map(\.id) == [note.id])
         await service.stop()
     }
+
+    @Test func serviceIndexesANoteAnotherConnectionWritesWithoutARestart() async throws {
+        let channel = ChangeNotifier(name: "com.truebrewbirdie.baerchen.test.\(UUID().uuidString)")
+        let service = SemanticService(
+            library: try AppDatabase(path: tmp.paths.database), paths: tmp.paths, embedder: embedder,
+            quietPeriod: .milliseconds(50), notifier: channel)
+        await service.setEnabled(true)
+        await service.waitForSync()
+        let before = await service.syncCount
+        // The CLI / MCP server: its own connection, its own store, the same library file.
+        let other = NoteStore(db: try AppDatabase(path: tmp.paths.database), notifier: channel, paths: tmp.paths)
+        let note = try other.create(text: "# Invoice\nMarch")
+        for _ in 0..<100 where await service.syncCount == before { try await Task.sleep(for: .milliseconds(50)) }
+        await service.waitForSync()
+        let related = await service.relatedItems(
+            to: "invoice", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+        #expect(related.map(\.id) == [note.id])
+        await service.stop()
+    }
 }

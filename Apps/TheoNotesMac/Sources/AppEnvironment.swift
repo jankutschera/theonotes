@@ -1236,7 +1236,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     /// The on-device "related by meaning" index of this library; idle until `startIntelligence`.
-    private(set) lazy var semantic = SemanticService(library: database, paths: paths)
+    private(set) lazy var semantic = SemanticService(library: database, paths: paths, notifier: notifier)
 
     /// Settings ▸ General ▸ On-device intelligence, read at launch.
     func startIntelligence() {
