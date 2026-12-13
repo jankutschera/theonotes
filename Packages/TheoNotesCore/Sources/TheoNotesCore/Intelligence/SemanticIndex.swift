@@ -24,9 +24,9 @@ public final class SemanticIndex: Sendable {
         public var skipped = 0
     }
 
-    /// The least cosine similarity a note needs to count as related. A sentence embedding rarely
-    /// scores unrelated notes above this.
-    public static let defaultFloor: Float = 0.45
+    /// The least cosine similarity a note needs to count as related. Apple's sentence embedding scores
+    /// a clearly related short note at 0.2 to 0.35 and an unrelated one near 0.1 (measured on macOS).
+    public static let defaultFloor: Float = 0.2
 
     private let queue: DatabaseQueue
     /// Vectors per language, loaded on the first search; nil after any change.
