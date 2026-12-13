@@ -184,7 +184,7 @@ struct TopicEmbedder: SemanticEmbedder {
     }
 
     @Test func serviceIndexesANoteAnotherConnectionWritesWithoutARestart() async throws {
-        let channel = ChangeNotifier(name: "com.truebrewbirdie.baerchen.test.\(UUID().uuidString)")
+        let channel = ChangeNotifier(name: "com.truebrewbirdie.theonotes.test.\(UUID().uuidString)")
         let service = SemanticService(
             library: try AppDatabase(path: tmp.paths.database), paths: tmp.paths, embedder: embedder,
             quietPeriod: .milliseconds(50), notifier: channel)
