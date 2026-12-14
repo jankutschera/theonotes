@@ -67,6 +67,8 @@ Then ask Claude something like "What is still open in my trip note?".
 
 The server reads and writes the library directly, so the app does not need to be running. App Lock does not apply to it.
 
+**ChatGPT desktop app and Codex:** add the server by hand, see [Theo Notes in ChatGPT and Codex](integrations/chatgpt/README.md).
+
 **Other ways:** **Settings → Automation → Other ways to connect** copies a `claude_desktop_config.json` entry or a `claude mcp add` command for Terminal, with `--only-tags` / `--exclude-tags` filled in from its fields. Other MCP clients start `theonotes mcp-server` the same way (click **Install in ~/.local/bin** first to get the short path `~/.local/bin/theonotes`).
 
 ### Without the app
@@ -130,7 +132,7 @@ Theo Notes is free software: you can redistribute it and modify it under the ter
 
 The name "Theo Notes", the logo and the app icon are trademarks of True Brew Birdie Ltd. and are **not** covered by the GPL. Read [TRADEMARK.md](TRADEMARK.md) and [BRANDING.md](BRANDING.md) before you distribute a modified version.
 
-Evernote, Notion, Bear, Obsidian and Apple Notes are trademarks of their respective owners. Theo Notes is not affiliated with them; their names appear only to describe what Theo Notes can import or how it compares. Claude is a trademark of Anthropic; Theo Notes is not affiliated with Anthropic.
+Evernote, Notion, Bear, Obsidian and Apple Notes are trademarks of their respective owners. Theo Notes is not affiliated with them; their names appear only to describe what Theo Notes can import or how it compares. Claude is a trademark of Anthropic; Theo Notes is not affiliated with Anthropic. ChatGPT and Codex are trademarks of OpenAI; Theo Notes is not affiliated with OpenAI.
 
 ## Contributing
 
