@@ -53,7 +53,7 @@ Not done now because the Mac is Jan's work machine outside that window.
 
 
 ## Night run, 2026-12-24 (02:05-02:35 EET)
-Setup: Dev build (`scripts/build.sh`, Debug, "Theo Notes Dev"), temporary library `/tmp/nightrun/lib` through `BAERCHEN_DATA_DIR`. The installed app and Jan's library were not opened. Synthetic input: 450 characters as key events posted to the app process, all posted within 64-85 ms (a burst faster than Skydive's text commands are known to be, which is untested).
+Setup: Dev build (`scripts/build.sh`, Debug, "Theo Notes Dev"), temporary library `/tmp/nightrun/lib` through the data-dir environment variable (the same as `--data-dir`). The installed app and Jan's library were not opened. Synthetic input: 450 characters as key events posted to the app process, all posted within 64-85 ms (a burst faster than Skydive's text commands are known to be, which is untested).
 
 | Measurement | Result |
 |---|---|
