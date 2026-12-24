@@ -38,6 +38,15 @@ async function openWith(page: Page, doc: string, caret = doc.length) {
 
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { __baerchen: Hooks }).__baerchen.mock!.sent);
 
+test("the note title stands apart from section headings on phone and desktop", async ({ page }) => {
+  for (const width of [390, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    const content = await openWith(page, "# The winter garden\n## Field notes\nA short paragraph.");
+    const size = (selector: string) => content.locator(selector).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(await size(".cm-h1")).toBeGreaterThanOrEqual(1.25 * await size(".cm-h2"));
+  }
+});
+
 test("typography fixture note matches the screenshot baseline", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 1200 });
   await openWith(page, note);
@@ -84,6 +93,16 @@ test("the caret on a bullet marker shows the raw marker; moving away brings the 
   await page.evaluate((pos) => (window as unknown as { __baerchen: Hooks }).__baerchen.debugView().dispatch({ selection: { anchor: pos } }), at + 3);
   await expect(content.locator(".cm-bc-bullet")).toHaveCount(5);
   expect(await visibleText(line)).toBe("Second bullet with bold");
+});
+
+test("phone writing space keeps heading controls and drops the empty mirror gutter", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const content = await openWith(page, "# Title\nText");
+  const box = (await content.boundingBox())!;
+  const badge = (await page.locator(".cm-bc-hbadge").boundingBox())!;
+  expect(badge.x + badge.width).toBeLessThanOrEqual(box.x);
+  expect(box.width).toBeGreaterThanOrEqual(320);
+  expect(box.x + box.width).toBeLessThanOrEqual(374);
 });
 
 test("content column: centered, at most 720 px wide", async ({ page }) => {
