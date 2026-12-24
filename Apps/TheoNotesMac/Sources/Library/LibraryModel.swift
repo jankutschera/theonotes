@@ -75,6 +75,8 @@ final class LibraryModel: LinkUpdatePresenter {
     /// The note the editor shows when the list no longer has it (typing an Inbox note moves it
     /// out): the type commands keep acting on it while nothing listed is selected.
     private(set) var unlistedFocusedItem: NoteListItem?
+    /// Database reads made for the note's ⋯ menu (`isArchived`, `wikiLinkText`); a test counts them.
+    @ObservationIgnored private(set) var noteActionDatabaseReads = 0
     /// Back/forward through the notes this window showed (⌘[ / ⌘]).
     private(set) var history = NoteHistory()
     /// The listed notes: the scope's, or while searching the loaded results (in the same order).
@@ -517,8 +519,26 @@ final class LibraryModel: LinkUpdatePresenter {
         copyToPasteboard([NoteLink.url(id: noteId).absoluteString])
     }
 
+    /// What the ⋯ menu needs from the database about the open note, without a read per key typed.
+    /// A listed note is in Archive exactly when the scope is Archive (every scope lists one location
+    /// only). Whether it has a wiki link depends on its title and on no other note taking that title,
+    /// so it is read again when the id, title, scope or list size changes. A note outside the list is
+    /// always read.
+    func noteActionFacts(for item: NoteListItem, listed: Bool) -> (isArchived: Bool, hasWikiLink: Bool) {
+        guard listed else { return (isArchived(item.id), wikiLinkText(noteId: item.id) != nil) }
+        let key = NoteActionFactsKey(id: item.id, title: item.title, scope: scope, listCount: items.count)
+        if let cached = noteActionFactsCache, cached.key == key { return (scope == .archive, cached.hasWikiLink) }
+        let hasWikiLink = wikiLinkText(noteId: item.id) != nil
+        noteActionFactsCache = (key, hasWikiLink)
+        return (scope == .archive, hasWikiLink)
+    }
+
+    private struct NoteActionFactsKey: Equatable { var id: String, title: String, scope: SidebarScope, listCount: Int }
+    @ObservationIgnored private var noteActionFactsCache: (key: NoteActionFactsKey, hasWikiLink: Bool)?
+
     func isArchived(_ noteId: String) -> Bool {
-        ((try? store.note(id: noteId)) ?? nil)?.location == .archive
+        noteActionDatabaseReads += 1
+        return ((try? store.note(id: noteId)) ?? nil)?.location == .archive
     }
 
     // MARK: - Merge
@@ -619,6 +639,7 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// `[[Title]]` for the note, or nil when no link can open exactly it (`NoteStore.wikiLink`).
     func wikiLinkText(noteId: String) -> String? {
+        noteActionDatabaseReads += 1
         if case .success(let link)? = try? store.wikiLink(noteId: noteId) { return link }
         return nil
     }

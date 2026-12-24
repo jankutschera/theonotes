@@ -77,8 +77,31 @@ The screen locked at about 02:28 (`CGSSessionScreenIsLocked` true, frontmost pro
 - One key event was sent to PID 1 (a smoke test with the wrong target); it has no effect on launchd.
 - Preview was opened to look at a screenshot and quit again; a second, accidental Preview launch (an AppleScript query) was killed.
 
-## Next version (concrete)
-1. **Stop evaluating the toolbar menu on every keystroke.** `NoteActionsToolbarMenu.body` rebuilds the whole "..." menu and reads the database on the main thread (`NoteActions.entries(for: MainWindowState)`, `Apps/TheoNotesMac/Sources/Library/NoteActionsMenu.swift`, lines 32-100) whenever `model.items` changes, which is every typed character. Options: build the entries only when the menu opens, or read `isArchived` and the wiki link from the already loaded item instead of the database.
-2. **Narrow `CopyAsMenuPlacement`** (`Apps/TheoNotesMac/Sources/Export/CopyAsCommands.swift`, lines 58-70): it rescans every main-menu submenu on every NSMenu add/change/remove notification. Handle only the Edit menu, and coalesce to one pass per run-loop turn.
-3. Add a performance test for item 1 once the GUI can be driven again: type 450 characters into a note in a temporary library, assert the main-thread CPU per character stays below a budget, using the numbers above as the "before".
-4. The earlier idea of logging bridge round-trip times stays optional; the profile shows the bridge is not where the time goes.
+## Fix (2026-12-24, headless, same branch)
+Method: systematic-debugging for the cause (profile above: the main thread rebuilds the "..." menu per key, with two synchronous database reads, and every rebuild posts menu notifications that rescan the main menu), then tdd, one slice at a time.
+
+**Slice 1: no database reads for the note actions menu while typing.**
+- Cause: `NoteActions.entries(for: MainWindowState)` called `model.isArchived(id)` and `model.wikiLinkText(noteId:)` (two `store` reads) on every evaluation of `NoteActionsToolbarMenu.body`, which runs whenever `model.items` changes (each save while typing).
+- Fix (`LibraryModel.noteActionFacts(for:listed:)`, `NoteActionsMenu.swift`): a listed note is archived exactly when the scope is Archive (every scope lists one location, see `LibraryQueries`), so no read; whether Copy Wiki Link is available is cached by note id, title, scope and list size (it depends on the title and on no other note taking it) and read again when one of those changes. A note outside the list is read every time, as before. The menu entries and their order are unchanged (existing `noteActionsStructureAndAvailability` still passes).
+- Test `typingDoesNotReadTheDatabaseForTheNoteActions` (`MacShellWave2Tests`): 20 saves of body text plus `refresh()` plus building the menu twice per save; counts `LibraryModel.noteActionDatabaseReads`.
+- Red (fix removed, test kept): `reads while typing: 80` (4 per key: 2 reads x 2 builds), test failed. Green: 0 reads. Second test `copyWikiLinkFollowsTheTitleAndTheListAfterTheMenuWasCached`: an untitled note disables Copy Wiki Link, a new title enables it again (cache invalidation).
+
+**Slice 2: other menus no longer make `CopyAsMenuPlacement` rescan the main menu.**
+- Cause: its observer reacted to NSMenu add/change/remove notifications from any menu, including the toolbar "..." menu rebuilt per key, and scanned every main-menu submenu each time (774 samples above).
+- Fix (`CopyAsCommands.swift`): react only when the notifying menu is a main-menu submenu.
+- Test `menusOutsideTheMainMenuDoNotRescanIt` (`CopyAsTests`): 40 notifications from a stray menu. Red: scans grew (test failed, the other 19 CopyAs tests passed); green: 0 scans. The existing `editMenuHasCopyAsRightAfterCopy` still passes.
+
+**Mac test suite (headless `xcodebuild test`, Debug, `-derivedDataPath build/DerivedData`):** 1631 tests in 129 suites passed (TEST SUCCEEDED), including the three new ones.
+
+**Before / after, what is measured and what is not**
+| | Before | After | How |
+|---|---|---|---|
+| Database reads for the "..." menu, 20 typed characters | 80 | 0 | test counter |
+| Main-menu scans caused by 40 foreign menu notifications | more than 0 (test failed; exact count not printed) | 0 | test counter |
+| Main-thread CPU per typed character in the running app | 11.9 ms (Debug, load 425-538) | **not measured** | needs the GUI night run |
+Not verified: that the 11.9 ms drops, and by how much. The profile put the two causes at about 13% each (inclusive samples, overlapping), so most of the cost (SwiftUI view-graph update 36%, toolbar `updateMenuFormRepresentation` 21%, layout 18%) is still there: the toolbar still re-evaluates `NoteActionsToolbarMenu.body` and builds the entries per key, now without the database. Building the entries only when the menu opens would need an `NSMenu`-delegate based menu instead of the SwiftUI `Menu`; not done, as it changes how the toolbar item is built.
+
+## Remaining next steps
+1. Re-run the night measurement (Debug and optimized build, same 450-character burst) on this branch and fill in the "after" row above. Done when per-character main-thread CPU is compared with 11.9 ms.
+2. If the toolbar still dominates, stop `NoteActionsToolbarMenu.body` from re-evaluating per `model.items` change (menu built on open through an `NSMenu` delegate).
+3. The earlier idea of logging bridge round-trip times stays optional; the profile shows the bridge is not where the time goes.

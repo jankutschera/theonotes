@@ -130,6 +130,41 @@ import TheoNotesCore
         #expect(try entry("Remove Lock from Note", main).isEnabled)
     }
 
+    /// Typing changes the note's text on every key and the list refreshes each time; building the ⋯ menu
+    /// for it must not go back to the database for the note's location and wiki link (1.3.x typing lag).
+    @Test func typingDoesNotReadTheDatabaseForTheNoteActions() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        var note = try env.store.create(text: "Alpha beta\n\nBody")
+        show(note.id, in: main)
+        _ = NoteActions.entries(for: main)
+        let before = main.model.noteActionDatabaseReads
+
+        for key in 1...20 {
+            note = try env.store.updateText(id: note.id, text: "Alpha beta\n\nBody" + String(repeating: "x", count: key), expectedRevision: note.revision)
+            main.model.refresh()
+            #expect(try entry("Copy Wiki Link", main).isEnabled)
+            #expect(try entry("Archive", main).isEnabled)
+        }
+        #expect(main.model.noteActionDatabaseReads == before, "reads while typing: \(main.model.noteActionDatabaseReads - before)")
+    }
+
+    @Test func copyWikiLinkFollowsTheTitleAndTheListAfterTheMenuWasCached() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        let first = try env.store.create(text: "Alpha")
+        show(first.id, in: main)
+        #expect(try entry("Copy Wiki Link", main).isEnabled)
+        let renamed = try env.store.updateText(id: first.id, text: "", expectedRevision: first.revision)
+        main.model.refresh()
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "an untitled note has no wiki link")
+        _ = try env.store.updateText(id: first.id, text: "Beta", expectedRevision: renamed.revision)
+        main.model.refresh()
+        #expect(try entry("Copy Wiki Link", main).isEnabled)
+    }
+
     @Test func noteActionsActOnTheOpenNote() throws {
         let env = try AppSocketServerTests.Env()
         let other = try env.store.create(text: "Other").id
