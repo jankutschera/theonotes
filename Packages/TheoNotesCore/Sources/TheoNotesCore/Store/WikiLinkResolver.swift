@@ -37,6 +37,42 @@ public enum WikiLinkResolver {
     /// The candidate filter of the rule (binds the title key).
     private static let candidates = "titleKey = ? AND \(liveNotes)"
 
+    /// The note that outranks `noteId` among the candidates for its title (see `order`), with what
+    /// the ranking looks at. Nil when it has no rival, no title, or is itself not a candidate.
+    public struct Rival: Equatable, Sendable {
+        public var id: String
+        public var modifiedAt: Date
+
+        /// Whether this rival beats a candidate with `modifiedAt` and `id` (`order`).
+        public func outranks(modifiedAt other: Date, id otherId: String) -> Bool {
+            modifiedAt > other || (modifiedAt == other && id > otherId)
+        }
+    }
+
+    /// The best-ranked other candidate sharing `noteId`'s title; used with `observeRival` to know
+    /// whether a note's wiki link is shadowed without asking the database on every edit.
+    public static func rival(of noteId: String, in db: Database) throws -> Rival? {
+        try Row.fetchOne(db, sql: """
+            SELECT r.id, r.modifiedAt FROM note n
+            JOIN note r ON r.titleKey = n.titleKey AND r.id != n.id AND r.location != 'trash' AND r.deletedAt IS NULL
+            WHERE n.id = ? AND n.titleKey != ''
+            ORDER BY r.modifiedAt DESC, r.id DESC LIMIT 1
+            """, arguments: [noteId]).map { Rival(id: $0["id"], modifiedAt: $0["modifiedAt"]) }
+    }
+
+    /// `rival(of:)` now and after every change to it (this process's writes; delivered on the main
+    /// actor, the first value before this returns).
+    @MainActor
+    public static func observeRival(
+        of noteId: String, database: AppDatabase, onChange: @escaping @MainActor (Rival?) -> Void
+    ) -> ObservationToken {
+        let cancellable = ValueObservation
+            .tracking { db in try rival(of: noteId, in: db) }
+            .removeDuplicates()
+            .start(in: database.pool, scheduling: .immediate, onError: { _ in }, onChange: onChange)
+        return ObservationToken { cancellable.cancel() }
+    }
+
     /// The note links to `titleKey` resolve to, if any.
     public static func resolve(titleKey: String, in db: Database) throws -> String? {
         try String.fetchOne(db, sql: """

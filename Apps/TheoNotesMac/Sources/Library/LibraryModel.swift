@@ -180,6 +180,7 @@ final class LibraryModel: LinkUpdatePresenter {
         tagRenameObserver = nil
         observation?.cancel()
         notifierObservation?.cancel()
+        wikiLinkRivalToken?.cancel()
         relatedTask?.cancel()
     }
 
@@ -521,20 +522,42 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// What the ⋯ menu needs from the database about the open note, without a read per key typed.
     /// A listed note is in Archive exactly when the scope is Archive (every scope lists one location
-    /// only). Whether it has a wiki link depends on its title and on no other note taking that title,
-    /// so it is read again when the id, title, scope or list size changes. A note outside the list is
-    /// always read.
+    /// only). Whether it has a wiki link depends on its title and on whether another note with that
+    /// title outranks it (most recently modified wins): that rival is observed, so the answer is read
+    /// again only when the id, title, scope or `isShadowed` changes, which typing does not do after
+    /// the first save. A note outside the list is always read.
     func noteActionFacts(for item: NoteListItem, listed: Bool) -> (isArchived: Bool, hasWikiLink: Bool) {
         guard listed else { return (isArchived(item.id), wikiLinkText(noteId: item.id) != nil) }
-        let key = NoteActionFactsKey(id: item.id, title: item.title, scope: scope, listCount: items.count)
+        _ = wikiLinkRivalRevision // read, so the menu is built again when a rival changes
+        if wikiLinkRivalToken == nil || wikiLinkRivalNoteID != item.id { observeWikiLinkRival(of: item.id) }
+        let shadowed = wikiLinkRival?.outranks(modifiedAt: item.modifiedAt, id: item.id) ?? false
+        let key = NoteActionFactsKey(id: item.id, title: item.title, scope: scope, isShadowed: shadowed)
         if let cached = noteActionFactsCache, cached.key == key { return (scope == .archive, cached.hasWikiLink) }
         let hasWikiLink = wikiLinkText(noteId: item.id) != nil
         noteActionFactsCache = (key, hasWikiLink)
         return (scope == .archive, hasWikiLink)
     }
 
-    private struct NoteActionFactsKey: Equatable { var id: String, title: String, scope: SidebarScope, listCount: Int }
+    private struct NoteActionFactsKey: Equatable { var id: String, title: String, scope: SidebarScope, isShadowed: Bool }
     @ObservationIgnored private var noteActionFactsCache: (key: NoteActionFactsKey, hasWikiLink: Bool)?
+    @ObservationIgnored private var wikiLinkRival: WikiLinkResolver.Rival?
+    @ObservationIgnored private var wikiLinkRivalNoteID: String?
+    @ObservationIgnored private var wikiLinkRivalToken: ObservationToken?
+    /// Bumped when the observed rival changes after the first value, so the menu is rebuilt.
+    private var wikiLinkRivalRevision = 0
+
+    private func observeWikiLinkRival(of noteId: String) {
+        wikiLinkRivalToken?.cancel()
+        wikiLinkRivalNoteID = noteId
+        wikiLinkRival = nil
+        var delivering = true // the first value arrives inside this call, while the menu is being built
+        wikiLinkRivalToken = WikiLinkResolver.observeRival(of: noteId, database: environment.database) { [weak self] rival in
+            guard let self, self.wikiLinkRivalNoteID == noteId, self.wikiLinkRival != rival else { return }
+            self.wikiLinkRival = rival
+            if !delivering { self.wikiLinkRivalRevision += 1 }
+        }
+        delivering = false
+    }
 
     func isArchived(_ noteId: String) -> Bool {
         noteActionDatabaseReads += 1
