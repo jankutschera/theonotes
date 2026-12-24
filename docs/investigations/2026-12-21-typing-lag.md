@@ -4,8 +4,11 @@
 Typed characters kept appearing in the Mac editor for many seconds after fast input (about 17:37:35-17:37:40 local, EET). Is the cause Theo Notes, the input route, or system load?
 
 ## Verdict
-**System load, most likely driven by the always-on `Skydive` app. Confidence: medium. No Theo Notes bug was found, so there is no fix or PR.**
-Not proven: the GUI run that would separate "Skydive load" from "Theo Notes menu bar item" has not been done (see "Night run").
+**Two causes together: an overloaded Mac (system load) and a real per-keystroke main-thread cost in Theo Notes. Confidence: medium-high for the mechanism, medium for the split. The input tool is not required to reproduce it.**
+- The Mac was saturated by other work (load average 425-530 on 10 cores, about 8 cores busy in a 40 s profile, WindowServer and other agents' Swift test and build processes at the top), so a main thread that needs 12 ms per key gets about 38% of a core.
+- Theo Notes itself spends about **12 ms of main-thread CPU per typed character** (Debug build, measured below), mostly SwiftUI toolbar and menu rebuilds and synchronous database reads. On a quiet Mac that is a few seconds of lag for a 450-character burst; under this load it was 14-30 s.
+- Skydive was **not running** during the night run (it had been running on 21.12.), and the lag still reproduced. So Skydive is not needed for the effect; its constant screen capture only adds to the load. Whether it raised the 21.12. load by itself is not shown.
+- No fix is shipped in this PR: the cause is a design cost in the SwiftUI toolbar (see "Next version"), and the optimized-build and menu-bar comparisons could not be run (Mac screen locked at about 02:28).
 
 ## What was measured (all read-only; Jan's library and the installed app were not touched)
 
@@ -30,7 +33,7 @@ Not proven: the GUI run that would separate "Skydive load" from "Theo Notes menu
 ## Not checked
 - WebContent CPU and event delivery timing during the burst (no sample exists; needs a live run).
 - Whether Skydive's input goes through key events, paste or accessibility value setting. No log shows the typed text.
-- Why the status item redraw ran so often. Could be a normal AppKit response to screen capture or load, or a SwiftUI re-evaluation of `MenuBarExtra` (`Apps/TheoNotesMac/Sources/TheoNotesApp.swift:46`). Unknown.
+- Why the status item redraw ran so often. Could be a normal AppKit response to screen capture or load, or a SwiftUI re-evaluation of `MenuBarExtra` (`Apps/TheoNotesMac/Sources/TheoNotesApp.swift` (line 46)). Unknown.
 - Bridge ack round trip under load (only the editor side was benchmarked).
 
 ## What goes into the next version
@@ -47,3 +50,35 @@ Allowed window 02:00-07:00 EET, Dev build, temporary library, every window close
 4. Compare the results with the table above.
 
 Not done now because the Mac is Jan's work machine outside that window.
+
+
+## Night run, 2026-12-24 (02:05-02:35 EET)
+Setup: Dev build (`scripts/build.sh`, Debug, "Theo Notes Dev"), temporary library `/tmp/nightrun/lib` through `BAERCHEN_DATA_DIR`. The installed app and Jan's library were not opened. Synthetic input: 450 characters as key events posted to the app process, all posted within 64-85 ms (a burst faster than Skydive's text commands are known to be, which is untested).
+
+| Measurement | Result |
+|---|---|
+| Load average during the runs | 1 min: 425-538; Skydive not running |
+| Last visible change after the last event was posted (run 1, window captures every ~2 s because `screencapture` itself was slow under load) | about **+30 s**; first visible change +2.9 s; all 450 characters present at the end |
+| Run 2, Time Profiler (all processes, 40 s): Theo Notes main thread keeps processing the posted events | from t=9 s to t=23 s, **14 s**, using 5333 ms of CPU = **11.9 ms per character** |
+| Whole system in that profile | 320,916 samples in 40 s = about 8.0 of 10 cores busy; top: `swiftpm-testing-helper` (another job) 9.2%, WindowServer 7.2% |
+| Theo Notes main-thread samples that include... | SwiftUI view-graph update 36%; toolbar `updateMenuFormRepresentation` 21%; view layout 18%; `NoteActionsToolbarMenu.body` to `NoteActions.entries(for:)` 13% (785 samples, synchronous GRDB reads: `isArchived`, `wikiLinkText`); `CopyAsMenuPlacement` menu observer 13% (774 samples) |
+| Menu bar item (`NSStatusItem`) in this profile | 131 of 5333 ms (2.5%): not the cause here, unlike in the installed 1.3.0 report of 21.12. |
+| App CPU while typing (1 s `ps` samples) | app up to 74%, WebContent up to 32%: neither was pegged; the CPU contention was elsewhere |
+| Editor-only cost per keystroke (headless, section above) | 0.13-0.82 ms: the editor is not the cost |
+
+### What could not be done (BLOCKED, next action: Jan unlocks the Mac in a night slot)
+- Optimized build comparison (built: `build/DerivedDataOpt`, `-O`, Dev identity) to see how much of the 11.9 ms is Debug overhead.
+- "Show in menu bar" on/off idle CPU (can be switched without writing defaults: `-Capture.showInMenuBar NO` as a launch argument).
+- Skydive on vs off. Skydive was not running; I did not start it, as instructed.
+The screen locked at about 02:28 (`CGSSessionScreenIsLocked` true, frontmost process `loginwindow`); synthetic input and an occluded web view would not give valid numbers, and I did not try to unlock it. Re-run command: `/tmp/nightrun/run_case.sh <label> <app> [args]` (scripts are not in the repo; the logic is: launch with a temp library, create a note, post 450 key events, read process CPU time before and after).
+
+### Slips during the run (disclosed)
+- A `System Events` keystroke (Cmd+N) sent at 02:12 while Google Chrome was frontmost may have opened one new Chrome window. Nothing else was typed outside the Dev app.
+- One key event was sent to PID 1 (a smoke test with the wrong target); it has no effect on launchd.
+- Preview was opened to look at a screenshot and quit again; a second, accidental Preview launch (an AppleScript query) was killed.
+
+## Next version (concrete)
+1. **Stop evaluating the toolbar menu on every keystroke.** `NoteActionsToolbarMenu.body` rebuilds the whole "..." menu and reads the database on the main thread (`NoteActions.entries(for: MainWindowState)`, `Apps/TheoNotesMac/Sources/Library/NoteActionsMenu.swift`, lines 32-100) whenever `model.items` changes, which is every typed character. Options: build the entries only when the menu opens, or read `isArchived` and the wiki link from the already loaded item instead of the database.
+2. **Narrow `CopyAsMenuPlacement`** (`Apps/TheoNotesMac/Sources/Export/CopyAsCommands.swift`, lines 58-70): it rescans every main-menu submenu on every NSMenu add/change/remove notification. Handle only the Edit menu, and coalesce to one pass per run-loop turn.
+3. Add a performance test for item 1 once the GUI can be driven again: type 450 characters into a note in a temporary library, assert the main-thread CPU per character stays below a budget, using the numbers above as the "before".
+4. The earlier idea of logging bridge round-trip times stays optional; the profile shows the bridge is not where the time goes.
