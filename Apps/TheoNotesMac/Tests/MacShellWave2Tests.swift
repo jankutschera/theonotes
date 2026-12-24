@@ -130,6 +130,105 @@ import TheoNotesCore
         #expect(try entry("Remove Lock from Note", main).isEnabled)
     }
 
+    /// Typing changes the note's text on every key and the list refreshes each time; building the ⋯ menu
+    /// for it must not go back to the database for the note's location and wiki link (1.3.x typing lag).
+    @Test func typingDoesNotReadTheDatabaseForTheNoteActions() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        var note = try env.store.create(text: "Alpha beta\n\nBody")
+        show(note.id, in: main)
+        _ = NoteActions.entries(for: main)
+        let before = main.model.noteActionDatabaseReads
+
+        for key in 1...20 {
+            note = try env.store.updateText(id: note.id, text: "Alpha beta\n\nBody" + String(repeating: "x", count: key), expectedRevision: note.revision)
+            main.model.refresh()
+            #expect(try entry("Copy Wiki Link", main).isEnabled)
+            #expect(try entry("Archive", main).isEnabled)
+        }
+        #expect(main.model.noteActionDatabaseReads == before, "reads while typing: \(main.model.noteActionDatabaseReads - before)")
+    }
+
+    @Test func copyWikiLinkFollowsTheTitleAndTheListAfterTheMenuWasCached() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        let first = try env.store.create(text: "Alpha")
+        show(first.id, in: main)
+        #expect(try entry("Copy Wiki Link", main).isEnabled)
+        let renamed = try env.store.updateText(id: first.id, text: "", expectedRevision: first.revision)
+        main.model.refresh()
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "an untitled note has no wiki link")
+        _ = try env.store.updateText(id: first.id, text: "Beta", expectedRevision: renamed.revision)
+        main.model.refresh()
+        #expect(try entry("Copy Wiki Link", main).isEnabled)
+    }
+
+    /// With duplicate titles the most recently modified note is the link target, so typing in the older
+    /// one makes it the target, and another note changing its title or date changes it too, with the
+    /// focused note's own title and the list size unchanged.
+    @Test func copyWikiLinkFollowsTheDuplicateTitleResolution() async throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let older = try env.store.create(text: "Dup\n\nolder", now: t0)
+        let newer = try env.store.create(text: "Dup\n\nnewer", now: t0 + 10)
+        show(older.id, in: main)
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "the older of two notes is shadowed")
+
+        // (a) typing in the older note makes it the newest, so it becomes the target
+        let typed = try env.store.updateText(id: older.id, text: "Dup\n\nolder typed", expectedRevision: older.revision, now: t0 + 20)
+        main.model.refresh()
+        #expect(try entry("Copy Wiki Link", main).isEnabled, "typing in the older note makes it the target")
+
+        // (b) the other note is edited later: the focused note is shadowed again, its title and the list unchanged
+        let count = main.model.items.count
+        _ = try env.store.updateText(id: newer.id, text: "Dup\n\nnewer typed", expectedRevision: newer.revision, now: t0 + 30)
+        await settle { (try? self.entry("Copy Wiki Link", main).isEnabled) == false }
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "a competing note edited later shadows the open note")
+        #expect(main.model.items.count == count)
+
+        // (c) the other note is renamed away: the open note is the only candidate again
+        let renamed = try env.store.note(id: newer.id)!
+        _ = try env.store.updateText(id: newer.id, text: "Other\n\nnewer typed", expectedRevision: renamed.revision, now: t0 + 40)
+        await settle { (try? self.entry("Copy Wiki Link", main).isEnabled) == true }
+        #expect(try entry("Copy Wiki Link", main).isEnabled, "a competing note renamed away frees the title")
+        _ = typed
+    }
+
+    @Test func copyWikiLinkFollowsAnotherProcessesWrites() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        // The CLI or MCP process writes through its own connection: this process's observations never see it.
+        let cli = NoteStore(db: try AppDatabase(path: env.environment.paths.database), notifier: nil, paths: env.environment.paths)
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let older = try env.store.create(text: "Dup\n\nolder", now: t0)
+        let newer = try env.store.create(text: "Dup\n\nnewer", now: t0 + 10)
+        show(older.id, in: main)
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "the older of two notes is shadowed")
+
+        // The newer note is renamed away by the other process: the open note is the only candidate.
+        _ = try cli.updateText(id: newer.id, text: "Other\n\nnewer", expectedRevision: newer.revision, now: t0 + 20)
+        main.model.refresh() // what the cross-process notifier calls
+        #expect(try entry("Copy Wiki Link", main).isEnabled == (main.model.wikiLinkText(noteId: older.id) != nil))
+        #expect(try entry("Copy Wiki Link", main).isEnabled, "a competing note renamed by another process frees the title")
+
+        // The other process edits a note back to the same title, later: the open note is shadowed again.
+        let renamed = try #require(try cli.note(id: newer.id))
+        _ = try cli.updateText(id: newer.id, text: "Dup\n\nback", expectedRevision: renamed.revision, now: t0 + 30)
+        main.model.refresh()
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "a competing note edited by another process shadows the open note")
+    }
+
+    /// Lets the main run loop deliver database observations (they arrive asynchronously).
+    private func settle(timeout: TimeInterval = 3, until condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
     @Test func noteActionsActOnTheOpenNote() throws {
         let env = try AppSocketServerTests.Env()
         let other = try env.store.create(text: "Other").id

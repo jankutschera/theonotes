@@ -75,6 +75,8 @@ final class LibraryModel: LinkUpdatePresenter {
     /// The note the editor shows when the list no longer has it (typing an Inbox note moves it
     /// out): the type commands keep acting on it while nothing listed is selected.
     private(set) var unlistedFocusedItem: NoteListItem?
+    /// Database reads made for the note's ⋯ menu (`isArchived`, `wikiLinkText`); a test counts them.
+    @ObservationIgnored private(set) var noteActionDatabaseReads = 0
     /// Back/forward through the notes this window showed (⌘[ / ⌘]).
     private(set) var history = NoteHistory()
     /// The listed notes: the scope's, or while searching the loaded results (in the same order).
@@ -178,6 +180,7 @@ final class LibraryModel: LinkUpdatePresenter {
         tagRenameObserver = nil
         observation?.cancel()
         notifierObservation?.cancel()
+        wikiLinkRivalToken?.cancel()
         relatedTask?.cancel()
     }
 
@@ -195,6 +198,7 @@ final class LibraryModel: LinkUpdatePresenter {
     /// Re-reads everything synchronously (other processes' writes, the clock for Today).
     func refresh() {
         reloadSavedSearches()
+        rereadWikiLinkRival()
         do {
             let scope = scope, workspace = workspace, now = now(), calendar = calendar
             apply(try environment.database.pool.read {
@@ -517,8 +521,64 @@ final class LibraryModel: LinkUpdatePresenter {
         copyToPasteboard([NoteLink.url(id: noteId).absoluteString])
     }
 
+    /// What the ⋯ menu needs from the database about the open note, without a read per key typed.
+    /// A listed note is in Archive exactly when the scope is Archive (every scope lists one location
+    /// only). Whether it has a wiki link depends on its title and on whether another note with that
+    /// title outranks it (most recently modified wins): that rival is observed, so the answer is read
+    /// again only when the id, title, scope or `isShadowed` changes, which typing does not do after
+    /// the first save. A note outside the list is always read.
+    func noteActionFacts(for item: NoteListItem, listed: Bool) -> (isArchived: Bool, hasWikiLink: Bool) {
+        guard listed else { return (isArchived(item.id), wikiLinkText(noteId: item.id) != nil) }
+        _ = wikiLinkRivalRevision // read, so the menu is built again when a rival changes
+        if wikiLinkRivalToken == nil || wikiLinkRivalNoteID != item.id { observeWikiLinkRival(of: item.id) }
+        let shadowed = wikiLinkRival?.outranks(modifiedAt: item.modifiedAt, id: item.id) ?? false
+        let key = NoteActionFactsKey(id: item.id, title: item.title, scope: scope, isShadowed: shadowed)
+        if let cached = noteActionFactsCache, cached.key == key { return (scope == .archive, cached.hasWikiLink) }
+        let hasWikiLink = wikiLinkText(noteId: item.id) != nil
+        noteActionFactsCache = (key, hasWikiLink)
+        return (scope == .archive, hasWikiLink)
+    }
+
+    private struct NoteActionFactsKey: Equatable { var id: String, title: String, scope: SidebarScope, isShadowed: Bool }
+    @ObservationIgnored private var noteActionFactsCache: (key: NoteActionFactsKey, hasWikiLink: Bool)?
+    @ObservationIgnored private var wikiLinkRival: WikiLinkResolver.Rival?
+    @ObservationIgnored private var wikiLinkRivalNoteID: String?
+    @ObservationIgnored private var wikiLinkRivalToken: ObservationToken?
+    /// Bumped when the observed rival changes after the first value, so the menu is rebuilt.
+    private var wikiLinkRivalRevision = 0
+
+    private func observeWikiLinkRival(of noteId: String) {
+        wikiLinkRivalToken?.cancel()
+        wikiLinkRivalNoteID = noteId
+        wikiLinkRival = nil
+        var delivering = true // the first value arrives inside this call, while the menu is being built
+        wikiLinkRivalToken = WikiLinkResolver.observeRival(of: noteId, database: environment.database) { [weak self] rival in
+            self?.wikiLinkRivalChanged(rival, of: noteId, rebuildMenu: !delivering)
+        }
+        delivering = false
+    }
+
+    private func wikiLinkRivalChanged(_ rival: WikiLinkResolver.Rival?, of noteId: String, rebuildMenu: Bool) {
+        guard wikiLinkRivalNoteID == noteId, wikiLinkRival != rival else { return }
+        wikiLinkRival = rival
+        if rebuildMenu { wikiLinkRivalRevision += 1 }
+    }
+
+    /// The observation only sees this process's writes; `refresh()` is the path for the CLI's and
+    /// MCP's, so it reads the rival again (one read per notification, none per key).
+    private func rereadWikiLinkRival() {
+        guard let noteId = wikiLinkRivalNoteID else { return }
+        do {
+            let rival = try environment.database.pool.read { try WikiLinkResolver.rival(of: noteId, in: $0) }
+            wikiLinkRivalChanged(rival, of: noteId, rebuildMenu: true)
+        } catch {
+            appLogger.error("wiki link rival refresh failed: \(error)")
+        }
+    }
+
     func isArchived(_ noteId: String) -> Bool {
-        ((try? store.note(id: noteId)) ?? nil)?.location == .archive
+        noteActionDatabaseReads += 1
+        return ((try? store.note(id: noteId)) ?? nil)?.location == .archive
     }
 
     // MARK: - Merge
@@ -619,6 +679,7 @@ final class LibraryModel: LinkUpdatePresenter {
 
     /// `[[Title]]` for the note, or nil when no link can open exactly it (`NoteStore.wikiLink`).
     func wikiLinkText(noteId: String) -> String? {
+        noteActionDatabaseReads += 1
         if case .success(let link)? = try? store.wikiLink(noteId: noteId) { return link }
         return nil
     }

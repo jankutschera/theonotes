@@ -35,6 +35,8 @@ enum CopyAsMenuPlacement {
     static let title = "Copy As"
     private static var observers: [any NSObjectProtocol] = []
     private static var isMoving = false
+    /// How often the whole main menu was scanned; a test checks that other menus do not cause it.
+    private(set) static var mainMenuScans = 0
 
     /// Moves the "Copy As" submenu item of `menu` to directly after its Copy item (action `copy:`).
     /// Returns whether it moved; false when `menu` has no Copy or no Copy As, or it was in place.
@@ -58,8 +60,14 @@ enum CopyAsMenuPlacement {
     static func install() {
         guard observers.isEmpty else { return }
         for name in [NSMenu.didAddItemNotification, NSMenu.didChangeItemNotification, NSMenu.didRemoveItemNotification] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { applyToMainMenu() }
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                // Only a main-menu submenu can hold Copy As; the ⋯ toolbar menu and context menus post these too.
+                let menuID = (note.object as? NSMenu).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    if let menuID, NSApp.mainMenu?.items.contains(where: { $0.submenu.map(ObjectIdentifier.init) == menuID }) == true {
+                        applyToMainMenu()
+                    }
+                }
             })
         }
         applyToMainMenu()
@@ -67,6 +75,7 @@ enum CopyAsMenuPlacement {
 
     /// The main menu's submenus are few and short; scanning them on each change is cheap.
     private static func applyToMainMenu() {
+        mainMenuScans += 1
         for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] { apply(to: menu) }
     }
 }

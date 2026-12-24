@@ -52,7 +52,8 @@ enum NoteActions {
             : NoteActionEntry(title: NotePrivacyMenu.lockNote, isEnabled: !inTrash) {
                 Task { await window.privacy.lock(ids: [id]) }
             }
-        let archived = model.isArchived(id)
+        let facts = model.noteActionFacts(for: item, listed: listed)
+        let archived = facts.isArchived
 
         return send + [
             .divider,
@@ -68,7 +69,7 @@ enum NoteActions {
             lock,
             .divider,
             NoteActionEntry(title: NoteCommandMenu.copyLink) { model.copyLink(noteId: id) },
-            NoteActionEntry(title: NoteCommandMenu.copyWikiLink, isEnabled: model.wikiLinkText(noteId: id) != nil) {
+            NoteActionEntry(title: NoteCommandMenu.copyWikiLink, isEnabled: facts.hasWikiLink) {
                 model.copyToPasteboard(model.wikiLinkText(noteId: id).map { [$0] } ?? [])
             },
             NoteActionEntry(title: NewNoteFromSelection.title, isEnabled: NewNoteFromSelection.hasSelection(in: window.editor)) {

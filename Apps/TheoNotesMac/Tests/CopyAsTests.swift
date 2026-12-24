@@ -331,6 +331,19 @@ import Testing
     /// The menu bar SwiftUI builds from the commands, as the launch hook leaves it; and after SwiftUI
     /// puts the item back where its command group is (simulated by moving it to the end), the
     /// observers restore the order.
+    /// The ⋯ toolbar menu is rebuilt on every key typed and posts these notifications; scanning the
+    /// main menu for each of them was part of the typing lag.
+    @Test func menusOutsideTheMainMenuDoNotRescanIt() {
+        CopyAsMenuPlacement.install()
+        let stray = NSMenu(title: "Note Actions")
+        let before = CopyAsMenuPlacement.mainMenuScans
+        for _ in 0..<20 {
+            NotificationCenter.default.post(name: NSMenu.didChangeItemNotification, object: stray)
+            NotificationCenter.default.post(name: NSMenu.didAddItemNotification, object: stray)
+        }
+        #expect(CopyAsMenuPlacement.mainMenuScans == before)
+    }
+
     @Test func editMenuHasCopyAsRightAfterCopy() throws {
         let edit = try editMenu()
         try expectCopyAsAfterCopy(edit)
