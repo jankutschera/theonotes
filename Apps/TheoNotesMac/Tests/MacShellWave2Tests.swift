@@ -198,6 +198,31 @@ import TheoNotesCore
         _ = typed
     }
 
+    @Test func copyWikiLinkFollowsAnotherProcessesWrites() throws {
+        let env = try AppSocketServerTests.Env()
+        let (main, _, _) = try env.mainWindow()
+        defer { main.close() }
+        // The CLI or MCP process writes through its own connection: this process's observations never see it.
+        let cli = NoteStore(db: try AppDatabase(path: env.environment.paths.database), notifier: nil, paths: env.environment.paths)
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let older = try env.store.create(text: "Dup\n\nolder", now: t0)
+        let newer = try env.store.create(text: "Dup\n\nnewer", now: t0 + 10)
+        show(older.id, in: main)
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "the older of two notes is shadowed")
+
+        // The newer note is renamed away by the other process: the open note is the only candidate.
+        _ = try cli.updateText(id: newer.id, text: "Other\n\nnewer", expectedRevision: newer.revision, now: t0 + 20)
+        main.model.refresh() // what the cross-process notifier calls
+        #expect(try entry("Copy Wiki Link", main).isEnabled == (main.model.wikiLinkText(noteId: older.id) != nil))
+        #expect(try entry("Copy Wiki Link", main).isEnabled, "a competing note renamed by another process frees the title")
+
+        // The other process edits a note back to the same title, later: the open note is shadowed again.
+        let renamed = try #require(try cli.note(id: newer.id))
+        _ = try cli.updateText(id: newer.id, text: "Dup\n\nback", expectedRevision: renamed.revision, now: t0 + 30)
+        main.model.refresh()
+        #expect(try !entry("Copy Wiki Link", main).isEnabled, "a competing note edited by another process shadows the open note")
+    }
+
     /// Lets the main run loop deliver database observations (they arrive asynchronously).
     private func settle(timeout: TimeInterval = 3, until condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(timeout)

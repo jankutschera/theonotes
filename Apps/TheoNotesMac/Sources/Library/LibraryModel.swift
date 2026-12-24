@@ -198,6 +198,7 @@ final class LibraryModel: LinkUpdatePresenter {
     /// Re-reads everything synchronously (other processes' writes, the clock for Today).
     func refresh() {
         reloadSavedSearches()
+        rereadWikiLinkRival()
         do {
             let scope = scope, workspace = workspace, now = now(), calendar = calendar
             apply(try environment.database.pool.read {
@@ -552,11 +553,27 @@ final class LibraryModel: LinkUpdatePresenter {
         wikiLinkRival = nil
         var delivering = true // the first value arrives inside this call, while the menu is being built
         wikiLinkRivalToken = WikiLinkResolver.observeRival(of: noteId, database: environment.database) { [weak self] rival in
-            guard let self, self.wikiLinkRivalNoteID == noteId, self.wikiLinkRival != rival else { return }
-            self.wikiLinkRival = rival
-            if !delivering { self.wikiLinkRivalRevision += 1 }
+            self?.wikiLinkRivalChanged(rival, of: noteId, rebuildMenu: !delivering)
         }
         delivering = false
+    }
+
+    private func wikiLinkRivalChanged(_ rival: WikiLinkResolver.Rival?, of noteId: String, rebuildMenu: Bool) {
+        guard wikiLinkRivalNoteID == noteId, wikiLinkRival != rival else { return }
+        wikiLinkRival = rival
+        if rebuildMenu { wikiLinkRivalRevision += 1 }
+    }
+
+    /// The observation only sees this process's writes; `refresh()` is the path for the CLI's and
+    /// MCP's, so it reads the rival again (one read per notification, none per key).
+    private func rereadWikiLinkRival() {
+        guard let noteId = wikiLinkRivalNoteID else { return }
+        do {
+            let rival = try environment.database.pool.read { try WikiLinkResolver.rival(of: noteId, in: $0) }
+            wikiLinkRivalChanged(rival, of: noteId, rebuildMenu: true)
+        } catch {
+            appLogger.error("wiki link rival refresh failed: \(error)")
+        }
     }
 
     func isArchived(_ noteId: String) -> Bool {
