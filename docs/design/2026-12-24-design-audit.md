@@ -2,7 +2,7 @@
 
 **Recommendation.** Keep Theo Teal and the native library. Start with how the eye moves from the list to a page. The app has 18 themes and uses native components extensively. The same preview can still be easy to read in the editor, faint in the list and weaker again when selected. A new kit would leave that problem in place.
 
-### Decisions for Jan
+### Decisions for Jan · all five changes approved on 25 December
 
 - Soll Petrol die Akzentfarbe bleiben? Ich würde es behalten.
 - Lieber mehr Notizen oder größere Titel auf dem Mac? Ich empfehle die größeren Titel.
@@ -11,7 +11,7 @@
 
 ## Changes ranked by visible impact
 
-| Rank | Reading task and evidence | Draft and trade-off |
+| Rank | Reading task and evidence | Change and trade-off |
 | --- | --- | --- |
 | 1 | Find a note on the phone. A leading pin shifts the first title, every date costs a line and the preview is #7F7F7F on white, or 4.00:1. On iPad the selected row adds a grey background. | [MobileNoteRow](../../Apps/TheoNotesIOS/Sources/MobileNoteRow.swift) aligns titles and moves status and dates to the trailing edge. Dates drop below the preview above XL. Empty subtitles take no line. Keep the locked placeholder. Use the primary label at 65% for metadata, full strength with Increase Contrast. Long titles have less space beside dates. |
 | 2 | Read and edit on a narrow screen. At 390 CSS px, the left heading and folding controls have a 52 px empty mirror on the right. H1 was only 14% larger than H2. | Keep the left controls, use 16 px on the right through 480 px, gain 36 px of text measure (286 → 322). H1 rises from 1.6 to 1.75 em against 1.4 em H2, including the badge and fold control. Long H1 lines can wrap earlier on desktop. |
@@ -38,7 +38,9 @@ Open either image at full size. The Mac main view includes sidebar, list and edi
 
 ### Capture method
 
-No screen recording, personal library or visible windows. A local Swift Testing harness hosted the real MainWindow in an offscreen NSHostingView with a 1280 × 800 pt frame (1280 × 852 PNG including the top inset), using the existing Reduce Transparency appearance flag. AppKit does not cache the remote web layer. The harness placed WKWebView.takeSnapshot at its own converted frame in that bitmap. SettingsView used the existing offscreen UISnapshot helper at 500 × 610 pt. **Mac capture limitation.** The content bitmap omits the scene toolbar and the system vibrancy compositor. The selected Notes sidebar item renders black and the dark sidebar labels lose contrast in the bitmap. The system fill and labels need a live check. Use these images for geometry and the actual list, inactive note selection and page, and do not score sidebar colour from them. On iOS 27, xcrun simctl bootstatus, ui appearance, launch and io screenshot ran against fresh iPhone 17 Pro and 13-inch iPad Pro simulators, each in portrait. The UI-test launch path used isolated libraries. The only capture hooks were local and removed before commit.
+**Live follow-up plan, 25 December.** I will open only the Debug Theo Notes Dev window with the eight synthetic notes in an isolated temporary library, the test windows and fresh iPhone and iPad simulators. Only the Dev window will be captured.
+
+**Original headless comparison, 24 December.** No screen recording, personal library or visible windows. A local Swift Testing harness hosted the real MainWindow in an offscreen NSHostingView with a 1280 × 800 pt frame (1280 × 852 PNG including the top inset), using the existing Reduce Transparency appearance flag. AppKit does not cache the remote web layer. The harness placed WKWebView.takeSnapshot at its own converted frame in that bitmap. SettingsView used the existing offscreen UISnapshot helper at 500 × 610 pt. **Mac capture limitation.** The content bitmap omits the scene toolbar and the system vibrancy compositor. The selected Notes sidebar item renders black and the dark sidebar labels lose contrast in the bitmap. See the live window below for the system fill and labels. Use these images for geometry and the actual list, inactive note selection and page, and do not score sidebar colour from them. On iOS 27, xcrun simctl bootstatus, ui appearance, launch and io screenshot ran against fresh iPhone 17 Pro and 13-inch iPad Pro simulators, each in portrait. The UI-test launch path used isolated libraries. The only capture hooks were local and removed before commit.
 
 <details>
 <summary>Exact synthetic note bodies, in descending order</summary>
@@ -74,11 +76,35 @@ Scores are a reviewer’s assessment out of four for each dimension. They are no
 | --- | ---: | --- |
 | Accessibility | 3 | Clearer metadata, labelled pin, larger nested-tag control, preserved preview redaction. Check real VoiceOver traversal and selected text with different system accents. |
 | Performance | 3 | No new framework or image decode work. Exercise long lists and attachments on an older phone. |
-| Appearance | 3 | Shared title scale and warm surfaces. Mac sidebar vibrancy still requires an onscreen review. |
+| Appearance | 3 | Shared title scale and warm surfaces. The headless bitmap cannot show Mac sidebar vibrancy. |
 | Platform conventions | 3 | Native sections, settings and selection. The custom floating toolbar overlaps content while scrolling. |
 | Adaptivity | 3 | Reflow on narrow editors and larger text. Exercise split multitasking, long translated dates and every status icon together. |
 
-Headless visual review covered both modes of each pair. The editor had WebKit tests. Mac sidebar controls and the mobile tag tree also had a source review. A nested tag and a live system backdrop are outside the fixture. Review the first and last selectable row with keyboard focus, Reduce Motion, Increase Contrast and assistive technology before approval.
+Headless visual review covered both modes of each pair. The editor had WebKit tests. Mac sidebar controls and the mobile tag tree also had a source review. A nested tag is outside this fixture. Additional coverage could include focus traversal with Reduce Motion and Increase Contrast.
+
+### Impeccable follow-up · 25 December
+
+Taste and Hallmark are web skills and do not cover native SwiftUI screens. The native review uses Impeccable’s hierarchy, readability, control and accessibility checks. On the embedded web editor, I also checked the heading hierarchy and spacing against the phone and desktop captures.
+
+| Screen | Critique | Audit |
+| --- | --- | --- |
+| Mac list | The title now leads even when the preview and date use the same ink. The shorter viewport fits fewer notes. | Inactive selected preview measures 11.60:1 in light and 7.35:1 in dark. The locked row suppresses its preview and thumbnail. |
+| Mac sidebar | The gaps separate Notes and Inbox from filters and file actions. Notes has a grey selection, teal icon and bold label. The counters are quieter than the destination names. | The live window shows dark labels on light and light labels on dark. The toolbar appears in both. The focus test passed from the sidebar to the list. |
+| iPhone list | The title column stays aligned under Next Up, even for the pinned note. The floating shortcuts still cross a preview while scrolling. | Standard-size dates share the title row. Larger sizes move the date below. Preview contrast is 7.00:1 and 7.83:1 on the two default surfaces. |
+| Editor | The page title stands out from Field notes. At phone width the first paragraph has more room without displacing the fold controls. | The 1.75 em title and 1.4 em section use the same scale in both modes. At 480 px and below the right inset is 16 px. WebKit coverage checks the heading and gutter geometry. |
+| iPad dark split | The last row flows into the warm list surface. The selected row remains distinct from both its neighbours and the editor. | The selected preview measures 5.85:1. The native selection fill is preserved by applying the clear background only to unselected rows. |
+
+#### Live Mac window · 25 December
+
+| Light | Dark |
+| --- | --- |
+| [![Light Mac window with Notes selected and the toolbar visible](images/mac-live-light.png)](images/mac-live-light.png) | [![Dark Mac window with a readable sidebar and the same note open](images/mac-live-dark.png)](images/mac-live-dark.png) |
+
+I launched the Debug Theo Notes Dev executable with an explicit temporary `--data-dir` for each appearance. Both used the eight notes above. The dates advanced by one day. I captured each 1594 × 985 window by its process and window ID with `screencapture -l`. The black selection and missing toolbar in the offscreen Mac images did not reproduce. The original comparison remains at its original size for layout review.
+
+I read the accessibility tree of each Dev window. All eight rows exposed title, modification date and preview. The first label included “The winter garden, pinned, modified 4 days ago”. Notes and Inbox both exposed their count of eight. The toolbar named Hide Sidebar, New Note, Next Up, Note type, Info and Note Actions. The opt-in Mac accessibility tests passed for the main window and Settings. Separate label tests verified that locked notes omit their contents.
+
+On a fresh 13-inch iPad Pro simulator, both opt-in NativeAccessibilityAuditUITests passed for selected rows. XCTest found the title, subtitle and nonempty date, verified the selected state and ran the contrast audit. The locked fixture exposed “Locked note” and hid the confidential text. I did not test spoken output or rotor order.
 
 ## Inventory at 1688b117
 
@@ -154,11 +180,13 @@ I sampled the backgrounds and most frequent text pixels in preview crops of the 
 
 On the iPhone simulator with Accessibility Large, the pinned title and multiline preview stayed readable. The existing floating strip still covers text passing underneath. Move the strip into a safe area in a separate interaction test. Check the swipe and drag shortcuts before making that change.
 
-I ran the project checks in parts to keep windows off the desktop.
+On 24 December I ran the project checks in parts to keep windows off the desktop.
 
 - Core reported passing runs of 88, 2,953 and 591 Swift Testing cases, plus three XCTest cases. Opt-in integration checks kept their normal skips. The serial performance pass is tracked separately from these functional results.
 - Editor typecheck and 1,283 unit tests passed. Playwright passed 291 cases, including performance. The 18 opt-in theme gallery exports were skipped. The new title and width tests failed on the original sizes. I reviewed the updated typography and table snapshots, including an older red link baseline that now shows the existing teal theme. The hidden URL test preserves the original text measure and also compares short and long destinations with identical link icons at 420 px.
 - Mac Debug build and 39 tests passed across NoteListAccessibilityTests, NoteTypeSidebarTests, SettingsAppearanceTests and four focused ShellPaletteTests. The iOS simulator build passed. The first iPad review caught the transparent row hiding native selection. I limited that background to unselected notes and checked the selected row again in both modes.
 - Source, licence, documentation, release dry runs, copy and name checks passed. The extension test passed its assertions after I stopped a stalled Spotlight subprocess for its dummy bundle ID. Its missing-app lookup remains unverified on this machine. The project runner references scripts/tests/test_stage2_rename.py, absent at the base revision. I continued with the remaining checks separately.
 
-The full hosted Mac suite includes tests that present windows. I excluded those locally. I did not run a physical device, interactive VoiceOver or end-to-end sync session. No changes to sync, storage, database, signing, dependencies or website.
+I reproduced the four outstanding performance failures in an independent checkout of main at `1688b117` on 25 December. Peak growth reached 255 MiB against 64 MiB. Listing 10,000 full records took 684 ms against 500 ms. Outline and search within 500 KB took 284 and 712 ms against 200 ms each. Both branches have identical core source. The timing runs had different machine loads and only establish that the same thresholds failed.
+
+The original headless pass excluded tests that present windows. The 25 December follow-up includes the hosted suites. I did not run a physical device, interactive VoiceOver or end-to-end sync session. No changes to sync, storage, database, signing, dependencies or website.
