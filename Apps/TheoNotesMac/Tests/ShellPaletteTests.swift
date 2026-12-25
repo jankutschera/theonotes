@@ -143,7 +143,8 @@ import Testing
         #expect(NoteRow.selectionStyle(isSelected: true, prominence: .standard) == .unemphasized)
         let colours = try #require(NoteRow.systemText(for: .unemphasized))
         #expect(colours.primary == NSColor.labelColor)
-        #expect(colours.secondary == NSColor.secondaryLabelColor)
+        // Secondary label on the inactive selection measures only 3.72:1 light and 4.16:1 dark.
+        #expect(colours.secondary == NSColor.labelColor)
         #expect(NoteRow.underlinesMatches(in: .unemphasized), "a theme highlight on the grey fill is unchecked")
     }
 

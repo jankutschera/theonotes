@@ -181,16 +181,16 @@ struct NoteListView: View {
                     onMoveDown: { if state.selectFirstResult() { pane.wrappedValue = .noteList } },
                     onLeave: { pane.wrappedValue = .noteList }
                 )
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 if model.scope == .inbox, !model.items.isEmpty {
                     Button("Sort Inbox", systemImage: "tray.full") { state.showSortInbox() }
                         .controlSize(.small)
                         .accessibilityLabel("Sort Inbox")
                         .help("Go through the Inbox one note at a time")
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 6)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
                 }
                 if let banner = model.banner {
                     BannerBar(banner: banner, action: { showBanner(banner) }, dismiss: model.dismissBanner)

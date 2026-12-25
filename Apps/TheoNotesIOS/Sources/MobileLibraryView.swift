@@ -418,6 +418,8 @@ struct MobileLibraryView: View {
                     .onDrag { (try? MobileNoteSceneActivation.dragProvider(noteID: note.id, library: library)) ?? NSItemProvider() }
             }
         }
+        // A clear row also hides the system selection fill in split view.
+        .listRowBackground(sceneNavigation.selectedID == note.id ? nil : Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if sceneNavigation.scope != .trash {
                 Button("Trash", systemImage: "trash", role: .destructive) { move(note.id, to: .trash) }
@@ -2326,7 +2328,8 @@ struct MobileLibraryView: View {
 
     private var sidebar: AnyView { AnyView(sidebarContent) }
     private var sidebarContent: some View {
-        List(selection: Binding<SidebarScope?>(get: { sceneNavigation.scope }, set: { value in
+        let compact = horizontalSizeClass == .compact
+        return List(selection: Binding<SidebarScope?>(get: { sceneNavigation.scope }, set: { value in
             if let value { selectScope(value) }
         })) {
             if let workspace = sceneNavigation.workspace {
@@ -2336,15 +2339,17 @@ struct MobileLibraryView: View {
                 } header: { Text("Workspace") }
             }
             Section {
-                scopeRow("Notes", "doc.text", .notes, sceneObservation.snapshot.counts.notes)
+                scopeRow("Notes", "note.text", .notes, sceneObservation.snapshot.counts.notes)
                 scopeRow("Inbox", "tray", .inbox, sceneObservation.snapshot.counts.inbox)
                 scopeRow("Ideas", "lightbulb", .type(.idea), sceneObservation.snapshot.counts.ideas)
                 scopeRow("Logs", "clock", .type(.log), sceneObservation.snapshot.counts.logs)
                 scopeRow("References", "bookmark", .type(.reference), sceneObservation.snapshot.counts.references)
+            }
+            Section {
                 scopeRow("Pinned", "pin", .pinned, sceneObservation.snapshot.counts.pinned)
                 scopeRow("Untagged", "tag.slash", .untagged, sceneObservation.snapshot.counts.untagged)
-                scopeRow("To Do", "checkmark.circle", .todo, sceneObservation.snapshot.counts.todo)
-                scopeRow("Today", "sun.max", .today, sceneObservation.snapshot.counts.today)
+                scopeRow("To Do", "checklist", .todo, sceneObservation.snapshot.counts.todo)
+                scopeRow("Today", "calendar", .today, sceneObservation.snapshot.counts.today)
                 if sceneObservation.snapshot.counts.locked > 0 { scopeRow("Locked", "lock", .locked, sceneObservation.snapshot.counts.locked) }
             }
             if !savedSearches.isEmpty {
@@ -2378,13 +2383,15 @@ struct MobileLibraryView: View {
                 scopeRow("Trash", "trash", .trash, sceneObservation.snapshot.counts.trash)
             }
         }
-        // The floating Library Options button never sits on the last row.
-        .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
+        // A floating menu covers Trash on compact screens, even with just one tag.
+        .listSectionSpacing(compact ? .compact : .default)
+        .navigationBarTitleDisplayMode(compact ? .inline : .automatic)
+        .contentMargins(.bottom, compact ? nil : Self.floatingBarClearance, for: .scrollContent)
         .mobileSurface(surface(.sidebar))
         .task(id: library.libraryGeneration) { reloadSavedSearches() }
         .navigationTitle("Theo Notes")
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: compact ? .topBarLeading : .bottomBar) {
                 Menu {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                     Button("Sketch Drafts", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }
@@ -2422,7 +2429,7 @@ struct MobileLibraryView: View {
                     withAnimation { if open { expandedTags.remove(tag.id) } else { expandedTags.insert(tag.id) } }
                 } label: {
                     Image(systemName: open ? "chevron.down" : "chevron.right").font(.footnote.weight(.semibold))
-                        .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel((open ? "Collapse " : "Expand ") + tag.name)
@@ -2585,6 +2592,7 @@ struct MobileLibraryView: View {
             if sceneNavigation.scope == .notes, sceneNavigation.query.isEmpty, sceneNavigation.workspace == nil, !selecting,
                let candidate = library.nextUp {
                 MobileNextUpCard(library: library, navigation: sceneNavigation, candidate: candidate)
+                    .listRowBackground(Color.clear)
             }
             if library.todoUndo != nil {
                 Button("Undo Done", systemImage: "arrow.uturn.backward") {

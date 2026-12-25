@@ -131,7 +131,8 @@ test("caret geometry around hidden markup: real rects, zero width", async ({ pag
 });
 
 test("line wrapping is unchanged by hidden markup", async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 700 });
+  // Keep the original 316px text measure. The visible link icon changes wrapping at 352px.
+  await page.setViewportSize({ width: 384, height: 700 });
   const words = Array.from({ length: 12 }, (_, i) => `word${i}`).join(" ");
   const marked = `${words} [link](https://example.com/a/very/long/path/that/never/ends?x=1) **more** ${words}`;
   const plain = `${words} link more ${words}`;
@@ -162,6 +163,13 @@ test("line wrapping is unchanged by hidden markup", async ({ page }) => {
     }),
   );
   expect(rows[0]).toEqual(rows[1]);
+
+  // At the wider measure compare like-for-like icons and bold text, varying only the hidden URL.
+  await page.setViewportSize({ width: 420, height: 700 });
+  const short = marked.replace(/https:[^)]+/, "https://e.org");
+  const wide = await openWith(page, `${marked}\n${short}\nend`);
+  const heights = await wide.locator(".cm-line").evaluateAll(els => els.map(el => el.getBoundingClientRect().height));
+  expect(heights[0]).toBe(heights[1]);
 });
 
 const typingCases: [string, string, number, string][] = [

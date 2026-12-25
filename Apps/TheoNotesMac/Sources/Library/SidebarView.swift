@@ -171,11 +171,12 @@ struct SidebarView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.shellPalette) private var palette
 
-    /// The fixed entries above the tag tree, in order.
-    static let fixedScopes: [SidebarScope] = [
-        .notes, .inbox, .type(.idea), .type(.log), .type(.reference),
-        .pinned, .untagged, .todo, .today, .locked, .archive, .trash,
+    private static let scopeGroups: [[SidebarScope]] = [
+        [.notes, .inbox, .type(.idea), .type(.log), .type(.reference)],
+        [.pinned, .untagged, .todo, .today, .locked],
+        [.archive, .trash],
     ]
+    static let fixedScopes = scopeGroups.flatMap { $0 }
 
     static func count(for scope: SidebarScope, in counts: SidebarCounts) -> Int {
         switch scope {
@@ -206,14 +207,16 @@ struct SidebarView: View {
     var body: some View {
         let counts = model.counts
         List(selection: Binding(get: { model.scope }, set: { if let scope = $0 { model.selectScope(scope) } })) {
-            Section {
-                ForEach(Self.fixedScopes, id: \.self) { scope in
-                    // Above Archive and Trash; a button, not a scope: it opens the browser.
-                    if scope == .archive, let showAttachments { attachmentsRow(showAttachments) }
-                    if scope == .notes, let workspace = model.workspace {
-                        workspaceRow(workspace, count: counts.notes)
-                    } else if Self.isShown(scope, in: counts) {
-                        row(scope, count: Self.count(for: scope, in: counts))
+            ForEach(Self.scopeGroups, id: \.self) { scopes in
+                Section {
+                    ForEach(scopes, id: \.self) { scope in
+                        // Above Archive and Trash; a button, not a scope: it opens the browser.
+                        if scope == .archive, let showAttachments { attachmentsRow(showAttachments) }
+                        if scope == .notes, let workspace = model.workspace {
+                            workspaceRow(workspace, count: counts.notes)
+                        } else if Self.isShown(scope, in: counts) {
+                            row(scope, count: Self.count(for: scope, in: counts))
+                        }
                     }
                 }
             }

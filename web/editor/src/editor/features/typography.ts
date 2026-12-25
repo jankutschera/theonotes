@@ -441,7 +441,7 @@ const exposeGutters = ViewPlugin.define((view) => {
 });
 
 /** Heading scale (em of the text size); the gutter badge box uses the same, so it lines up. */
-const headingScale = [1.6, 1.4, 1.25, 1.1, 1, 1] as const;
+const headingScale = [1.75, 1.4, 1.25, 1.1, 1, 1] as const;
 const HEADING_LINE_HEIGHT = "1.3";
 const HEADING_PADDING_TOP = "0.5em";
 
@@ -523,6 +523,8 @@ const typographyTheme = EditorView.theme({
     lineHeight: "var(--bc-line-height)",
     paddingRight: "var(--bc-gutter-width)",
   },
+  // Keep the fold and heading controls, reclaim their mirrored inset on narrow screens.
+  "@media (max-width: 480px)": { ".cm-scroller": { paddingRight: "16px" } },
   ".cm-content": {
     maxWidth: "var(--bc-line-width)",
     marginRight: "auto",

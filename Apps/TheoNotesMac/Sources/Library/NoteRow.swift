@@ -41,7 +41,7 @@ struct NoteRow: View {
     static func systemText(for style: SelectionStyle) -> (primary: NSColor, secondary: NSColor)? {
         switch style {
         case .none: nil
-        case .unemphasized: (.labelColor, .secondaryLabelColor)
+        case .unemphasized: (.labelColor, .labelColor)
         case .emphasized: (.alternateSelectedControlTextColor, .alternateSelectedControlTextColor)
         }
     }
@@ -78,15 +78,15 @@ struct NoteRow: View {
     private var matchBackground: Color? { Self.underlinesMatches(in: style) ? nil : palette.searchHighlight }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(
                         item.title.isEmpty
                             ? AttributedString("Untitled")
                             : SearchHighlight.attributed(item.title, terms: terms, background: matchBackground)
                     )
-                    .font(.body.weight(.semibold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(item.title.isEmpty ? secondary : primary)
                     .lineLimit(1)
                     Spacer(minLength: 4)
@@ -112,7 +112,7 @@ struct NoteRow: View {
                 // Locked notes show their title only (spec §4.9).
                 if let preview = Self.previewText(for: item) {
                     Text(SearchHighlight.attributed(preview, terms: terms, background: matchBackground))
-                        .font(.callout)
+                        .font(.body)
                         .foregroundStyle(secondary)
                         .lineLimit(2)
                 }
@@ -134,7 +134,7 @@ struct NoteRow: View {
                 NoteThumbnail(url: thumbnailURL)
             }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
 }
