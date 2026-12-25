@@ -2328,7 +2328,8 @@ struct MobileLibraryView: View {
 
     private var sidebar: AnyView { AnyView(sidebarContent) }
     private var sidebarContent: some View {
-        List(selection: Binding<SidebarScope?>(get: { sceneNavigation.scope }, set: { value in
+        let compact = horizontalSizeClass == .compact
+        return List(selection: Binding<SidebarScope?>(get: { sceneNavigation.scope }, set: { value in
             if let value { selectScope(value) }
         })) {
             if let workspace = sceneNavigation.workspace {
@@ -2382,13 +2383,15 @@ struct MobileLibraryView: View {
                 scopeRow("Trash", "trash", .trash, sceneObservation.snapshot.counts.trash)
             }
         }
-        // The floating Library Options button never sits on the last row.
-        .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
+        // A floating menu covers Trash on compact screens, even with just one tag.
+        .listSectionSpacing(compact ? .compact : .default)
+        .navigationBarTitleDisplayMode(compact ? .inline : .automatic)
+        .contentMargins(.bottom, compact ? nil : Self.floatingBarClearance, for: .scrollContent)
         .mobileSurface(surface(.sidebar))
         .task(id: library.libraryGeneration) { reloadSavedSearches() }
         .navigationTitle("Theo Notes")
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: compact ? .topBarLeading : .bottomBar) {
                 Menu {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                     Button("Sketch Drafts", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }

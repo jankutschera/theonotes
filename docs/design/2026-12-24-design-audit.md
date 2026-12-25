@@ -94,6 +94,12 @@ Taste and Hallmark are web skills and do not cover native SwiftUI screens. The n
 | Editor | The page title stands out from Field notes. At phone width the first paragraph has more room without displacing the fold controls. | The 1.75 em title and 1.4 em section use the same scale in both modes. At 480 px and below the right inset is 16 px. WebKit coverage checks the heading and gutter geometry. |
 | iPad dark split | The last row flows into the warm list surface. The selected row remains distinct from both its neighbours and the editor. | The selected preview measures 5.85:1. The native selection fill is preserved by applying the clear background only to unselected rows. |
 
+#### Compact sidebar · 25 December
+
+On the iPhone 17 Pro simulator, the extra section pushed Trash under the floating Library Options menu. The empty library tap worked on main and failed here. Reducing section gaps alone still left the menu over the bottom rows with a tag present. In compact width, Library Options now sits in the leading navigation bar opposite Workspaces. The inline title and native compact section spacing leave more room for destinations. Regular widths keep their original toolbar placement.
+
+The light and dark simulator captures of the separate one-tag test fixture show Archive and Trash clear of controls. All five SidebarTapsUITests passed on the phone, as did the menu and workspace test. The tagged round trip from Trash to Notes to the editor also passed in dark mode. The phone runs these tap tests in portrait, including the cases named Landscape.
+
 #### Live Mac window · 25 December
 
 | Light | Dark |
@@ -102,7 +108,7 @@ Taste and Hallmark are web skills and do not cover native SwiftUI screens. The n
 
 I launched the Debug Theo Notes Dev executable with an explicit temporary `--data-dir` for each appearance. Both used the eight notes above. The dates advanced by one day. I captured each 1594 × 985 window by its process and window ID with `screencapture -l`. The black selection and missing toolbar in the offscreen Mac images did not reproduce. The original comparison remains at its original size for layout review.
 
-I read the accessibility tree of each Dev window. All eight rows exposed title, modification date and preview. The first label included “The winter garden, pinned, modified 4 days ago”. Notes and Inbox both exposed their count of eight. The toolbar named Hide Sidebar, New Note, Next Up, Note type, Info and Note Actions. The opt-in Mac accessibility tests passed for the main window and Settings. Separate label tests verified that locked notes omit their contents.
+I read the accessibility tree of each Dev window. All eight rows exposed title, modification date and preview. The first label included “The winter garden, pinned, modified 4 days ago”. Notes and Inbox both exposed their count of eight. The toolbar named Hide Sidebar, New Note, Next Up, Note type, Info and Note Actions. The opt-in Mac accessibility tests passed for the main window and Settings. Separate label tests verified that locked notes omit their contents. The opt-in tests for Acknowledgements and App Lock returned empty accessibility trees on this branch and on main. Those windows remain unverified.
 
 On a fresh 13-inch iPad Pro simulator, both opt-in NativeAccessibilityAuditUITests passed for selected rows. XCTest found the title, subtitle and nonempty date, verified the selected state and ran the contrast audit. The locked fixture exposed “Locked note” and hid the confidential text. I did not test spoken output or rotor order.
 
