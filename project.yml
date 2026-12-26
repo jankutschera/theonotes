@@ -49,6 +49,10 @@ settings:
     # only takes effect together with THEONOTES_CLOUDKIT_CONTAINER in config/release.env. NO here as the default; YES in
     # every configuration below (Release since).
     THEONOTES_ICLOUD_SYNC: "NO"
+    # Whether the build offers AI access from anywhere (Info.plist key THEONOTES_AIAccessAvailable). NO everywhere except
+    # the dev-identity Debug build, so a release from main shows no settings, schedules nothing, contacts no address and
+    # ignores theonotes://ai-approve until the feature goes on sale. Pinned by scripts/check-identities.sh.
+    THEONOTES_AI_ACCESS: "NO"
     # The iOS background modes. `remote-notification` (the silent push of the iCloud sync,
     # Gate G0 A4) is listed only where THEONOTES_ICLOUD_SYNC is YES, so a build without the flag declares what it always did.
     # Info.plist key UIBackgroundModes comes from this setting (scripts/set-ios-background-modes.sh, a post-build phase of the iOS target:
@@ -68,6 +72,7 @@ settings:
       THEONOTES_IOS_APS_ENVIRONMENT: development
       THEONOTES_IOS_BACKGROUND_MODES: fetch remote-notification
     Debug:
+      THEONOTES_AI_ACCESS: "YES"
       THEONOTES_SYNC_SETUP: "YES"
       THEONOTES_ICLOUD_SYNC: "YES"
       THEONOTES_IOS_APS_ENVIRONMENT: development
@@ -101,6 +106,7 @@ targets:
     platform: macOS
     sources:
       - path: Apps/TheoNotesMac/Sources
+      - path: Apps/TheoNotesAIAccessShared
       - path: Apps/TheoNotesMac/Assets.xcassets
       - path: Apps/TheoNotesMac/Resources
       # The widgets' configuration types, so the app can ask what placed widgets are set to show (shared with iOS).
@@ -277,6 +283,7 @@ targets:
     platform: iOS
     sources:
       - path: Apps/TheoNotesIOS/Sources
+      - path: Apps/TheoNotesAIAccessShared
       - path: Apps/TheoNotesWatchShared
       - path: Apps/TheoNotesIOS/Assets.xcassets
       - path: Apps/TheoNotesIOS/PrivacyInfo.xcprivacy

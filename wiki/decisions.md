@@ -38,11 +38,14 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 - Sparkle 2 instead of an own installer. Feed and disk image are both signed, and only `Release` builds update themselves (e959f422, PR 9).
 - `release-notes/<version>.md` is the one source for a version's notes (`docs/ARCHITECTURE.md`, "Updates of the Mac app").
 
-## AI access from anywhere (core)
+## AI access from anywhere
 
 - One shared scope per account, not per device, so two devices cannot delete each other's copy. A device that cannot read the scope does nothing. Source: `AIAccessReconciler.swift`, PR 65.
 - The key K never reaches the service before the person has typed the number shown in the app into the browser that started the connection; `finish` is the only request that carries it. Source: `docs/ai-access-protocol.md`.
 - A note created from an inbox item has an id and dates derived from the item: sync compares whole payloads, so two devices that write the same note with their own clocks would produce a conflict copy. Source: `AIAccessInbox.swift`, `AIAccessInboxTests`.
+- The feature ships hidden: a build switch, not a runtime check, decides whether anyone sees it, so a release from main can happen before it goes on sale. The device-side subscription check is one protocol (`AIAccessSubscription`) with a fixed fake; no payment path exists. Source: `AIAccessAvailability.swift`, `project.yml`, PR for the screens.
+- The AI copy is never made from a library that is behind its own sync: with iCloud sync on the run waits for a completed pull (Review Focus of the plan: an old device must not upload an old version over a newer one); with the private-server sync it does nothing, because that pull is not observed. Source: `AIAccessScheduler.swift`, `AIAccessSchedulerTests`.
+- The key change waits up to about 150 seconds for notes AI apps wrote; the screen shows progress and Cancel, and cancelling changes nothing. Source: `AIAccessSettingsModel.changeKey`.
 - Local tables `ai_copy_known` (v22) and `ai_inbox_applied` (v23) are device-local and not synced. An inbox item's note change and its `ai_inbox_applied` marker commit in one `NoteStore.write` transaction (`AIAccessInbox.applyOne`), so a stop cannot leave a change without its marker; the append reads, merges and writes inside that transaction.
 
 ## Project

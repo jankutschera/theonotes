@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
+
+import Foundation
+import GRDB
+
+/// What one run does: the notes AI apps wrote first, then the copy.
+@MainActor
+public protocol AIAccessWork: AnyObject {
+    func applyInbox() async
+    func reconcileCopy() async
+}
+
+extension AIAccessSettingsModel: AIAccessWork {}
+
+/// How this library's own sync stands, so the copy is never made from a library that is behind it.
+public enum AIAccessSyncStatus: Equatable, Sendable {
+    /// No sync: the library on this device is the whole truth.
+    case off
+    /// iCloud sync: wait for a completed pull first.
+    case iCloud
+    /// Another sync (the private server): not supported, so nothing runs.
+    case unsupported
+}
+
+public protocol AIAccessSyncGate: Sendable {
+    func status() async -> AIAccessSyncStatus
+    /// Returns true once a pull completed at or after `since`; false when none did within `timeout` seconds.
+    func waitForCompletedPull(since: Date, timeout: TimeInterval) async -> Bool
+}
+
+/// No sync at all (and tests).
+public struct AIAccessNoSyncGate: AIAccessSyncGate {
+    public init() {}
+    public func status() async -> AIAccessSyncStatus { .off }
+    public func waitForCompletedPull(since: Date, timeout: TimeInterval) async -> Bool { true }
+}
+
+/// The iCloud sync as the apps' controllers report it: its state, read again every second.
+public struct AIAccessICloudGate: AIAccessSyncGate {
+    private let backend: @Sendable () -> SyncBackend
+    private let state: @Sendable () async -> CloudSyncState
+    private let now: @Sendable () -> Date
+    private let pause: @Sendable (TimeInterval) async throws -> Void
+
+    public init(backend: @escaping @Sendable () -> SyncBackend, state: @escaping @Sendable () async -> CloudSyncState,
+                now: @escaping @Sendable () -> Date = { Date() },
+                pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+        self.backend = backend; self.state = state; self.now = now; self.pause = pause
+    }
+
+    public func status() async -> AIAccessSyncStatus {
+        switch backend() { case .none: .off; case .cloudkit: .iCloud; case .cloudflare: .unsupported }
+    }
+
+    /// A pull that finished at or after `since` shows as `upToDate(lastSync:)` with that time.
+    public static func hasCompleted(_ state: CloudSyncState, since: Date) -> Bool {
+        if case .upToDate(let last) = state, let last { return last >= since }
+        return false
+    }
+
+    public func waitForCompletedPull(since: Date, timeout: TimeInterval) async -> Bool {
+        let deadline = now().addingTimeInterval(timeout)
+        while now() < deadline {
+            if Self.hasCompleted(await state(), since: since) { return true }
+            do { try await pause(1) } catch { return false }
+        }
+        return false
+    }
+}
+
+/// Decides when the copy is brought up to date: at launch, when the app comes to the front, 30 seconds after the last save,
+/// and in a background refresh. Each run applies the notes AI apps wrote before it reconciles, and with iCloud sync on it
+/// waits for a completed pull first, so a device that was offline for days cannot upload an old version over a newer one.
+/// It runs only for a build that offers the feature, with AI access on and an active subscription; otherwise it contacts nothing.
+@MainActor
+public final class AIAccessScheduler {
+    public static let saveDelay: TimeInterval = 30
+    public static let pullTimeout: TimeInterval = 300
+    public static let recentPull: TimeInterval = 60
+
+    public enum Trigger: Sendable { case launch, foreground, background }
+
+    private let available: Bool
+    private let isOn: @MainActor () -> Bool
+    private let subscription: any AIAccessSubscription
+    private let gate: any AIAccessSyncGate
+    private let work: any AIAccessWork
+    private let now: @Sendable () -> Date
+    private let sleep: @Sendable (TimeInterval) async throws -> Void
+    private var lastSave: Date?
+    private var timer: Task<Void, Never>?
+    private var running = false
+    private var again = false
+
+    public init(available: Bool, isOn: @escaping @MainActor () -> Bool, subscription: any AIAccessSubscription, gate: any AIAccessSyncGate,
+                work: any AIAccessWork, now: @escaping @Sendable () -> Date = { Date() },
+                sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+        self.available = available; self.isOn = isOn; self.subscription = subscription; self.gate = gate; self.work = work
+        self.now = now; self.sleep = sleep
+    }
+
+    /// Launch, foreground or background refresh: runs now. Returns whether a run took place (a background refresh reports it).
+    /// A launch needs a pull that finishes after it; a foreground or a background refresh accepts one from the last minute.
+    @discardableResult public func trigger(_ reason: Trigger) async -> Bool {
+        await run(since: reason == .launch ? now() : now().addingTimeInterval(-Self.recentPull))
+    }
+
+    /// A note was saved: runs 30 seconds after the last save, however many saves come before.
+    public func noteSaved() {
+        guard available else { return }
+        lastSave = now()
+        guard timer == nil else { return }
+        timer = Task { [weak self] in
+            await self?.waitForQuiet()
+            self?.timer = nil
+        }
+    }
+
+    /// Resolves when no save timer is waiting (tests).
+    public func idle() async { await timer?.value }
+
+    private func waitForQuiet() async {
+        while let last = lastSave {
+            let remaining = last.addingTimeInterval(Self.saveDelay).timeIntervalSince(now())
+            if remaining <= 0 { break }
+            do { try await sleep(remaining) } catch { return }
+        }
+        lastSave = nil
+        await run(since: now())
+    }
+
+    private func run(since: Date) async -> Bool {
+        guard available, isOn() else { return false }
+        // A run already going will not see what changed after it read the library: run once more when it ends.
+        if running { again = true; return false }
+        running = true
+        defer { running = false }
+        guard await subscription.isActive() else { return false }
+        var ran = false
+        repeat {
+            switch await gate.status() {
+            case .unsupported: return ran
+            case .iCloud:
+                guard await gate.waitForCompletedPull(since: since, timeout: Self.pullTimeout) else { return ran }
+            case .off: break
+            }
+            guard isOn() else { return ran }
+            // What changes from here on is not in this run's read of the library.
+            again = false
+            await work.applyInbox()
+            await work.reconcileCopy()
+            ran = true
+        } while again
+        return ran
+    }
+}
+
+/// Calls `changed` when a note was written in this library, from any process. A save inside the same second is the same save.
+public final class AIAccessSaveWatcher: @unchecked Sendable {
+    private var cancellable: AnyDatabaseCancellable?
+
+    public init(db: AppDatabase, changed: @escaping @Sendable () -> Void) {
+        let observation = ValueObservation.tracking { try String.fetchOne($0, sql: "SELECT COALESCE(MAX(modifiedAt), '') FROM note") ?? "" }
+            .removeDuplicates()
+        var first = true
+        cancellable = observation.start(in: db.pool, scheduling: .async(onQueue: .global(qos: .utility)), onError: { _ in }, onChange: { _ in
+            // The first value is the library as it is now, not a save.
+            if first { first = false; return }
+            changed()
+        })
+    }
+
+    public func stop() { cancellable?.cancel(); cancellable = nil }
+}

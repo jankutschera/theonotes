@@ -42,6 +42,8 @@ final class MobileLibrary {
     let paths: AppPaths
     let database: AppDatabase
     let store: NoteStore
+    /// AI access from anywhere; made on first use, so a build without the feature never makes it.
+    @ObservationIgnored private(set) lazy var aiAccess = AIAccessHost(database: database, store: store)
     let ocr: OCRQueue
     /// The on-device "related by meaning" index of this library (idle while the setting is off).
     @ObservationIgnored private(set) lazy var semantic = SemanticService(library: database, paths: paths)

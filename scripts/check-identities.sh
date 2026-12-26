@@ -187,6 +187,13 @@ done
 expect Production TheoNotes THEONOTES_ICLOUD_SYNC YES
 expect Debug TheoNotes THEONOTES_ICLOUD_SYNC YES
 expect Release TheoNotes THEONOTES_ICLOUD_SYNC YES
+# AI access from anywhere is hidden everywhere but the dev-identity Debug build until it goes on sale.
+expect Debug TheoNotes THEONOTES_AI_ACCESS YES
+expect Production TheoNotes THEONOTES_AI_ACCESS NO
+expect Release TheoNotes THEONOTES_AI_ACCESS NO
+expect Debug TheoNotesIOS THEONOTES_AI_ACCESS YES
+expect Production TheoNotesIOS THEONOTES_AI_ACCESS NO
+expect Release TheoNotesIOS THEONOTES_AI_ACCESS NO
 expect Release TheoNotesMacShare THEONOTES_ICLOUD_SYNC YES
 
 # The files that turn the settings into the signed identity: the keychain access group follows the bundle id
@@ -218,6 +225,7 @@ check_file Apps/TheoNotesMac/Info.plist ':UTExportedTypeDeclarations:2:UTTypeIde
 
 check_file Apps/TheoNotesMac/Info.plist ':THEONOTES_CloudKitContainer' '$(THEONOTES_CLOUDKIT_CONTAINER)'
 check_file Apps/TheoNotesMac/Info.plist ':THEONOTES_ICloudSyncAvailable' '$(THEONOTES_ICLOUD_SYNC)'
+check_file Apps/TheoNotesMac/Info.plist ':THEONOTES_AIAccessAvailable' '$(THEONOTES_AI_ACCESS)'
 # iCloud entitlements (acceptance section C recipe): the main app carries exactly the container build setting,
 # CloudKit alone, the environment (Production for the shipped files, Development for the dev file) and the push environment;
 # the share extension and the CLI helper carry none of it (scripts/release/check_entitlements.py refuses them there too).
@@ -279,6 +287,7 @@ check_file Apps/TheoNotesIOSWidgets/TheoNotesIOSWidgets.entitlements ':com.apple
 check_file Apps/TheoNotesIOS/TheoNotesIOS.entitlements ':com.apple.security.application-groups:0' '$(THEONOTES_IOS_APP_GROUP)'
 check_file Apps/TheoNotesIOS/Info.plist ':THEONOTES_SyncSetupAvailable' '$(THEONOTES_SYNC_SETUP)'
 check_file Apps/TheoNotesIOS/Info.plist ':THEONOTES_ICloudSyncAvailable' '$(THEONOTES_ICLOUD_SYNC)'
+check_file Apps/TheoNotesIOS/Info.plist ':THEONOTES_AIAccessAvailable' '$(THEONOTES_AI_ACCESS)'
 check_file Apps/TheoNotesIOS/Info.plist ':THEONOTES_CloudKitContainer' '$(THEONOTES_CLOUDKIT_CONTAINER)'
 check_file Apps/TheoNotesIOS/Info.plist ':CFBundleURLTypes:0:CFBundleURLSchemes:0' '$(THEONOTES_URL_SCHEME)'
 check_file Apps/TheoNotesIOS/Info.plist ':CFBundleURLTypes:0:CFBundleURLSchemes:1' '$(THEONOTES_LEGACY_URL_SCHEME)'
