@@ -85,6 +85,10 @@ struct InboxPeer {
         device = try AIAccessDevice(server: FakeAIAccessServer(), seed: seed)
     }
 
+    func inbox(_ server: FakeInboxServer, store guarded: NoteStore) -> AIAccessInbox {
+        AIAccessInbox(db: db, store: guarded, keys: device.keys, epoch: 1, device: name, transport: FakeInboxTransport(server: server))
+    }
+
     func inbox(_ server: FakeInboxServer, clock: FakeClock) -> AIAccessInbox {
         AIAccessInbox(db: db, store: store, keys: device.keys, epoch: 1, device: name, transport: FakeInboxTransport(server: server),
                       now: { clock.now }, pause: { clock.sleep($0) })
@@ -278,6 +282,27 @@ final class SyncBetween {
         #expect(try await mac.inbox(server).apply() == 1)
         let note = try #require(try mac.store.note(id: AIAccessKeys.inboxNoteID(inboxId: "item-a")))
         #expect(note.title == "Added by Claude" && note.text.contains("step two"))
+    }
+
+    @Test func aStopBetweenTheNoteAndItsMarkerCannotBringARemovedBlockBack() async throws {
+        let server = FakeInboxServer(), mac = try InboxPeer("mac")
+        let n = try mac.device.note("# Plan\nold")
+        try await enqueue(server, id: "item-atomic", append(to: n.id, base: "# Plan\nold", block: "added by the AI"))
+        // The device stops right before the commit: note change and marker are one transaction, so neither stays.
+        struct Stop: Error {}
+        let stopping = mac.store.guarded(by: { _, stage in if stage == .beforeCommit { throw Stop() } })
+        await #expect(throws: Stop.self) { _ = try await mac.inbox(server, store: stopping).apply() }
+        #expect(try mac.texts()[n.id] == "# Plan\nold", "the note change was rolled back with the marker")
+        #expect(try await mac.db.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM ai_inbox_applied") } == 0)
+        await server.advance(121)   // the lease of the stopped device ran out
+        // Restart: the item is applied once; the person removes the block; a second delivery must not add it again.
+        #expect(try await mac.inbox(server).apply() == 1)
+        let applied = try #require(try mac.store.note(id: n.id))
+        #expect(applied.text.contains("added by the AI"))
+        _ = try mac.store.updateText(id: n.id, text: "# Plan\nold", expectedRevision: applied.revision, now: Date(timeIntervalSince1970: 1_800_000_500))
+        await server.add(AIAccessInboxItem(id: "item-atomic", iv: Data(), ct: Data(), created: Self.t0))   // the lease ran out and it came again
+        #expect(try await mac.inbox(server).drain() == AIAccessInboxResult(applied: 0, skipped: 0))
+        #expect(try mac.texts()[n.id] == "# Plan\nold")
     }
 
     @Test func anAppendToAReadOnlyNoteLeavesItUntouchedAndKeepsTheTextAsANewNote() async throws {
