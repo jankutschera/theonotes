@@ -14,3 +14,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-26 | added | conventions.md | new MCP tool checklist, guarded wording, unpublished documents, DESIGN.md | PR 48, 50, 58, `scripts/copy-guard.py`, `scripts/name-guard.py`
 - 2026-12-26 | changed | index.md | six pages, questions each answers | all pages above
 - 2026-12-26 | changed | docs/ARCHITECTURE.md, docs/roadmap/obsidian-folder-sync.md | private-server sentence and folder sync status corrected | `ReleaseFeatures.swift`, PR 46
+- 2026-12-26 | changed | architecture.md, testing.md, releasing.md, bugs-and-fixes.md | sync migration scope, per-device wording, library warning for Release builds and the command line, test-all cannot pass, proof and pointers | `AppPaths.swift`, `AppIdentity.swift`, `SyncCaptureSchemaV2.swift`, PR 62 review

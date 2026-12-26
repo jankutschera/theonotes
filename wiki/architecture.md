@@ -28,17 +28,19 @@ Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets
 | Markdown folder | Mac only, off by default, two-way | `Packages/TheoNotesCore/Sources/TheoNotesCore/FolderSync/`, rules in [the design](../docs/roadmap/obsidian-folder-sync.md) |
 | Private server | Older client. Setup is offered only where the build setting `THEONOTES_SYNC_SETUP` is `YES` (Debug and Production; `NO` in Release). `config/private-sync.xcconfig` only sets the server host; without it the address is the reserved `https://sync.invalid` | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/`, `ReleaseFeatures.swift`, `project.yml`, `scripts/check-identities.sh` |
 
+The private server is hidden in Release because its server is not part of the public source (comment in `ReleaseFeatures.swift`); the code is compiled in either way and the setting only decides whether anything reaches it.
+
 The iCloud code reuses parts of `Sync/` (payloads, merge, attachments), so that folder is not dead code.
 
 ### What syncs and what does not
 
-Rows of the `setting` table travel only if their key is on the allowlist inside the capture triggers: `hideMarkdown`, `showNoteCounts`, `autoSortTodos`, `showHeadingLevels`, `autocomplete`, `startNoteTemplate`, `tagPosition`, `noteSort` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncCaptureSchemaV2.swift`). Everything else is per device. Three 1.4 features are therefore per device on purpose:
+Rows of the `setting` table travel only if their key is on the allowlist inside the capture triggers: `hideMarkdown`, `showNoteCounts`, `autoSortTodos`, `showHeadingLevels`, `autocomplete`, `startNoteTemplate`, `tagPosition`, `noteSort` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncCaptureSchemaV2.swift`). Everything else is per device. Three features after 1.3.0 are per device today; the pull requests list syncing them as not done, and none says it is intended:
 
 - saved searches (setting `savedSearches`, not on the list; PR 50),
-- the daily note template (`Packages/TheoNotesCore/Sources/TheoNotesCore/Templates/DailyNote.swift`, PR 48),
+- the daily note template (setting `dailyNoteTemplate`, the id of a template note; `Packages/TheoNotesCore/Sources/TheoNotesCore/Templates/DailyNote.swift`, PR 48). It is a separate key from `startNoteTemplate`, the template ⌘N starts from, which is on the list,
 - the formatting bar layout (Mac `UserDefaults`, iOS `MobilePreferences`; PR 44).
 
-Syncing one of them needs a migration of the capture triggers, not only a new key. Library folders opened with `--data-dir` are local only (see [testing.md](testing.md)).
+A trigger migration would cover saved searches and the daily note template, which are `setting` rows; each key would be added to the allowlist. The formatting bar layout would first have to move into the `setting` table. Library folders opened with `--data-dir` are local only (see [testing.md](testing.md)).
 
 ## On-device intelligence
 

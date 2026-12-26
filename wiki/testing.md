@@ -10,6 +10,15 @@ How to run the checks, how tests are kept away from a real library, and which te
 - If port 5174 is taken by another worktree, set the port variable that `web/editor/playwright.config.ts` documents.
 - Guards for a docs change: `python3 -I scripts/check-doc-paths.py wiki/*.md`, `scripts/name-guard.py --check`, `scripts/copy-guard.py`, `scripts/licence-headers.py --check`, and `scripts/oss/scan.py` on a `git archive` copy (inside a worktree it reports the `.git` pointer file).
 
+## Warning: only tests and the dev build are guarded
+
+Which library opens without `--data-dir` depends on the build's identity, which comes from its bundle id (`AppIdentity.swift`):
+
+- A **Debug** app ("Theo Notes Dev") opens its own library folder `Theo Notes Dev`, never the real one.
+- A **Production or Release** build started by hand (by double click, `open`, or its executable) **opens the real library** `Theo Notes`, and may sync it. Nothing refuses it: the guards below cover only a test run and a dev build. Never start one for a check; use a Debug build with a temporary folder.
+- The **`theonotes` command line** and the MCP server have no bundle id, so they count as production: without `--data-dir` or `THEONOTES_DATA_DIR` they open the real library, whichever app they were built from. Only a test run refuses it (`AutomationLibrary.swift` calls `AppPaths.resolve`). Always pass the data directory.
+- Pointing `--data-dir` at the real library is refused for every identity (`isTheRealLibrary`).
+
 ## Tests never touch a real library
 
 `Packages/TheoNotesCore/Sources/TheoNotesCore/AppPaths.swift` refuses two things before it looks at, moves or creates anything:
@@ -19,8 +28,11 @@ How to run the checks, how tests are kept away from a real library, and which te
 
 For a check by hand, build Debug (`scripts/build.sh`) and start it, or the `theonotes` command line, with `--data-dir <temporary folder>` or `THEONOTES_DATA_DIR`. A library opened this way is local only and never syncs (`LibraryLaunch`, `syncPolicy: .localOnly`). Never test against an installed Theo Notes.
 
+## `scripts/test-all.sh` cannot pass at present
+
+The perf pass fails on every run on the memory test for the largest blob (peak growth 255 MiB against a 64 MiB limit; see "Open issues" in [bugs-and-fixes.md](bugs-and-fixes.md)), so the script ends with an error even when everything else is green. Run the remaining steps separately until it is fixed.
+
 ## Known unreliable tests
 
 - **Quick Open focus timeout.** In the PR 58 run the default Mac suite had one Quick Open focus timeout that passed when the Quick Open suite ran alone (PR 58, "Local verification"). The pull request does not name the test. The only Quick Open test that polls for focus (up to 10 s) is `QuickOpenPanelTests.theFieldTakesFocus` (`Apps/TheoNotesMac/Tests/QuickOpenPanelTests.swift`): probably that one, not confirmed.
-- **Memory growth of the largest blob** fails on every run: see "Open issues" in [bugs-and-fixes.md](bugs-and-fixes.md).
 - **Opt-in accessibility audit:** with the audit variable on, `AcknowledgementsWindowTests` and `AppLockAccessibilityTests` received empty accessibility trees, also on main at `1688b117`; those two surfaces are unverified (PR 58).

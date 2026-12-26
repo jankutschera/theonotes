@@ -51,7 +51,7 @@ A second reviewer found two serious faults in the first version. Both read "coul
 
 - **Cause:** a sketch is stored as a picture of the whole canvas, and the editor and exports used it as is.
 - **Fix:** `trimSketch` in the editor and `SketchTrim` in the package crop to the ink. TextBundle and Markdown exports keep the original.
-- **Tests:** `SketchTrimTests`, `web/editor/test/attachments.test.ts`. The pull request itself did not check the running app. The maintainers checked it on 2026-12-13 with a test library: iPhone and iPad simulators with drawn strokes, and the Mac note window and PDF export. The Mac case used a prepared sketch, not one drawn by hand. Print was not checked. (The 2026-12-13 check has no public record; it was reported to the wiki's author.)
+- **Tests:** `SketchTrimTests`, `web/editor/test/attachments.test.ts`. The pull request itself did not check the running app. The maintainers checked it on 2026-12-13 with a test library: iPhone and iPad simulators with drawn strokes, and the Mac note window and PDF export. The Mac case used a prepared sketch, not one drawn by hand. Print was not checked.
 
 ## Release script stopped at the bundle check (f125c2d7, PR 35)
 
