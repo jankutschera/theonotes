@@ -21,3 +21,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-26 | changed | releasing.md | upload of the Claude extension; tag the build commit when main moved | release 1.4.0, PR 61, tag `v1.4.0`
 - 2026-12-26 | added | architecture.md, decisions.md, testing.md | AI access core: keys, reconcile, transport, inbox; migrations v22, v23 | PR 65, `docs/ai-access-protocol.md`
 - 2026-12-26 | changed | testing.md | contract test of the transport against a real deployment (env-gated); time fields are Unix seconds; key change retries on `inbox_not_empty` | PR 65, `Packages/TheoNotesCore/Tests/TheoNotesCoreTests/AIAccessContractTests.swift`
+- 2026-12-26 | changed | decisions.md, testing.md | inbox apply: note change and applied marker in one transaction; contract test ran the whole path on a test deployment | `Packages/TheoNotesCore/Sources/TheoNotesCore/AIAccess/AIAccessInbox.swift`
