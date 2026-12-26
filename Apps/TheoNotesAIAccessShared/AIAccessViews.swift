@@ -33,6 +33,9 @@ final class AIAccessHost {
         self.database = database; self.store = store; self.infoDictionary = infoDictionary; self.gate = gate
     }
 
+    /// Tests and previews bring their own model.
+    func use(model: AIAccessSettingsModel) { self.model = model }
+
     /// Makes the model when the build offers AI access and this device holds the sync key. Safe to call again.
     /// `refresh` is false for the scheduler's runs: they must not contact the service on their own.
     func prepare(refresh: Bool = true) async {
@@ -321,7 +324,7 @@ struct AIAccessApprovalView: View {
                 Text(code)
                     .font(.system(.title, design: .monospaced).weight(.semibold))
                     .tracking(4)
-                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .lineLimit(1)
                     .textSelection(.enabled)
                     .accessibilityLabel("Approval code: " + code.map(String.init).joined(separator: ", "))
                     .accessibilityIdentifier(AIAccessControl.code)
@@ -361,7 +364,7 @@ struct AIAccessApprovalView: View {
                 .foregroundStyle(.secondary)
             Text(screen.number)
                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .minimumScaleFactor(0.5).lineLimit(1)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))

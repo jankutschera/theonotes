@@ -3,6 +3,7 @@
 
 import Foundation
 import GRDB
+import os
 
 /// What one run does: the notes AI apps wrote first, then the copy.
 @MainActor
@@ -127,7 +128,7 @@ public final class AIAccessScheduler {
             do { try await sleep(remaining) } catch { return }
         }
         lastSave = nil
-        await run(since: now())
+        _ = await run(since: now())
     }
 
     private func run(since: Date) async -> Bool {
@@ -163,10 +164,10 @@ public final class AIAccessSaveWatcher: @unchecked Sendable {
     public init(db: AppDatabase, changed: @escaping @Sendable () -> Void) {
         let observation = ValueObservation.tracking { try String.fetchOne($0, sql: "SELECT COALESCE(MAX(modifiedAt), '') FROM note") ?? "" }
             .removeDuplicates()
-        var first = true
+        let first = OSAllocatedUnfairLock(initialState: true)
         cancellable = observation.start(in: db.pool, scheduling: .async(onQueue: .global(qos: .utility)), onError: { _ in }, onChange: { _ in
             // The first value is the library as it is now, not a save.
-            if first { first = false; return }
+            if first.withLock({ let was = $0; $0 = false; return was }) { return }
             changed()
         })
     }
