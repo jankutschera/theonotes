@@ -613,6 +613,18 @@ enum Migrations {
                 """)
         }
 
+        // AI access: the note ids this device has matched between its library and the AI copy.
+        // Device-local, never synced or exported. A copy entry is deleted only for a note the device knows.
+        migrator.registerMigration("v22-ai-copy-known") { db in
+            try db.execute(sql: "CREATE TABLE ai_copy_known (id TEXT NOT NULL PRIMARY KEY);")
+        }
+
+        // AI access: inbox items this device already applied (a fast path for this device only; the
+        // service's lease and the derived note ids are what keep several devices to one write).
+        migrator.registerMigration("v23-ai-inbox-applied") { db in
+            try db.execute(sql: "CREATE TABLE ai_inbox_applied (id TEXT NOT NULL PRIMARY KEY);")
+        }
+
         // Future migrations: keep the index name `note_on_modifiedAt`. NoteTitleIndex reads the
         // completion fingerprint `INDEXED BY note_on_modifiedAt`, so a migration that rebuilds
         // `note` must recreate the index under that name (or every note completion fails with

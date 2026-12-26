@@ -94,6 +94,7 @@ struct PrivacyCanaryScanner {
         "ck_quarantine": "record fields as received (ciphertext only); pinned-file paths",
         "ck_missing": "IDs and versions", "ck_blob_part": "blob part hashes and sizes",
         "link_preview": "page titles and pictures of pasted links; forgotten on lock, emptied in daily snapshots",
+        "ai_copy_known": "note IDs only", "ai_inbox_applied": "inbox item IDs only",
         "grdb_migrations": "migration IDs", "sqlite_sequence": "SQLite counters"
     ]
 

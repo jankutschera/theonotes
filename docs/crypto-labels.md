@@ -29,6 +29,21 @@ vectors. No other file may spell a label: use the constant.
 Two of the rows look harmless and are not: `conflict` and `semanticID` only feed a hash, so nothing
 fails loudly. The damage shows as duplicates after the next sync.
 
+## Labels of AI access (neutral, `:1`)
+
+Five labels of a newer format. They carry no old name. `ProtocolLabels` holds them (`aiCopy`, `aiAuth`,
+`aiRequest`, `aiVersion`, `aiInbox`), `IdentityPinsTests` pins the bytes and
+`Fixtures/ai-access/vectors-v1.json` holds a derived key, a sealed note and a sealed scope row for any
+other implementation. The wire protocol is in [ai-access-protocol.md](ai-access-protocol.md).
+
+| `ProtocolLabels` member | Bytes | Where it is used | What breaks if it changes |
+|---|---|---|---|
+| `aiCopy` | `notes-ai-copy:1` | HKDF `info` prefix of the copy key (`<label>:<epoch>`) and AAD prefix of every sealed row (`<label>:<account>:<id>`) | every copy row already stored: it no longer opens |
+| `aiAuth` | `notes-ai-auth:1` | HKDF `info` of the account signing key | the account id changes, so the account is a new one |
+| `aiRequest` | `notes-ai-request:1` | first line of a signed device request | every signed request is rejected |
+| `aiVersion` | `notes-ai-version:1` | HMAC context of a note version | every note looks changed and is uploaded again once |
+| `aiInbox` | `notes-ai-inbox:1` | hash input of the note id derived from an inbox id | two devices stop agreeing on the id, so one written note becomes two |
+
 ## Why they are frozen
 
 - AAD and HKDF inputs are part of the ciphertext's contract. AES-GCM refuses data whose AAD differs by
