@@ -1,0 +1,35 @@
+# Conventions and checklists
+
+Rules that guards or reviewers enforce, and checklists for changes that touch several files at once.
+
+## Adding an MCP tool
+
+Files that change together (from PR 48, 5e58ab9e, and PR 50, 3afa00fe). Never edit the generated Swift by hand.
+
+1. Source text and schema: a new tool goes into `Fixtures/mcp/extension-tools.json` (name, title, annotations, input schema, and either its own `outputSchema` or `outputSchemaFrom` to share another tool's; `Fixtures/mcp/tool-schemas.json` holds the original 26); its description goes into `Fixtures/mcp/descriptions.json`; `Fixtures/cli/help-prose.json` gets a line when a command line command goes with it. `scripts/gen-automation-sources.py` checks that the extension names match `help-prose.json`.
+2. Regenerate: `python3 -I scripts/gen-automation-sources.py` writes `MCPToolCatalog.swift` and `HelpText.swift` in `Packages/TheoNotesCore/Sources/TheoNotesAutomation/Generated/` (check with `--check`).
+3. Handler: `Packages/TheoNotesCore/Sources/TheoNotesAutomation/MCP/MCPTools.swift` or `MCPToolsWrite.swift`, and `Packages/TheoNotesCore/Sources/TheoNotesAutomation/Service/AutomationService.swift` if the app logic is new.
+4. Count tests: `MCPCatalogTests` (the tool count, 26 schema tools plus 5 extension tools, and the slot count), `MCPProtocolTests` and three places in `MCPEndToEndTests`, plus a test of the tool itself in `MCPToolsTests`.
+5. `EXPECTED_TOOLS` in `scripts/mcp-smoke.py`.
+6. The count in prose: `integrations/README.md`, `plugins/theonotes/README.md`, `integrations/openclaw/theonotes/SKILL.md`.
+
+Present count: **31 tools** (`MCPToolCatalog.tools.count == 31` in `MCPCatalogTests.swift`, 2026-12-26). Folder sync deliberately has no MCP tool ([decisions.md](decisions.md)).
+
+## Wording rules the guards check
+
+| Rule | Reason | Where |
+|---|---|---|
+| No user-facing text names a medical condition (apps, command line help, MCP text, website, store text, release notes). Internal names and comments may. | The product is a productivity tool, not a treatment | `scripts/copy-guard.py` (header lists the scanned files), `AGENTS.md` |
+| An import source that is a competing notes app is named only in a sentence that also names other import sources, and never first. Applies to README, `docs/**`, release notes, store text and website | The app must not read as if it started from that app's idea | the import-source rule in `scripts/copy-guard.py` (it runs in `scripts/test-all.sh`) |
+| The old working title appears only where `scripts/name-guard.json` lists the exact token and file. This includes wiki pages, which are tracked files | Some stored names must keep it so libraries, backups and Shortcuts keep working | `scripts/name-guard.py --check` |
+| No secrets, private paths or personal data; no copied text | Public repository | `scripts/oss/scan.py`, `scripts/check-doc-paths.py` |
+
+A wiki page that must mention one of these rules describes it without spelling the forbidden word.
+
+## Documents that are not in this repository
+
+Code comments, scripts and some docs point to a written release procedure (a `release` folder under `docs/`) and a project decision log (a `decisions.md` file in the docs folder). Neither is published; do not search for them. What this repository shows of their content is in [releasing.md](releasing.md) and [decisions.md](decisions.md). Likewise `stage2-rename.py` and its test are private ([bugs-and-fixes.md](bugs-and-fixes.md)).
+
+## Design
+
+[DESIGN.md](../DESIGN.md) maps visual roles to code. PR 58 (051160e2) set the direction: keep native components and the existing theme resolver, and check real foreground and background pairs against a 4.5:1 target for normal text (3:1 for large text, controls and focus). The audit with before and after images: [docs/design/2026-12-24-design-audit.md](../docs/design/2026-12-24-design-audit.md).

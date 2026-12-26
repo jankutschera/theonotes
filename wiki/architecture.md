@@ -1,6 +1,6 @@
 # Architecture
 
-Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets, app folders and guards. This page adds how the parts work together. Checked against commit 051160e2.
+Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets, app folders and guards. This page adds how the parts work together. Checked against commit 62e8f8ea.
 
 ## The parts
 
@@ -26,9 +26,19 @@ Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets
 |---|---|---|
 | iCloud | The shipped sync: private CloudKit database through `CKSyncEngine`, note contents encrypted on the device first | `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/`; only `CloudSync/Live/` talks to the real service |
 | Markdown folder | Mac only, off by default, two-way | `Packages/TheoNotesCore/Sources/TheoNotesCore/FolderSync/`, rules in [the design](../docs/roadmap/obsidian-folder-sync.md) |
-| Private server | Older client; never offered without a private config file | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/` |
+| Private server | Older client. Setup is offered only where the build setting `THEONOTES_SYNC_SETUP` is `YES` (Debug and Production; `NO` in Release). `config/private-sync.xcconfig` only sets the server host; without it the address is the reserved `https://sync.invalid` | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/`, `ReleaseFeatures.swift`, `project.yml`, `scripts/check-identities.sh` |
 
 The iCloud code reuses parts of `Sync/` (payloads, merge, attachments), so that folder is not dead code.
+
+### What syncs and what does not
+
+Rows of the `setting` table travel only if their key is on the allowlist inside the capture triggers: `hideMarkdown`, `showNoteCounts`, `autoSortTodos`, `showHeadingLevels`, `autocomplete`, `startNoteTemplate`, `tagPosition`, `noteSort` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncCaptureSchemaV2.swift`). Everything else is per device. Three 1.4 features are therefore per device on purpose:
+
+- saved searches (setting `savedSearches`, not on the list; PR 50),
+- the daily note template (`Packages/TheoNotesCore/Sources/TheoNotesCore/Templates/DailyNote.swift`, PR 48),
+- the formatting bar layout (Mac `UserDefaults`, iOS `MobilePreferences`; PR 44).
+
+Syncing one of them needs a migration of the capture triggers, not only a new key. Library folders opened with `--data-dir` are local only (see [testing.md](testing.md)).
 
 ## On-device intelligence
 
@@ -42,4 +52,6 @@ The iCloud code reuses parts of `Sync/` (payloads, merge, attachments), so that 
 | Command line or MCP text and schemas | `Fixtures/cli`, `Fixtures/mcp`, then `scripts/gen-automation-sources.py`; never edit the generated Swift |
 | Backups | [docs/backup-format.md](../docs/backup-format.md) |
 | Encryption or stored names | [docs/crypto-labels.md](../docs/crypto-labels.md) |
-| Release of the Mac app | `scripts/release-mac.sh`, `release-notes/` |
+| Release of the apps | [releasing.md](releasing.md) |
+| Run tests, avoid touching a real library | [testing.md](testing.md) |
+| Add an MCP tool, wording guards, unpublished documents | [conventions.md](conventions.md) |

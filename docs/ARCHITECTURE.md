@@ -48,7 +48,7 @@ The published Mac app updates itself with Sparkle 2 (`Apps/TheoNotesMac/Sources/
 
 ## Sync
 
-The shipped sync is iCloud: each library syncs through the user's private CloudKit database, with note contents encrypted on the device before upload. The apps also contain an older client for a private sync server; that server is not part of this repository, and a build without `config/private-sync.xcconfig` never offers it.
+The shipped sync is iCloud: each library syncs through the user's private CloudKit database, with note contents encrypted on the device before upload. The apps also contain an older client for a private sync server; that server is not part of this repository. Whether a build offers its setup is the build setting `THEONOTES_SYNC_SETUP` (`YES` in Debug and Production, `NO` in Release; `ReleaseFeatures.syncSetupAvailable`). `config/private-sync.xcconfig` only supplies the server host; without it the address is the reserved `https://sync.invalid`.
 
 ## Names you will meet
 
