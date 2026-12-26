@@ -159,8 +159,8 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
       configs:
         Debug:
           base:
@@ -210,8 +210,8 @@ targets:
         DEVELOPMENT_TEAM: $(THEONOTES_TEAM_ID)
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
       configs:
         Debug:
           base:
@@ -256,8 +256,8 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) THEONOTES_WIDGET_EXTENSION
       configs:
         Production:
@@ -339,8 +339,8 @@ targets:
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-FlatTheo AppIcon-Mark AppIcon-NightGlasses
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
   TheoNotesIOSShare:
     type: app-extension
     platform: iOS
@@ -363,8 +363,8 @@ targets:
         DEVELOPMENT_TEAM: $(THEONOTES_TEAM_ID)
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "1,2"
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
   TheoNotesIOSWidgets:
     type: app-extension
     platform: iOS
@@ -386,8 +386,8 @@ targets:
         DEVELOPMENT_TEAM: $(THEONOTES_TEAM_ID)
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "1,2"
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) THEONOTES_WIDGET_EXTENSION
   TheoNotesWatch:
     type: application
@@ -422,8 +422,8 @@ targets:
         DEVELOPMENT_TEAM: $(THEONOTES_TEAM_ID)
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
   TheoNotesWatchWidgets:
     type: app-extension
     platform: watchOS
@@ -444,8 +444,8 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
-        CURRENT_PROJECT_VERSION: "12"
-        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "1.4.0"
   TheoNotesWatchTests:
     type: bundle.unit-test
     platform: watchOS
