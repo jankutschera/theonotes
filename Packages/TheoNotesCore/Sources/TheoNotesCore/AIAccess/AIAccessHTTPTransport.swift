@@ -22,6 +22,22 @@ public enum AIAccessApprovalState: String, Equatable, Sendable {
     case waiting, approved, confirmed
 }
 
+/// What the service knows about the subscription of this account (`GET /v1/licence`).
+public struct AIAccessSubscription: Equatable, Sendable {
+    public enum State: String, Equatable, Sendable {
+        case active, ending, pastDue = "past_due", ended, revoked, none
+    }
+    public var state: State
+    /// Until when the subscription runs; nil when the service names no date.
+    public var until: Date?
+    /// When the shared copy is deleted; only present when it is scheduled for deletion.
+    public var deleteAfter: Date?
+
+    public init(state: State, until: Date?, deleteAfter: Date?) {
+        self.state = state; self.until = until; self.deleteAfter = deleteAfter
+    }
+}
+
 public struct AIAccessGrant: Equatable, Sendable, Decodable {
     public var id: String
     public var client: String
@@ -135,6 +151,10 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         case (409, "not_confirmed"): return .notConfirmed
         case (409, "connection_changed"): return .connectionChanged
         case (409, "inbox_not_empty"): return .inboxNotEmpty
+        case (400, "invalid_key"): return .invalidKey
+        case (404, "licence_unknown"): return .licenceUnknown
+        case (410, "licence_revoked"): return .licenceRevoked
+        case (409, "licence_move_limit"): return .licenceMoveLimit
         case (409, "version_conflict"):
             if let current = (body["current"] as? [String: Any]).flatMap(Self.row) { return .versionConflict(current: current) }
             return .rejected(code: code)
@@ -203,6 +223,34 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
     public func finish(code: String, keys: AIAccessKeys, epoch: Int) async throws {
         let k = keys.copyKey(epoch: epoch).withUnsafeBytes { Data($0).base64EncodedString() }
         _ = try await call("POST", "/v1/approve/finish", json: ["code": code, "k": k])
+    }
+
+    // MARK: Subscription key
+
+    /// Binds a subscription key to this account. The key is sent once and kept nowhere, not in an error either.
+    public func redeem(key: String) async throws -> AIAccessSubscription {
+        try Self.subscription(object(try await call("POST", "/v1/licence", json: ["key": key], ok: [200])))
+    }
+
+    /// The state the service holds. Any failure to read it (network, 429, 5xx) throws; it never means "ended".
+    public func subscription() async throws -> AIAccessSubscription {
+        try Self.subscription(object(try await call("GET", "/v1/licence", ok: [200])))
+    }
+
+    /// `until` and `deleteAfter` are ISO 8601 text; anything else is an answer this client does not understand.
+    static func subscription(_ o: [String: Any]) throws -> AIAccessSubscription {
+        guard let state = (o["state"] as? String).flatMap(AIAccessSubscription.State.init(rawValue:)) else { throw AIAccessTransportError.server(status: 200) }
+        func date(_ name: String) throws -> Date? {
+            guard let raw = o[name], !(raw is NSNull) else { return nil }
+            guard let text = raw as? String, let parsed = iso(text) else { throw AIAccessTransportError.server(status: 200) }
+            return parsed
+        }
+        return AIAccessSubscription(state: state, until: try date("until"), deleteAfter: try date("deleteAfter"))
+    }
+
+    private static func iso(_ text: String) -> Date? {
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        return (try? Date(text, strategy: fractional)) ?? (try? Date(text, strategy: Date.ISO8601FormatStyle()))
     }
 
     // MARK: Connections, inbox, account
