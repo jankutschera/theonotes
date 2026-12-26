@@ -382,9 +382,11 @@ extension SyncMaterializer {
         }
         guard let before = fingerprint(fd), before == row["fingerprint"] as String else { return nil }
         var hash = SHA256(), size: Int64 = 0
-        while let chunk = try file.read(upToCount: ChunkedCipher.chunkSize), !chunk.isEmpty {
+        while try autoreleasepool(invoking: {
+            guard let chunk = try file.read(upToCount: ChunkedCipher.chunkSize), !chunk.isEmpty else { return false }
             try Task.checkCancellation(); hash.update(data: chunk); size += Int64(chunk.count)
-        }
+            return true
+        }) {}
         let reopened = openat(directory, current.filename, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard reopened >= 0 else { return nil }; defer { close(reopened) }
         guard fingerprint(fd) == before, fingerprint(reopened) == before,

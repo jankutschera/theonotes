@@ -5,7 +5,7 @@ How to run the checks, how tests are kept away from a real library, and which te
 ## Running them
 
 - `scripts/test-all.sh` runs Swift tests, guards, editor unit and browser tests, the identity checks and `xcodebuild test`. It is long; CI runs only on releases and by hand ([decisions.md](decisions.md)), so run it locally before a pull request. Docs-only changes need only the guards below.
-- `xcodebuild test` starts the app as the test host, so it can open a window and take focus. Run it only on a machine you are not using.
+- `xcodebuild test` starts the app as the test host, but under a test it opens no window and no library: `isRunningUnitTests` in `Apps/TheoNotesMac/Sources/TheoNotesApp.swift` skips the startup in `AppDelegate`, the main window is suppressed, the Debug build is the dev identity, and `AppPaths` refuses the real library in a test run (next sections). 2026-12-26 run (PR 63): 1633 tests, one failure under load, `InfoPanelModelTests.testBacklinksAreReadInTheBackgroundOncePerChange`, which waits on a 3 s wall clock and passed alone (22 of 22).
 - Under heavy load (load average above 300) a few timing tests fail or time out on a cold start: `web/editor/test/export-render.test.ts` (500k-character budget), `web/editor/test/tables.test.ts` once, and nine e2e specs with 35 s timeouts. They pass on a quiet machine or when rerun alone (2026-12-26 run, `scripts/test-all.sh`).
 - If port 5174 is taken by another worktree, set the port variable that `web/editor/playwright.config.ts` documents.
 - Guards for a docs change: `python3 -I scripts/check-doc-paths.py wiki/*.md`, `scripts/name-guard.py --check`, `scripts/copy-guard.py`, `scripts/licence-headers.py --check`, and `scripts/oss/scan.py` on a `git archive` copy (inside a worktree it reports the `.git` pointer file).
@@ -28,9 +28,9 @@ Which library opens without `--data-dir` depends on the build's identity, which 
 
 For a check by hand, build Debug (`scripts/build.sh`) and start it, or the `theonotes` command line, with `--data-dir <temporary folder>` or `THEONOTES_DATA_DIR`. A library opened this way gets `syncPolicy: .localOnly` (`LibraryLaunch`), which stops iCloud and private-server sync. It does **not** stop folder sync: the Mac app starts it unconditionally (`app?.environment.folderSync.start()` in `Apps/TheoNotesMac/Sources/TheoNotesApp.swift`) and it reads its settings from the library's `FolderSync` folder. So never use a copy of a real library that has folder sync turned on, or delete its `FolderSync` folder first; a fresh temporary folder is safe. Never test against an installed Theo Notes.
 
-## `scripts/test-all.sh` cannot pass at present
+## State of `scripts/test-all.sh`
 
-The perf pass fails on every run on the memory test for the largest blob (peak growth 255 MiB against a 64 MiB limit; see "Open issues" in [bugs-and-fixes.md](bugs-and-fixes.md)), so the script ends with an error even when everything else is green. Run the remaining steps separately until it is fixed.
+Since PR 63 the perf memory test for the largest blob passes (the cause was a real memory bug, see [bugs-and-fixes.md](bugs-and-fixes.md)), and on 2026-12-26 every step of the script passed, on its own or on rerun, apart from the load-sensitive tests named on this page and the four gates below. Four timing gates of the perf pass failed at a load average of 500 to 900 and have **not** been confirmed on a quiet machine: `testPerfSearchOn10kNotes`, `testPerfListAllFieldsJSON10k`, `testPerfOutlineJSON500KB` and `testPerfSearchInJSON500KB`. Until they pass on a quiet Mac, treat a failure of exactly these four under load as unverified, not as a regression, and a pass as the only proof.
 
 ## Known unreliable tests
 

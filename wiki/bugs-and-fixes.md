@@ -2,6 +2,16 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## Checking a large blob held it all in memory (PR 63)
+
+- **Symptom:** `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` failed in the perf pass every time: the process footprint grew by 255 MiB for the largest blob (251 MiB) against a limit of 64 MiB.
+- **Cause:** a real bug, not the measurement. `SyncBlobLocation.verified` in `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift` read the file in 64 KiB chunks without an `autoreleasepool`. On a Swift concurrency thread nothing drains the pool, so every chunk stayed alive until the upload step ended. Evidence: footprint prints showed 20 MiB at the start, 272 MiB right after `verified`, and no growth in the part uploads that follow (those loops in `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/CloudBlobCache.swift` already use a pool per chunk). The same pattern was in `SyncAttachmentPreparer.hashFile` and in the fingerprint loop of `SyncMaterializer+Attachments.swift`.
+- **Fix:** one `autoreleasepool` per chunk in those three loops.
+- **Tests:** `ReadLoopMemoryTests` (128 MiB file, limit 48 MiB; perf pass only, because the footprint is process-wide): red before (124 MiB growth for `verified` and for `hashFile`), green after. The perf test passes again (2.8 s).
+- **History:** the test and the unpooled loop both first appear in the initial public commit (`5abfa174`, 2026-11-25) and no later commit touched either, so git history shows no earlier pass. Whether it passed before the history was squashed is not known.
+- **Pattern:** a loop that reads a file in chunks on a concurrency thread needs a pool per chunk.
+- **Still unconfirmed:** the four timing gates of the perf pass, see [testing.md](testing.md).
+
 ## `scripts/test-all.sh` stopped at a missing test (62e8f8ea, PR 60)
 
 - **Symptom:** the script died on the stage 2 rename test (`test_stage2_rename.py` in `scripts/tests`), a file that is not in this repository.
@@ -65,7 +75,6 @@ A second reviewer found two serious faults in the first version. Both read "coul
 
 ## Open issues
 
-- `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` (`CloudKitBlobTransferTests.swift`) fails every time in the perf pass of `scripts/test-all.sh`: peak footprint grew by 255 MiB against a 64 MiB limit (seen 2026-12-26 on 859b0028 plus this fix, twice, also when run alone). Not investigated.
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
 - Review findings that were put off: [codex-backlog.md](../docs/roadmap/codex-backlog.md).
 
