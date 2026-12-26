@@ -121,24 +121,28 @@ public final class AIAccessInbox: Sendable {
             try create(id: fallbackId, title: "Added by \(client)", text: block, tags: [], at: stamp)
             return
         }
-        let current = note.text
-        if TextNormalization.identical(current, new) { return }
-        let merged: String
-        if TextNormalization.identical(current, base) {
-            merged = new
-        } else {
-            switch ThreeWayMerge.merge(base: base, local: current, remote: new) {
-            case .clean(let text): merged = text
-            case .conflict: merged = current.contains(block) ? current : current + "\n\n" + block
-            }
-        }
-        guard merged != current else { return }
+        // Each attempt merges from the note it read and writes against that same revision, so an edit made in between is never overwritten.
+        var latest = note
         for _ in 0..<3 {
-            guard let latest = try store.note(id: noteId) else { return }
+            let current = latest.text
+            if TextNormalization.identical(current, new) { return }
+            let merged: String
+            if TextNormalization.identical(current, base) {
+                merged = new
+            } else {
+                switch ThreeWayMerge.merge(base: base, local: current, remote: new) {
+                case .clean(let text): merged = text
+                case .conflict: merged = current.contains(block) ? current : current + "\n\n" + block
+                }
+            }
+            if merged == current { return }
             do {
                 _ = try store.updateText(id: noteId, text: merged, expectedRevision: latest.revision, now: stamp)
                 return
-            } catch StoreError.revisionConflict { continue }
+            } catch StoreError.revisionConflict {
+                guard let again = try store.note(id: noteId), again.deletedAt == nil, !again.isLocked else { return }
+                latest = again
+            }
         }
         throw StoreError.revisionConflict(current: 0)
     }
