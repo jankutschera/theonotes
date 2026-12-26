@@ -17,6 +17,13 @@ public enum AIAccessTransportError: Error, Equatable, Sendable {
     case connectionChanged
     /// A key change was refused because inbox entries are still waiting (also leased ones).
     case inboxNotEmpty
+    /// The subscription key has the wrong format or signature.
+    case invalidKey
+    /// The service does not know the key yet; try again later.
+    case licenceUnknown
+    case licenceRevoked
+    /// The key is already in use on as many accounts as it allows.
+    case licenceMoveLimit
     case noScope
     /// The scope was changed by another device; carries the row now stored.
     case versionConflict(current: AIAccessScopeRow)

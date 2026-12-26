@@ -68,19 +68,28 @@ JSON `{"error": "<code>"}`. Codes by status:
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid_code`, `invalid_json`, `invalid_base64`, `invalid_id`, `invalid_ids`, `wrong_number` (with `triesLeft`) |
+| 400 | `invalid_code`, `invalid_key`, `invalid_json`, `invalid_base64`, `invalid_id`, `invalid_ids`, `wrong_number` (with `triesLeft`) |
 | 401 | `invalid_request` (signature, expiry or header problem), `replayed_request` (nonce already used); on the AI app's route `invalid_token` |
 | 402 | `subscription_required` |
-| 404 | `no_scope`, `unknown_code`, `not_found` |
-| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `connection_changed`, `inbox_not_empty`, `already_approved`, `not_ready` |
-| 410 | `start_again` |
+| 404 | `no_scope`, `unknown_code`, `not_found`, `licence_unknown` (the service does not know the subscription key yet: try again later) |
+| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `connection_changed`, `inbox_not_empty`, `licence_move_limit`, `already_approved`, `not_ready` |
+| 410 | `start_again`, `licence_revoked` |
 | 413 | `note_too_large`, `copy_too_large` |
 | 429 | `rate_limited`, also on account registration, approve and authorize; on the AI app's route a JSON-RPC error `rate_limited` |
 | 503 | `try_again` |
 
 `409` (except the ones above that name a state to repair), `429` and `503` mean "try again later". No error code ever makes the app delete or change a note. A device that cannot tell what happened does nothing and runs again later.
 
-Connections (`GET /v1/grants`, `DELETE /v1/grants/:id`) and `DELETE /v1/account` work without an active subscription, by design: a person can always remove access and delete the uploaded copy.
+Connections (`GET /v1/grants`, `DELETE /v1/grants/:id`), `DELETE /v1/account`, the subscription key calls below and the inbox (`POST /v1/inbox/claim`, `POST /v1/inbox/ack`) work without an active subscription, by design: a person can always remove access, delete the uploaded copy, enter a key and collect what AI apps wrote before the subscription ended. On the AI app's route a tool call answers a tool error `subscription_required` when the subscription has ended, so the AI app can tell the person.
+
+### Subscription key
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /v1/licence` (signed) | `{key}`, the subscription key as text | `200 {state, until}`; `400 invalid_key` (format or signature); `404 licence_unknown` (the service does not know the key yet: try again later); `410 licence_revoked`; `409 licence_move_limit` (the key is already used on as many accounts as it allows) |
+| `GET /v1/licence` (signed) | | `200 {state, until, deleteAfter}` |
+
+`state` is one of `active`, `ending`, `past_due`, `ended`, `revoked`, `none`. `until` and `deleteAfter` are ISO 8601 text in UTC (`2027-01-09T10:00:00Z`, fractional seconds allowed), not numbers; `until` is absent when the service names no date, and `deleteAfter` is present only when the shared copy is scheduled for deletion. A device that cannot read the answer (network error, timeout, `429`, `5xx`, an unknown state or a malformed date) keeps the last state it knew: none of these means "ended". The key is never written to a log, an error message or a test report.
 
 A request body over 2.5 MB is refused with `413`.
 
