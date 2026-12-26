@@ -16,7 +16,7 @@ Theo Notes is a native notes app for macOS and iOS: Swift 6 (strict concurrency)
 - No user-facing text names a medical condition (`scripts/copy-guard.py`).
 - Clean room: other notes apps are consulted for behaviour and interface facts only (command, flag, field and tool names, URL actions, Markdown syntax, shortcuts, exit codes). Do not copy their prose, icons, fonts, themes or sounds, and do not decompile or inspect its app or data.
 - Every new dependency is pinned exactly and its licence is recorded; it must be compatible with GPL-3.0.
-- `scripts/oss/scan.py` runs on every pull request and blocks private material, secrets and copied text.
+- `scripts/oss/scan.py` blocks private material, secrets and copied text. It is a step of `.github/workflows/ci.yml`, which runs only on releases and by hand, so run it locally before a pull request.
 
 ## Wiki
 
