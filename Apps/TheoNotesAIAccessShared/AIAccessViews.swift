@@ -158,11 +158,15 @@ struct AIAccessSettingsSections: View {
                 Text("All notes").tag(true)
             }
             if !sharesAll {
-                TextField("Only these tags", text: $onlyTags, prompt: Text("work, home/kids"))
-                    .autocorrectionDisabledCompat()
+                LabeledContent("Only these tags") {
+                    TextField("Only these tags", text: $onlyTags, prompt: Text("work, home/kids")).labelsHidden()
+                        .multilineTextAlignment(.trailing).autocorrectionDisabledCompat()
+                }
             }
-            TextField("Never these tags", text: $excludeTags, prompt: Text("private"))
-                .autocorrectionDisabledCompat()
+            LabeledContent("Never these tags") {
+                TextField("Never these tags", text: $excludeTags, prompt: Text("private")).labelsHidden()
+                    .multilineTextAlignment(.trailing).autocorrectionDisabledCompat()
+            }
             if model.conflict != nil {
                 Label("Changed on another device. The choice above is the one saved there; change it again if you want something else.",
                       systemImage: "arrow.triangle.2.circlepath")
@@ -296,6 +300,22 @@ struct AIAccessApprovalView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        scrolling
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.appBecameActive() } } else if phase == .background { keepPollingInBackground() }
+        }
+    }
+
+    /// Large text must scroll on the phone; on the Mac the window takes the height of its content.
+    @ViewBuilder private var scrolling: some View {
+        #if os(iOS)
+        ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+        #else
+        content
+        #endif
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch model.approval {
             case .none: EmptyView().onAppear(perform: close)
@@ -309,9 +329,6 @@ struct AIAccessApprovalView: View {
         }
         .padding(24)
         .frame(maxWidth: 480, alignment: .leading)
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.appBecameActive() } } else if phase == .background { keepPollingInBackground() }
-        }
     }
 
     private var review: some View {
