@@ -67,6 +67,8 @@
 	<string>$(THEONOTES_CLOUDKIT_CONTAINER)</string>
 	<key>THEONOTES_ICloudSyncAvailable</key>
 	<string>$(THEONOTES_ICLOUD_SYNC)</string>
+	<key>THEONOTES_AIAccessAvailable</key>
+	<string>$(THEONOTES_AI_ACCESS)</string>
 	<key>THEONOTES_PrivateSyncHost</key>
 	<string>$(THEONOTES_PRIVATE_SYNC_HOST)</string>
 	<key>THEONOTES_SyncSetupAvailable</key>

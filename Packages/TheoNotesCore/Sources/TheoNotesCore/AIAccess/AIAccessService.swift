@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
+import CryptoKit
 import Foundation
 
 /// Everything the settings screens ask of the service; `AIAccessHTTPTransport` is the real one.
@@ -28,4 +29,14 @@ extension SettingKey where Value == Int {
 extension SettingKey where Value == String {
     /// A random install id for inbox leases (not secret).
     public static var aiAccessDevice: SettingKey<String> { .init("aiAccessDevice", default: "") }
+}
+
+/// Where AI access gets the library seed: the one iCloud sync keeps in the Keychain for this library's account.
+public enum AIAccessSeedSource {
+    /// Keys from the seed of the library's sync account, or nil while there is none on this device (sync never set up,
+    /// or the seed not here yet). `seed` reads the Keychain item for an account id.
+    public static func keys(accountId: String?, seed: (String) throws -> Data?) -> AIAccessKeys? {
+        guard let accountId, let data = try? seed(accountId), data.count == 32 else { return nil }
+        return AIAccessKeys(seed: SymmetricKey(data: data))
+    }
 }

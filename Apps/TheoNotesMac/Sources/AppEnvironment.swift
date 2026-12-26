@@ -27,6 +27,8 @@ final class AppEnvironment: ObservableObject {
     let syncSetupAvailable: Bool
     private let syncServices: MacSyncServices
     /// Settings ▸ Folder Sync; starts nothing while the setting is off.
+    /// AI access from anywhere; made on first use, so a build without the feature never makes it.
+    lazy var aiAccess = AIAccessHost(database: database, store: store)
     lazy var folderSync = FolderSyncController(store: store, paths: paths, notifier: notifier)
     lazy var sync = MacSyncController(
         library: self, policy: syncPolicy, available: syncSetupAvailable, services: syncServices)

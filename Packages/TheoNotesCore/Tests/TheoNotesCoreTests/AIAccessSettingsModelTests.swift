@@ -167,6 +167,16 @@ private final class ModelBundleToken {}
         #expect(rig.model.scopeVersion == 3)
     }
 
+    @Test func keysComeFromTheSyncSeedOnlyWhenThereIsOne() throws {
+        let seed = Data((0..<32).map { UInt8($0) })
+        let keys = try #require(AIAccessSeedSource.keys(accountId: "acct") { $0 == "acct" ? seed : nil })
+        #expect(keys.accountId == AIAccessKeys(seed: AIAccessKeysTests.seed).accountId)
+        #expect(AIAccessSeedSource.keys(accountId: nil) { _ in seed } == nil)
+        #expect(AIAccessSeedSource.keys(accountId: "other") { $0 == "acct" ? seed : nil } == nil)
+        #expect(AIAccessSeedSource.keys(accountId: "acct") { _ in Data(count: 5) } == nil)
+        #expect(AIAccessSeedSource.keys(accountId: "acct") { _ in throw AIAccessTransportError.network } == nil)
+    }
+
     @Test func tagsAreReadFromTypedText() {
         #expect(AIAccessSettingsModel.tags(from: "#ai, work  #Ideas/new\n") == ["ai", "work", "Ideas/new"])
         #expect(AIAccessSettingsModel.tags(from: " , ,") == [])

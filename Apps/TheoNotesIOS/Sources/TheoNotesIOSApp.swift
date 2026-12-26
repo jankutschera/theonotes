@@ -138,9 +138,14 @@ struct TheoNotesIOSApp: App {
                 MobileNoteSceneRoot(library: library, address: $address, onURL: { url in
                     if url.scheme == WidgetRoutes.scheme, url.host == "widget" {
                         handleWidgetURL(url, library: library)
+                    } else if AIAccessAvailability.isAvailable(), library.aiAccess.receive(url) {
+                        // theonotes://ai-approve: the sheet below shows it; a build without AI access never gets here.
                     } else { Task { await callbacks?.handle(url) } }
                 })
                     .id(ObjectIdentifier(library))
+                    .sheet(isPresented: Binding(get: { AIAccessAvailability.isAvailable() && library.aiAccess.presenting }, set: { library.aiAccess.presenting = $0 })) {
+                        AIAccessApprovalScreen(host: library.aiAccess, close: {}).presentationDetents([.medium, .large])
+                    }
                     .environment(cloud)
                     .environment(captureRouter)
                     #if DEBUG
