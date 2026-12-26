@@ -203,6 +203,7 @@ class Scanner:
         self.email_skip = Globs(cfg["email_skip_paths"])
         self.personal = [re.compile(p) for p in cfg["personal_patterns"]]
         self.cloudflare = [re.compile(p) for p in cfg["cloudflare_patterns"]]
+        self.cloudflare_skip = Globs(cfg.get("cloudflare_skip_paths", []))
         self.team = [re.compile(p) for p in cfg["team_id_patterns"]]
         self.team_skip = Globs(cfg["team_id_skip_paths"])
         self.large_ok = Globs(cfg["large_file_ok"])
@@ -286,7 +287,8 @@ class Scanner:
         self.regex_lines("bear-text", rel, bear_text, starts, self.bear)
         self.regex_lines("secret-pattern", rel, text, starts, self.secrets)
         self.regex_lines("personal-marker", rel, text, starts, self.personal)
-        self.regex_lines("cloudflare-id", rel, text, starts, self.cloudflare)
+        if not self.cloudflare_skip.match(rel):
+            self.regex_lines("cloudflare-id", rel, text, starts, self.cloudflare)
         if not self.team_skip.match(rel):
             self.regex_lines("team-id", rel, text, starts, self.team)
         if not self.email_skip.match(rel):
