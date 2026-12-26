@@ -46,13 +46,19 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Blocked thread pool (c2f904a0, PR 2):** a test waited on a semaphore inside `Task.detached` and starved the shared pool on a small runner. Use a plain `Thread` for work that blocks.
 - **Text recognition (55575b75):** Vision fails on GitHub's macOS virtual machines, so those tests are skipped where a probe image cannot be read.
 
+## `scripts/test-all.sh` stopped at a missing test
+
+- **Symptom:** the script died on the stage 2 rename test (`test_stage2_rename.py` in `scripts/tests`), a file that is not in this repository.
+- **Cause:** on purpose, not by accident. The test belongs to the private one-time rename (the `stage2-rename.py` script, also private); `scripts/oss/manifest.json` excludes both from the public export, and `scripts/name-guard.py` lists them as its own files. The call stayed in `test-all.sh`. The name check itself is still covered by `test_name_guard.py` and `name-guard.py --check`, which remain in the script. Every other file the script calls exists.
+- **Fix:** the call is removed.
+- **Running it:** `xcodebuild test` starts the app as the test host, so it can open a window and take focus; run it only on a machine you are not using. Under heavy load (load average above 300) a few timing tests fail or time out on a cold start: `web/editor/test/export-render.test.ts` (500k-character budget), `web/editor/test/tables.test.ts` once, and nine e2e specs with 35 s timeouts. They pass on a quiet machine or when rerun alone. If port 5174 is taken by another worktree, set `BAERCHEN_E2E_PORT`.
+
 ## Open issues
 
-- `scripts/test-all.sh` calls `test_stage2_rename.py` in `scripts/tests`, which is not in this repository, so the script stops there. Run the remaining lines one by one.
+- `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` (`CloudKitBlobTransferTests.swift`) fails every time in the perf pass of `scripts/test-all.sh`: peak footprint grew by 255 MiB against a 64 MiB limit (seen 2026-12-26 on 859b0028 plus this fix, twice, also when run alone). Not investigated.
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
 - Review findings that were put off: [codex-backlog.md](../docs/roadmap/codex-backlog.md).
 
 ## Stale docs
 
-- `AGENTS.md` says `scripts/oss/scan.py` runs on every pull request. It is a step of `.github/workflows/ci.yml`, which since PR 40 runs only on releases and by hand. Run it locally.
-- `docs/roadmap/on-device-ai.md` says 1.4 is in progress with two pull requests to come; both are merged (PR 47, PR 49). It also describes a content hash per note, while `SemanticIndex.swift` stores a stamp of revision and modified time.
+None known. The two stale statements found on 2026-12-26 (the `scan.py` sentence in `AGENTS.md`, and the status and content hash in `docs/roadmap/on-device-ai.md`) are corrected.

@@ -1,6 +1,6 @@
 # On-device AI: related-by-meaning search and title suggestions
 
-Status: in progress (1.4). Two pull requests: semantic search, then title suggestions. Nothing here leaves the device: no network call, no account, no third-party model, no telemetry.
+Status: built in 1.4. Semantic search (PR 47) and title suggestions (PR 49) are merged. Nothing here leaves the device: no network call, no account, no third-party model, no telemetry.
 
 ## Goals
 
@@ -24,13 +24,13 @@ NaturalLanguage covers a fixed set of languages (English, German, French, Spanis
 A rebuildable cache, separate from the notes database, so no schema change and no migration:
 
 - File: `<library folder>/SemanticIndex.sqlite` (GRDB, its own file). Deleting it is always safe; the app rebuilds it.
-- Table `entry(noteId, hash, language, vector)`: `hash` is a SHA-256 prefix of title and text, `vector` is a unit-length Float32 array. Table `meta` keeps the embedder id (OS major version); a different id drops and rebuilds the index.
+- Table `entry(noteId, stamp, language, vector)`: `stamp` is the note's revision and modified time (milliseconds), `vector` is a unit-length Float32 array. Table `meta` keeps the embedder id (OS major version); a different id drops and rebuilds the index.
 - The index is not part of backups, exports, sync or the Spotlight index. It holds numbers derived from note text, never the text.
 - Locked notes are never embedded. A note that is locked, trashed or deleted loses its row at the next sync. The note list never shows a row the library query would not show: results are intersected with the scope's own query.
 
 ## Indexing
 
-- Runs after launch and after every library change, in a utility-priority task, incrementally: only notes whose hash changed are embedded; unchanged notes cost one hash.
+- Runs after launch and after every library change, in a utility-priority task, incrementally: only notes whose stamp changed are embedded; unchanged notes cost one stamp comparison.
 - A note is embedded as up to six chunks (title plus the first ~3,000 characters), mean-pooled and normalised.
 - Batches of 50 notes are committed, so a quit in the middle loses nothing. The task is cancelled when the setting is turned off or the library closes; turning the setting off deletes the file.
 - The CLI and MCP server only read the index; only the app builds it.
@@ -47,7 +47,7 @@ Measured by unit test and estimate for 20,000 notes at 512 dimensions:
 
 - Index memory ~40 MB (Float32); loaded lazily on the first related search, dropped on low memory or when the setting is turned off.
 - A query is one embedding (~1 ms) plus 20,000 dot products (~10 ms with vDSP): well inside the 80 ms search debounce.
-- First full build is minutes of background work at utility priority and is resumable; later syncs are hashing only.
+- First full build is minutes of background work at utility priority and is resumable; later syncs only compare stamps.
 
 ## Privacy
 
