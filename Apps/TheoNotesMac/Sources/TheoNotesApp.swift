@@ -239,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             DispatchQueue.main.async { Thread.sleep(forTimeInterval: DiagnosticsDebugHooks.hangSeconds) }
         }
         app?.environment.startSync()
+        if AIAccessAvailability.isAvailable() { Task { await app?.environment.aiAccess.trigger(.launch) } }
         app?.environment.startIntelligence()
         app?.environment.folderSync.start()
         app?.environment.startDailyBackups() // M8 Task 15: the daily database snapshot
@@ -250,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             MainActor.assumeIsolated {
                 self?.catchUpReminders()
                 self?.app?.environment.applicationDidBecomeActive()
+                if AIAccessAvailability.isAvailable() { Task { await self?.app?.environment.aiAccess.trigger(.foreground) } }
             }
         }
         CopyAsMenuPlacement.install() // M8 Task 14: Edit ▸ Copy As right after Copy

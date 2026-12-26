@@ -14,6 +14,7 @@ import UIKit
 @MainActor @Observable
 final class AIAccessHost {
     private(set) var model: AIAccessSettingsModel?
+    private(set) var scheduler: AIAccessScheduler?
     /// Shown instead of the settings while there is no key on this device.
     private(set) var needsSync = false
     /// An approval link was opened and its sheet (iPhone, iPad) or window (Mac) is up.
@@ -22,14 +23,19 @@ final class AIAccessHost {
     @ObservationIgnored private let database: AppDatabase
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let infoDictionary: [String: Any]?
+    /// How this library's own sync stands; the apps set it to the iCloud sync's state, the default is "no sync".
+    @ObservationIgnored var gate: any AIAccessSyncGate
+    @ObservationIgnored private var watcher: AIAccessSaveWatcher?
 
     /// `infoDictionary` is the build's: tests pass one without the switch to see the hidden state.
-    init(database: AppDatabase, store: NoteStore, infoDictionary: [String: Any]? = Bundle.main.infoDictionary) {
-        self.database = database; self.store = store; self.infoDictionary = infoDictionary
+    init(database: AppDatabase, store: NoteStore, infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
+         gate: any AIAccessSyncGate = AIAccessNoSyncGate()) {
+        self.database = database; self.store = store; self.infoDictionary = infoDictionary; self.gate = gate
     }
 
     /// Makes the model when the build offers AI access and this device holds the sync key. Safe to call again.
-    func prepare() async {
+    /// `refresh` is false for the scheduler's runs: they must not contact the service on their own.
+    func prepare(refresh: Bool = true) async {
         guard model == nil, AIAccessAvailability.isAvailable(infoDictionary: infoDictionary) else { return }
         let seeds = KeychainCloudKeySeedStore(namespace: "ai-access")
         let account = try? CloudSyncStore(database: database).keyState().accountId
@@ -38,7 +44,17 @@ final class AIAccessHost {
         let service = AIAccessHTTPTransport(baseURL: AIAccessAvailability.baseURL(), keys: keys)
         let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, subscription: AIAccessAvailability.subscription())
         model = made
-        await made.refresh()
+        let subscription = AIAccessAvailability.subscription()
+        let scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, subscription: subscription, gate: gate, work: made)
+        self.scheduler = scheduler
+        watcher = AIAccessSaveWatcher(db: database) { Task { @MainActor in scheduler.noteSaved() } }
+        if refresh { await made.refresh() }
+    }
+
+    /// Launch, foreground or background refresh. A build without the feature does nothing; neither does a device without the key.
+    @discardableResult func trigger(_ reason: AIAccessScheduler.Trigger) async -> Bool {
+        await prepare(refresh: false)
+        return await scheduler?.trigger(reason) ?? false
     }
 
     /// A `theonotes://ai-approve` link: ignored in a build without the feature.
@@ -377,3 +393,6 @@ struct AIAccessApprovalView: View {
     }
 }
 #endif
+
+/// Lets a main-actor object be read from the closures of `AIAccessICloudGate`, which read it only on the main actor.
+struct UncheckedSendable<Value>: @unchecked Sendable { let value: Value }

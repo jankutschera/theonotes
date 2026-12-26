@@ -139,9 +139,18 @@ public final class AIAccessSettingsModel {
 
     /// The notes written by AI apps first, then the copy.
     public func syncNow() async {
+        await applyInbox()
+        await reconcileCopy()
+    }
+
+    public func applyInbox() async {
+        guard isOn else { return }
+        do { try await inbox(epoch: epoch).apply() } catch { fail(error) }
+    }
+
+    public func reconcileCopy() async {
         guard isOn else { return }
         do {
-            try await inbox(epoch: epoch).apply()
             let report = try await reconciler(epoch: epoch).run()
             tooLarge = report.tooLarge
             if report.tooLarge { message = Self.tooLargeText }
