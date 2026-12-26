@@ -9,6 +9,8 @@ import GRDB
 public protocol AIAccessWork: AnyObject {
     func applyInbox() async
     func reconcileCopy() async
+    /// Whether the subscription is active; asks the service at most once a day.
+    func subscriptionActive() async -> Bool
 }
 
 extension AIAccessSettingsModel: AIAccessWork {}
@@ -83,7 +85,6 @@ public final class AIAccessScheduler {
 
     private let available: Bool
     private let isOn: @MainActor () -> Bool
-    private let subscription: any AIAccessSubscription
     private let gate: any AIAccessSyncGate
     private let work: any AIAccessWork
     private let now: @Sendable () -> Date
@@ -93,10 +94,10 @@ public final class AIAccessScheduler {
     private var running = false
     private var again = false
 
-    public init(available: Bool, isOn: @escaping @MainActor () -> Bool, subscription: any AIAccessSubscription, gate: any AIAccessSyncGate,
+    public init(available: Bool, isOn: @escaping @MainActor () -> Bool, gate: any AIAccessSyncGate,
                 work: any AIAccessWork, now: @escaping @Sendable () -> Date = { Date() },
                 sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
-        self.available = available; self.isOn = isOn; self.subscription = subscription; self.gate = gate; self.work = work
+        self.available = available; self.isOn = isOn; self.gate = gate; self.work = work
         self.now = now; self.sleep = sleep
     }
 
@@ -136,7 +137,7 @@ public final class AIAccessScheduler {
         if running { again = true; return false }
         running = true
         defer { running = false }
-        guard await subscription.isActive() else { return false }
+        guard await work.subscriptionActive() else { return false }
         var ran = false
         repeat {
             switch await gate.status() {

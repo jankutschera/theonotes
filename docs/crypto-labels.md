@@ -44,6 +44,16 @@ other implementation. The wire protocol is in [ai-access-protocol.md](ai-access-
 | `aiVersion` | `notes-ai-version:1` | HMAC context of a note version | every note looks changed and is uploaded again once |
 | `aiInbox` | `notes-ai-inbox:1` | hash input of the note id derived from an inbox id | two devices stop agreeing on the id, so one written note becomes two |
 
+## Keychain items of AI access
+
+Two Keychain service names, neutral and versioned (`AIAccessKeychainItem`). They are not part of any ciphertext, but a
+change loses the item on every device that holds it.
+
+| Service | Kind | Holds | Rule |
+|---|---|---|---|
+| `theonotes-ai-device-key:1` | this device only | 32 random bytes: the library seed of a Mac without iCloud sync | made once, never overwritten (`SecItemAdd` only); removed only when AI access is turned off and iCloud sync's key is there to replace it |
+| `theonotes-ai-subscription-key:1` | iCloud-synced Keychain | the subscription key as text | replaced when the person enters a new key; never written to a log, an error or the library |
+
 ## Why they are frozen
 
 - AAD and HKDF inputs are part of the ciphertext's contract. AES-GCM refuses data whose AAD differs by

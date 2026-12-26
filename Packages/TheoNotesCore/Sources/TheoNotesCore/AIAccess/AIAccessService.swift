@@ -12,6 +12,8 @@ public protocol AIAccessService: AIAccessTransport, AIAccessInboxTransport, AIAc
     func grants() async throws -> [AIAccessGrant]
     func revoke(grantId: String) async throws
     func turnOff() async throws
+    func redeem(key: String) async throws -> AIAccessSubscription
+    func subscription() async throws -> AIAccessSubscription
 }
 
 extension AIAccessHTTPTransport: AIAccessService {}
@@ -27,6 +29,8 @@ extension SettingKey where Value == Int {
 }
 
 extension SettingKey where Value == String {
+    /// The last subscription state this device saw (JSON, `AIAccessLicence`); never the key itself.
+    public static var aiAccessLicence: SettingKey<String> { .init("aiAccessLicence", default: "") }
     /// A random install id for inbox leases (not secret).
     public static var aiAccessDevice: SettingKey<String> { .init("aiAccessDevice", default: "") }
 }

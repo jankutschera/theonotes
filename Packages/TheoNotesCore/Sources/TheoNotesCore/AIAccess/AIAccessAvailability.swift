@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// Whether this build offers AI access from anywhere, where the service is, and how the device learns of a
-/// subscription. A build that does not offer it shows no settings, schedules nothing, contacts no address and
+/// Whether this build offers AI access from anywhere and where the service is. A build that does not offer it shows no settings, schedules nothing, contacts no address and
 /// ignores `theonotes://ai-approve`.
 public enum AIAccessAvailability {
     /// Info.plist key written from the build setting `THEONOTES_AI_ACCESS`.
@@ -25,7 +24,6 @@ public enum AIAccessAvailability {
     /// The address of the service. One constant; only the dev-identity app can point somewhere else.
     public static let serviceURL = URL(string: "https://ai.theonotes.app")!
     public static let addressEnvironmentKey = "THEONOTES_AI_ACCESS_URL"
-    public static let fakeSubscriptionEnvironmentKey = "THEONOTES_AI_ACCESS_FAKE_SUBSCRIPTION"
 
     /// `serviceURL`, or in the dev-identity app the address named by the environment (https, or http for this Mac only).
     public static func baseURL(identity: AppIdentity = .current, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
@@ -34,11 +32,6 @@ public enum AIAccessAvailability {
         let local = host == "localhost" || host == "127.0.0.1"
         guard url.scheme == "https" || (url.scheme == "http" && local) else { return serviceURL }
         return url
-    }
-
-    /// Without a payment path, only the dev-identity app can say "active".
-    public static func subscription(identity: AppIdentity = .current, environment: [String: String] = ProcessInfo.processInfo.environment) -> any AIAccessSubscription {
-        AIAccessFixedSubscription(active: identity == .dev && environment[fakeSubscriptionEnvironmentKey] == "1")
     }
 
     /// An approval code as the service writes it: 8 characters of `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
@@ -58,15 +51,4 @@ public enum AIAccessAvailability {
               isValidApprovalCode(code) else { return nil }
         return code
     }
-}
-
-/// How the device learns that the person has an active subscription. Not decided yet: this is the one seam.
-public protocol AIAccessSubscription: Sendable {
-    func isActive() async -> Bool
-}
-
-public struct AIAccessFixedSubscription: AIAccessSubscription {
-    public var active: Bool
-    public init(active: Bool) { self.active = active }
-    public func isActive() async -> Bool { active }
 }

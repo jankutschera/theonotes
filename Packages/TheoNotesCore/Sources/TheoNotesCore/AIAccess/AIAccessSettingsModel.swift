@@ -15,6 +15,10 @@ public final class AIAccessSettingsModel {
     public static let requirementText = "AI access requires an active subscription."
     public static let tooLargeText = "Too large to share all; choose fewer tags."
     public static let tryAgainText = "Could not reach the service. Try again in a few minutes."
+    public static let checkNoteText = "Can't check right now."
+    public static let invalidKeyText = "This is not a valid key. Copy it again from your email."
+    /// The subscription is asked for at most once a day outside the settings.
+    public nonisolated static let checkEvery: TimeInterval = 86_400
     /// The number lives five minutes on the service.
     public nonisolated static let numberLife: TimeInterval = 300
 
@@ -48,6 +52,16 @@ public final class AIAccessSettingsModel {
 
     /// Set while this device knows of no active subscription.
     public private(set) var requirement: String?
+    /// The last state of the subscription the service reported; kept when a check fails.
+    public private(set) var subscription: AIAccessSubscription?
+    /// "Can't check right now." after a check that failed; the state above is then the last known one.
+    public private(set) var checkNote: String?
+    /// What went wrong with the key the person pasted, in words for a person.
+    public private(set) var keyProblem: String?
+    /// Called once when the subscription first becomes ended.
+    public var onEnded: (@MainActor () -> Void)?
+    /// Called after AI access was turned off here; the app lets go of a key of this device that sync could replace.
+    public var onTurnedOff: (@MainActor () -> Void)?
     public private(set) var isOn = false
     public private(set) var epoch = 1
     public private(set) var scope = AIAccessScope(allNotes: false, onlyTags: [], excludeTags: [])
@@ -68,19 +82,135 @@ public final class AIAccessSettingsModel {
     private let store: NoteStore
     private let service: any AIAccessService
     private let keys: AIAccessKeys
-    private let subscription: any AIAccessSubscription
+    private let licenceKeys: any AIAccessSecretStore
     private let settings: Settings
     private let now: @Sendable () -> Date
     private let pause: @Sendable (TimeInterval) async throws -> Void
     private var keyTask: Task<Int, Error>?
 
-    public init(db: AppDatabase, store: NoteStore, service: any AIAccessService, keys: AIAccessKeys, subscription: any AIAccessSubscription,
+    public init(db: AppDatabase, store: NoteStore, service: any AIAccessService, keys: AIAccessKeys, licenceKeys: any AIAccessSecretStore = AIAccessMemorySecret(),
                 now: @escaping @Sendable () -> Date = { Date() },
                 pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
-        self.db = db; self.store = store; self.service = service; self.keys = keys; self.subscription = subscription
+        self.db = db; self.store = store; self.service = service; self.keys = keys; self.licenceKeys = licenceKeys
         self.settings = Settings(db: db); self.now = now; self.pause = pause
         isOn = (try? settings.value(.aiAccessOn)) ?? false
         epoch = (try? settings.value(.aiAccessEpoch)) ?? 1
+        if let remembered = licence() { subscription = remembered.subscription }
+        requirement = isEntitled ? nil : Self.requirementText
+    }
+
+    // MARK: Subscription
+
+    /// What the device remembers between runs: the last answer of the service, never the key.
+    private struct Licence: Codable {
+        var state: String
+        var until: Date?
+        var deleteAfter: Date?
+        var checkedAt: Date
+        var endedNotified = false
+        var subscription: AIAccessSubscription? {
+            AIAccessSubscription.State(rawValue: state).map { AIAccessSubscription(state: $0, until: until, deleteAfter: deleteAfter) }
+        }
+    }
+
+    private func licence() -> Licence? {
+        guard let text = try? settings.value(.aiAccessLicence), !text.isEmpty else { return nil }
+        return try? JSONDecoder().decode(Licence.self, from: Data(text.utf8))
+    }
+
+    /// An active, ending or past-due subscription whose date has not passed.
+    public var isEntitled: Bool {
+        guard let subscription else { return false }
+        switch subscription.state {
+        case .active, .ending, .pastDue: return subscription.until.map { $0 > now() } ?? true
+        case .ended, .revoked, .none: return false
+        }
+    }
+
+    /// The line under the heading when there is a subscription; nil when there is none.
+    public var subscriptionLine: String? {
+        guard let s = subscription else { return nil }
+        func day(_ d: Date?) -> String? { d.map { $0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_US"))) } }
+        switch s.state {
+        case .none: return nil
+        case .active: return day(s.until).map { "Active until \($0)" } ?? "Active"
+        case .ending: return day(s.until).map { "Ends on \($0)" } ?? "Ends soon"
+        case .pastDue: return day(s.until).map { "Payment failed. Access runs until \($0)." } ?? "Payment failed."
+        case .ended, .revoked:
+            let ended = day(s.until).map { "Ended on \($0)." } ?? "Ended."
+            return day(s.deleteAfter).map { "\(ended) The copy on our server is deleted on \($0)." } ?? ended
+        }
+    }
+
+    /// "Manage subscription" shows for every state but none.
+    public var canManageSubscription: Bool { subscription.map { $0.state != .none } ?? false }
+
+    private func adopt(_ new: AIAccessSubscription, checked: Bool) {
+        let before = licence()
+        let wasEnded = before?.subscription.map { $0.state == .ended || $0.state == .revoked }
+        let isEnded = new.state == .ended || new.state == .revoked
+        var notified = before?.endedNotified ?? false
+        subscription = new; checkNote = nil
+        requirement = isEntitled ? nil : Self.requirementText
+        if !isEnded { notified = false }
+        if isEnded, wasEnded == false, !notified { notified = true; onEnded?() }
+        let record = Licence(state: new.state.rawValue, until: new.until, deleteAfter: new.deleteAfter,
+                             checkedAt: checked ? now() : (before?.checkedAt ?? now()), endedNotified: notified)
+        if let data = try? JSONEncoder().encode(record), let text = String(data: data, encoding: .utf8) { try? settings.set(.aiAccessLicence, to: text) }
+    }
+
+    /// Asks the service for the subscription. Outside the settings that is at most once a day, unless `force`. A failed
+    /// check (network, 429, 5xx) keeps the last known state: it never means "ended".
+    public func checkSubscription(force: Bool = false) async {
+        if !force, let at = licence()?.checkedAt, now().timeIntervalSince(at) < Self.checkEvery { return }
+        do {
+            var answer = try await service.subscription()
+            // A new account (another key, or sync turned on) starts without a subscription: bind the stored key again.
+            if answer.state == .none, let key = storedKey(), (try? await service.redeem(key: key)) != nil {
+                answer = (try? await service.subscription()) ?? answer
+            }
+            adopt(answer, checked: true)
+        } catch { checkNote = Self.checkNoteText }
+    }
+
+    /// Whether the subscription is active, for the scheduler.
+    public func subscriptionActive() async -> Bool {
+        await checkSubscription()
+        return isEntitled
+    }
+
+    /// Spaces and line breaks around and inside the pasted text do no harm.
+    public nonisolated static func cleanKey(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+
+    /// Binds a pasted subscription key to this account, keeps it in the synced Keychain and shows the service's answer.
+    public func enterKey(_ pasted: String) async {
+        keyProblem = nil
+        let key = Self.cleanKey(pasted)
+        guard !key.isEmpty else { keyProblem = Self.invalidKeyText; return }
+        busy = true; defer { busy = false }
+        do {
+            let first = try await service.redeem(key: key)
+            try? licenceKeys.remove()
+            try? licenceKeys.add(Data(key.utf8))
+            adopt((try? await service.subscription()) ?? first, checked: true)
+        } catch { keyProblem = Self.keyText(for: error) }
+    }
+
+    private func storedKey() -> String? {
+        guard let data = (try? licenceKeys.read()) ?? nil else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func keyText(for error: Error) -> String {
+        switch error {
+        case AIAccessTransportError.invalidKey: return invalidKeyText
+        case AIAccessTransportError.licenceUnknown: return "This key is not known yet. Try again in a minute."
+        case AIAccessTransportError.licenceRevoked: return "This subscription was refunded."
+        case AIAccessTransportError.licenceMoveLimit: return "This key was moved too often. Try again later or write to hello@theonotes.app."
+        case AIAccessTransportError.licenceEnded: return "This key belongs to a subscription that has ended."
+        case AIAccessTransportError.licenceNotNewer: return "Your current subscription runs longer. Nothing was changed."
+        default: return tryAgainText
+        }
     }
 
     // MARK: Loading
@@ -90,8 +220,8 @@ public final class AIAccessSettingsModel {
     public func refresh() async {
         isOn = (try? settings.value(.aiAccessOn)) ?? false
         epoch = (try? settings.value(.aiAccessEpoch)) ?? 1
-        let active = await subscription.isActive()
-        requirement = active ? nil : Self.requirementText
+        await checkSubscription(force: true)
+        let active = isEntitled
         guard isOn else { return }
         // A person whose subscription ended can still see and end connections.
         if !active { grants = (try? await service.grants()) ?? []; return }
@@ -100,7 +230,7 @@ public final class AIAccessSettingsModel {
             try adopt(row)
             try await loadSize()
             grants = try await service.grants()
-        } catch { fail(error) }
+        } catch { await fail(error) }
     }
 
     private func adopt(_ row: AIAccessScopeRow) throws {
@@ -117,7 +247,7 @@ public final class AIAccessSettingsModel {
     // MARK: Turning on, the scope, the copy
 
     public func turnOn() async {
-        guard await subscription.isActive() else { requirement = Self.requirementText; return }
+        guard isEntitled else { requirement = Self.requirementText; return }
         requirement = nil
         busy = true; defer { busy = false }
         do {
@@ -134,7 +264,7 @@ public final class AIAccessSettingsModel {
             isOn = true; message = nil
             await syncNow()
             grants = (try? await service.grants()) ?? []
-        } catch { fail(error) }
+        } catch { await fail(error) }
     }
 
     /// The notes written by AI apps first, then the copy.
@@ -145,37 +275,54 @@ public final class AIAccessSettingsModel {
 
     public func applyInbox() async {
         guard isOn else { return }
-        do { try await inbox(epoch: epoch).apply() } catch { fail(error) }
+        await recovering { try await self.inbox(epoch: self.epoch).apply() }
     }
 
     public func reconcileCopy() async {
         guard isOn else { return }
-        do {
-            let report = try await reconciler(epoch: epoch).run()
-            tooLarge = report.tooLarge
-            if report.tooLarge { message = Self.tooLargeText }
-            try await loadSize()
-        } catch { fail(error) }
+        await recovering {
+            let report = try await self.reconciler(epoch: self.epoch).run()
+            self.tooLarge = report.tooLarge
+            if report.tooLarge { self.message = Self.tooLargeText }
+            try await self.loadSize()
+        }
+    }
+
+    /// Runs `operation`. When the key was changed on another device, loads scope and epoch again and tries once more; only
+    /// a failure after that shows a message.
+    private func recovering(_ operation: () async throws -> Void) async {
+        do { try await operation() } catch AIAccessTransportError.epochMismatch {
+            do { try await reload(); try await operation() } catch { await fail(error) }
+        } catch { await fail(error) }
+    }
+
+    private func reload() async throws {
+        guard let row = try await service.scope() else { try markOff(); return }
+        try adopt(row)
+        try await loadSize()
     }
 
     public func saveScope(_ new: AIAccessScope) async {
         guard isOn else { return }
         busy = true; defer { busy = false }
-        do {
-            switch try await reconciler(epoch: epoch).changeScope(new, basedOn: scopeVersion) {
+        var saved = false
+        await recovering {
+            switch try await self.reconciler(epoch: self.epoch).changeScope(new, basedOn: self.scopeVersion) {
             case .saved(let version):
-                scope = new; scopeVersion = version; conflict = nil; tooLarge = false; message = nil
-                await syncNow()
+                self.scope = new; self.scopeVersion = version; self.conflict = nil; self.tooLarge = false; self.message = nil
+                saved = true
             case .conflict(let current, let version):
-                scope = current; scopeVersion = version; conflict = current
+                self.scope = current; self.scopeVersion = version; self.conflict = current
             }
-        } catch { fail(error) }
+        }
+        if saved { await syncNow() }
     }
 
-    /// Tags as the person types them: separated by commas or spaces, with or without `#`.
+    /// Tags as the person types them: separated by commas, semicolons or line breaks, never by spaces (a tag can have several
+    /// words), with or without `#`.
     public nonisolated static func tags(from text: String) -> [String] {
-        let separators = CharacterSet(charactersIn: ",;").union(.whitespacesAndNewlines)
-        return text.components(separatedBy: separators).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#")) }.filter { !$0.isEmpty }
+        let noise = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "#"))
+        return text.components(separatedBy: CharacterSet(charactersIn: ",;\n\r")).map { $0.trimmingCharacters(in: noise) }.filter { !$0.isEmpty }
     }
 
     // MARK: Approval
@@ -189,7 +336,7 @@ public final class AIAccessSettingsModel {
 
     public func approve(write: Bool) async {
         guard case .review(let code) = approval else { return }
-        guard await subscription.isActive() else { requirement = Self.requirementText; approval = .none; return }
+        guard isEntitled else { requirement = Self.requirementText; approval = .none; return }
         busy = true; defer { busy = false }
         do {
             let got = try await service.approve(code: code, write: write)
@@ -239,7 +386,7 @@ public final class AIAccessSettingsModel {
     // MARK: Connections, turning off, key change
 
     public func disconnect(grantId: String) async {
-        do { try await service.revoke(grantId: grantId); grants = try await service.grants() } catch { fail(error) }
+        do { try await service.revoke(grantId: grantId); grants = try await service.grants() } catch { await fail(error) }
     }
 
     public func turnOff() async {
@@ -247,7 +394,8 @@ public final class AIAccessSettingsModel {
         do {
             try await service.turnOff()
             try markOff()
-        } catch { fail(error) }
+            onTurnedOff?()
+        } catch { await fail(error) }
     }
 
     private func markOff() throws {
@@ -267,7 +415,7 @@ public final class AIAccessSettingsModel {
         let newEpoch: Int
         do { newEpoch = try await task.value } catch {
             if task.isCancelled { return }
-            fail(error); return
+            await fail(error); return
         }
         // Past this point the service holds the new key: finish the job even if the person cancels now.
         await Task { @MainActor [self] in await finishKeyChange(newEpoch) }.value
@@ -286,7 +434,7 @@ public final class AIAccessSettingsModel {
             }
             grants = []
             await syncNow()
-        } catch { fail(error) }
+        } catch { await fail(error) }
     }
 
     // MARK: Helpers
@@ -306,13 +454,17 @@ public final class AIAccessSettingsModel {
         return id
     }
 
-    private func fail(_ error: Error) { message = Self.text(for: error) }
+    private func fail(_ error: Error) async {
+        message = Self.text(for: error)
+        // A 402 means the service does not see a subscription: ask for the state now, whatever the last check was.
+        if case AIAccessTransportError.subscriptionRequired = error { await checkSubscription(force: true) }
+    }
 
     static func text(for error: Error) -> String {
         switch error {
         case AIAccessTransportError.subscriptionRequired: return requirementText
         case AIAccessTransportError.tooLarge, AIAccessTransportError.noteTooLarge: return tooLargeText
-        case AIAccessTransportError.epochMismatch: return "The key was changed on another device. Close this screen and open it again."
+        case AIAccessTransportError.epochMismatch: return "The key was changed on another device. Try again in a moment."
         case let e as AIAccessInboxError: return e.errorDescription ?? tryAgainText
         default: return tryAgainText
         }

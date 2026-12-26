@@ -19,6 +19,11 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     private var _changeKeys = 0
     private var _grants: [AIAccessGrant] = []
     private var _revoked: [String] = []
+    private var _licenceCalls = 0
+    private var _redeemed: [String] = []
+    private var _answer: Result<AIAccessSubscription, AIAccessTransportError> = .success(AIAccessSubscription(state: .none, until: nil, deleteAfter: nil))
+    private var _redeemAnswer: Result<AIAccessSubscription, AIAccessTransportError> = .success(AIAccessSubscription(state: .none, until: nil, deleteAfter: nil))
+    private var _putFailure: (error: AIAccessTransportError, times: Int)?
     var approval = AIAccessApproval(client: "Claude", redirectHost: "claude.ai", started: 1_800_000_000, number: "123456")
 
     init(server: FakeAIAccessServer = FakeAIAccessServer(), inbox: FakeInboxServer = FakeInboxServer()) { self.server = server; self.inbox = inbox }
@@ -29,6 +34,12 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     var turnOffs: Int { lock.withLock { _turnOffs } }
     var changeKeys: Int { lock.withLock { _changeKeys } }
     var revoked: [String] { lock.withLock { _revoked } }
+    var licenceCalls: Int { lock.withLock { _licenceCalls } }
+    var redeemed: [String] { lock.withLock { _redeemed } }
+    func answer(_ r: Result<AIAccessSubscription, AIAccessTransportError>) { lock.withLock { _answer = r } }
+    func redeemAnswer(_ r: Result<AIAccessSubscription, AIAccessTransportError>) { lock.withLock { _redeemAnswer = r } }
+    /// The next `n` uploads fail with `error`.
+    func failPuts(_ error: AIAccessTransportError, times n: Int) { lock.withLock { _putFailure = (error, n) } }
     func setState(_ s: AIAccessApprovalState) { lock.withLock { _state = s } }
     func setGrants(_ g: [AIAccessGrant]) { lock.withLock { _grants = g } }
     private func count() { lock.withLock { _calls += 1 } }
@@ -37,7 +48,13 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func putScope(_ row: AIAccessScopeRow, ifVersion: Int) async throws -> Int { count(); return try await server.writeScope(row, ifVersion: ifVersion) }
     func versions() async throws -> (epoch: Int, scopeVersion: Int, notes: [String: String], bytes: Int) { count(); return await server.listVersions() }
     func put(id: String, v: String, iv: Data, ct: Data, epoch: Int, scopeVersion: Int) async throws {
-        count(); try await server.putNote(id: id, v: v, iv: iv, ct: ct, epoch: epoch, scopeVersion: scopeVersion)
+        count()
+        let failure: AIAccessTransportError? = lock.withLock {
+            guard let f = _putFailure, f.times > 0 else { return nil }
+            _putFailure = (f.error, f.times - 1); return f.error
+        }
+        if let failure { throw failure }
+        try await server.putNote(id: id, v: v, iv: iv, ct: ct, epoch: epoch, scopeVersion: scopeVersion)
     }
     func delete(id: String, scopeVersion: Int) async throws { count(); try await server.deleteNote(id: id, scopeVersion: scopeVersion) }
     func claimInbox(device: String, max: Int) async throws -> [AIAccessInboxItem] { count(); return try await inbox.claim(device: device, max: max) }
@@ -49,6 +66,13 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func finish(code: String, keys: AIAccessKeys, epoch: Int) async throws { count(); lock.withLock { _finishes.append((code, epoch)) } }
     func grants() async throws -> [AIAccessGrant] { count(); return lock.withLock { _grants } }
     func revoke(grantId: String) async throws { count(); lock.withLock { _revoked.append(grantId) } }
+    func redeem(key: String) async throws -> AIAccessSubscription {
+        lock.withLock { _licenceCalls += 1; _redeemed.append(key) }
+        let r = lock.withLock { _redeemAnswer }
+        if case .success(let s) = r { lock.withLock { _answer = .success(s) } }
+        return try r.get()
+    }
+    func subscription() async throws -> AIAccessSubscription { lock.withLock { _licenceCalls += 1 }; return try lock.withLock { _answer }.get() }
     func turnOff() async throws { count(); lock.withLock { _turnOffs += 1 }; await server.dropScope() }
 }
 
@@ -59,19 +83,22 @@ struct ModelRig {
     let clock = FakeClock()
     let model: AIAccessSettingsModel
 
+    let licenceKeys = AIAccessMemorySecret()
+    static let ends = Date(timeIntervalSince1970: 1_900_000_000)
+
     init(active: Bool = true, service: FakeAIAccessService = FakeAIAccessService(), seed: SymmetricKey = AIAccessKeysTests.seed) throws {
         self.service = service
+        if active { service.answer(.success(AIAccessSubscription(state: .active, until: Self.ends, deleteAfter: nil))) }
         device = try AIAccessDevice(server: service.server, seed: seed)
         let clock = self.clock
-        model = AIAccessSettingsModel(db: device.db, store: device.store, service: service, keys: AIAccessKeys(seed: seed),
-                                      subscription: AIAccessFixedSubscription(active: active),
+        model = AIAccessSettingsModel(db: device.db, store: device.store, service: service, keys: AIAccessKeys(seed: seed), licenceKeys: licenceKeys,
                                       now: { clock.now }, pause: { clock.sleep($0) })
     }
 }
 
 private final class ModelBundleToken {}
 
-@MainActor @Suite struct AIAccessSettingsModelTests {
+@MainActor @Suite(.serialized) struct AIAccessSettingsModelTests {
     static let code = "ABCD2345"
 
     private func connected() async throws -> ModelRig {
@@ -91,7 +118,8 @@ private final class ModelBundleToken {}
         await rig.model.approve(write: false)
         #expect(rig.model.requirement == "AI access requires an active subscription.")
         #expect(rig.model.isOn == false)
-        #expect(rig.service.calls == 0)
+        #expect(rig.service.calls == 0, "only the subscription is asked, nothing of the copy")
+        #expect(rig.service.licenceCalls == 1)
     }
 
     @Test func theBuildFlagIsOffUnlessTheBuildSaysYes() {
@@ -123,13 +151,6 @@ private final class ModelBundleToken {}
         // Plain http only for this Mac.
         #expect(AIAccessAvailability.baseURL(identity: .dev, environment: [AIAccessAvailability.addressEnvironmentKey: "http://example.org"]) == AIAccessAvailability.serviceURL)
         #expect(AIAccessAvailability.serviceURL.absoluteString == "https://ai.theonotes.app")
-    }
-
-    @Test func onlyTheDevIdentityCanFakeASubscription() async {
-        let env = [AIAccessAvailability.fakeSubscriptionEnvironmentKey: "1"]
-        #expect(await AIAccessAvailability.subscription(identity: .production, environment: env).isActive() == false)
-        #expect(await AIAccessAvailability.subscription(identity: .dev, environment: [:]).isActive() == false)
-        #expect(await AIAccessAvailability.subscription(identity: .dev, environment: env).isActive() == true)
     }
 
     // MARK: Turning on and the scope
@@ -178,7 +199,9 @@ private final class ModelBundleToken {}
     }
 
     @Test func tagsAreReadFromTypedText() {
-        #expect(AIAccessSettingsModel.tags(from: "#ai, work  #Ideas/new\n") == ["ai", "work", "Ideas/new"])
+        #expect(AIAccessSettingsModel.tags(from: "#ai, work; #Ideas/new\n") == ["ai", "work", "Ideas/new"])
+        // A tag may have several words: only commas, semicolons and line breaks separate tags.
+        #expect(AIAccessSettingsModel.tags(from: "#my private#, work\n  Ideas / New  ") == ["my private", "work", "Ideas / New"])
         #expect(AIAccessSettingsModel.tags(from: " , ,") == [])
     }
 
@@ -335,7 +358,7 @@ private final class ModelBundleToken {}
         _ = try await rig.service.inbox.claim(device: "other", max: 1)
         let refusing = RefusingService(base: rig.service)
         let model = AIAccessSettingsModel(db: rig.device.db, store: rig.device.store, service: refusing, keys: AIAccessKeys(seed: AIAccessKeysTests.seed),
-                                          subscription: AIAccessFixedSubscription(active: true), now: { rig.clock.now }, pause: { rig.clock.sleep($0) })
+                                          now: { rig.clock.now }, pause: { rig.clock.sleep($0) })
         await model.refresh()
         await model.changeKey()
         #expect(model.message == "Notes from AI apps are still being delivered. Try again in a few minutes.")
@@ -350,7 +373,7 @@ private final class ModelBundleToken {}
         let refusing = RefusingService(base: rig.service)
         let gate = Gate()
         let model = AIAccessSettingsModel(db: rig.device.db, store: rig.device.store, service: refusing, keys: AIAccessKeys(seed: AIAccessKeysTests.seed),
-                                          subscription: AIAccessFixedSubscription(active: true), now: { rig.clock.now },
+                                          now: { rig.clock.now },
                                           pause: { _ in await gate.open(); try await Task.sleep(nanoseconds: 60_000_000_000) })
         await model.refresh()
         let run = Task { await model.changeKey() }
@@ -384,6 +407,8 @@ final class RefusingService: AIAccessService, @unchecked Sendable {
     func grants() async throws -> [AIAccessGrant] { try await base.grants() }
     func revoke(grantId: String) async throws { try await base.revoke(grantId: grantId) }
     func turnOff() async throws { try await base.turnOff() }
+    func redeem(key: String) async throws -> AIAccessSubscription { try await base.redeem(key: key) }
+    func subscription() async throws -> AIAccessSubscription { try await base.subscription() }
 }
 
 actor Gate {

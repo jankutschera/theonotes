@@ -12,6 +12,9 @@ import TheoNotesCore
 /// A service with nothing behind it, for drawing the screens.
 private final class StillService: AIAccessService, @unchecked Sendable {
     var row: AIAccessScopeRow?
+    var standing = AIAccessSubscription(state: .active, until: Date().addingTimeInterval(200 * 86_400), deleteAfter: nil)
+    func redeem(key: String) async throws -> AIAccessSubscription { standing }
+    func subscription() async throws -> AIAccessSubscription { standing }
     func scope() async throws -> AIAccessScopeRow? { row }
     func putScope(_ row: AIAccessScopeRow, ifVersion: Int) async throws -> Int { self.row = AIAccessScopeRow(version: ifVersion + 1, epoch: row.epoch, iv: row.iv, ct: row.ct); return ifVersion + 1 }
     func versions() async throws -> (epoch: Int, scopeVersion: Int, notes: [String: String], bytes: Int) { (1, row?.version ?? 0, ["a": "1", "b": "2", "c": "3"], 18_000) }
@@ -33,13 +36,15 @@ private final class StillService: AIAccessService, @unchecked Sendable {
 
 @MainActor
 @Suite struct AIAccessScreensTests {
-    private func model() async throws -> AIAccessSettingsModel {
+    private func model(standing: AIAccessSubscription? = nil, turnOn: Bool = true) async throws -> AIAccessSettingsModel {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("TheoNotesAIScreens-\(UUID().uuidString)", isDirectory: true)
         let env = try AppEnvironment(paths: AppPaths(root: root))
         let keys = AIAccessKeys(seed: SymmetricKey(data: Data(repeating: 7, count: 32)))
-        let model = AIAccessSettingsModel(db: env.database, store: env.store, service: StillService(), keys: keys, subscription: AIAccessFixedSubscription(active: true))
+        let service = StillService()
+        if let standing { service.standing = standing }
+        let model = AIAccessSettingsModel(db: env.database, store: env.store, service: service, keys: keys, licenceKeys: AIAccessMemorySecret())
         await model.refresh()
-        await model.turnOn()
+        if turnOn { await model.turnOn() }
         return model
     }
 
@@ -88,6 +93,38 @@ private final class StillService: AIAccessService, @unchecked Sendable {
             await m.approve(write: false)
             try render(AIAccessApprovalView(model: m, close: {}), width: 420, name: "mac-number-\(tag)", dark: dark)
             m.cancelApproval()
+        }
+    }
+
+    private func host(_ model: AIAccessSettingsModel) throws -> AIAccessHost {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("TheoNotesAIHost-\(UUID().uuidString)", isDirectory: true)
+        let env = try AppEnvironment(paths: AppPaths(root: root))
+        let host = AIAccessHost(database: env.database, store: env.store, infoDictionary: [:])
+        host.use(model: model)
+        return host
+    }
+
+    @Test func subscriptionStatesRender() async throws {
+        let day: TimeInterval = 86_400
+        let until = Date().addingTimeInterval(200 * day)
+        let states: [(String, AIAccessSubscription?)] = [
+            ("none", AIAccessSubscription(state: .none, until: nil, deleteAfter: nil)),
+            ("active", AIAccessSubscription(state: .active, until: until, deleteAfter: nil)),
+            ("past-due", AIAccessSubscription(state: .pastDue, until: Date().addingTimeInterval(9 * day), deleteAfter: nil)),
+            ("ended", AIAccessSubscription(state: .ended, until: Date().addingTimeInterval(-3 * day), deleteAfter: Date().addingTimeInterval(27 * day))),
+        ]
+        for (name, standing) in states {
+            let m = try await model(standing: standing, turnOn: false)
+            let h = try host(m)
+            for dark in [false, true] {
+                try render(Form { AIAccessSettingsSections(host: h) }.formStyle(.grouped), width: 500, name: "mac-subscription-\(name)-\(dark ? "dark" : "light")", dark: dark)
+            }
+        }
+        let m = try await model(standing: AIAccessSubscription(state: .none, until: nil, deleteAfter: nil), turnOn: false)
+        var pasted = "ABCD-EFGH-IJKL"
+        await m.enterKey("not a key")
+        for dark in [false, true] {
+            try render(AIAccessKeySheet(model: m, text: Binding(get: { pasted }, set: { pasted = $0 }), close: {}), width: 440, name: "mac-key-\(dark ? "dark" : "light")", dark: dark)
         }
     }
 }

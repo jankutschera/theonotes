@@ -45,6 +45,9 @@ final class FakeWork: AIAccessWork {
     private(set) var entered = false
     func applyInbox() async { entered = true; await hold?.wait(); steps.append("inbox") }
     func reconcileCopy() async { steps.append("reconcile") }
+    var active = true
+    private(set) var asked = 0
+    func subscriptionActive() async -> Bool { asked += 1; return active }
 }
 
 /// A sync gate the test opens by hand.
@@ -68,21 +71,16 @@ actor FakeGate: AIAccessSyncGate {
     func giveUp() { gaveUp = true; waiting.forEach { $0.resume(returning: false) }; waiting = [] }
 }
 
-struct CountingSubscription: AIAccessSubscription {
-    let box: Box
-    final class Box: @unchecked Sendable { let lock = NSLock(); var asked = 0; var active = true }
-    func isActive() async -> Bool { box.lock.withLock { box.asked += 1; return box.active } }
-}
-
-@MainActor @Suite struct AIAccessSchedulerTests {
+@MainActor @Suite(.serialized) struct AIAccessSchedulerTests {
     let clock = VirtualClock()
     let work = FakeWork()
 
     private func scheduler(available: Bool = true, on: Bool = true, active: Bool = true, gate: any AIAccessSyncGate = AIAccessNoSyncGate(),
-                           box: CountingSubscription.Box = .init()) -> AIAccessScheduler {
-        box.active = active
+                           work: FakeWork? = nil) -> AIAccessScheduler {
+        let work = work ?? self.work
+        work.active = active
         let clock = self.clock
-        return AIAccessScheduler(available: available, isOn: { on }, subscription: CountingSubscription(box: box), gate: gate, work: work,
+        return AIAccessScheduler(available: available, isOn: { on }, gate: gate, work: work,
                                  now: { clock.now }, sleep: { await clock.sleep($0) })
     }
 
@@ -150,11 +148,11 @@ struct CountingSubscription: AIAccessSubscription {
     }
 
     @Test func nothingRunsAndNothingIsAskedWithoutASubscriptionOrWithAIAccessOffOrInABuildWithoutIt() async {
-        let box = CountingSubscription.Box()
         let gate = FakeGate(.iCloud)
-        #expect(await scheduler(active: false, gate: gate, box: box).trigger(.launch) == false)
-        #expect(await scheduler(on: false, gate: gate, box: CountingSubscription.Box()).trigger(.launch) == false)
-        let hidden = scheduler(available: false, gate: gate, box: CountingSubscription.Box())
+        #expect(await scheduler(active: false, gate: gate).trigger(.launch) == false)
+        #expect(work.asked == 1)
+        #expect(await scheduler(on: false, gate: gate, work: FakeWork()).trigger(.launch) == false)
+        let hidden = scheduler(available: false, gate: gate, work: FakeWork())
         #expect(await hidden.trigger(.launch) == false)
         hidden.noteSaved()
         await settle()
@@ -162,7 +160,7 @@ struct CountingSubscription: AIAccessSubscription {
         await hidden.idle()
         #expect(work.steps.isEmpty)
         #expect(await gate.waits == 0)
-        #expect(box.asked == 1, "only the subscription check of the first scheduler")
+        #expect(work.asked == 1, "only the subscription check of the first scheduler")
     }
 
     @Test func aSaveDuringARunIsNotLost() async {

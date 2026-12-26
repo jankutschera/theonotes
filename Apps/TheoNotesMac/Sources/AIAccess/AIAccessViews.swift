@@ -4,6 +4,7 @@
 import Observation
 import SwiftUI
 import TheoNotesCore
+import UserNotifications
 
 /// Holds the model of AI access for one library, made when it is first needed. In a build without the feature nothing here
 /// is ever made: the settings do not show it, and an approval link finds no host to hand its code to.
@@ -11,43 +12,89 @@ import TheoNotesCore
 final class AIAccessHost {
     private(set) var model: AIAccessSettingsModel?
     private(set) var scheduler: AIAccessScheduler?
-    /// Shown instead of the settings while there is no key on this device.
-    private(set) var needsSync = false
-    /// An approval link was opened and its sheet (iPhone, iPad) or window (Mac) is up.
+    /// Shown instead of the settings while there is no key on this device, in words for a person.
+    private(set) var waiting: String?
+    /// An approval link was opened and its window is up.
     var presenting = false
 
     @ObservationIgnored private let database: AppDatabase
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let infoDictionary: [String: Any]?
-    /// How this library's own sync stands; the apps set it to the iCloud sync's state, the default is "no sync".
+    @ObservationIgnored private let ownKey: any AIAccessSecretStore
+    @ObservationIgnored private let licenceKeys: any AIAccessSecretStore
+    /// How this library's own sync stands; the app sets it to the iCloud sync's state, the default is "no sync".
     @ObservationIgnored var gate: any AIAccessSyncGate
     @ObservationIgnored private var watcher: AIAccessSaveWatcher?
 
     /// `infoDictionary` is the build's: tests pass one without the switch to see the hidden state.
     init(database: AppDatabase, store: NoteStore, infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
-         gate: any AIAccessSyncGate = AIAccessNoSyncGate()) {
+         gate: any AIAccessSyncGate = AIAccessNoSyncGate(),
+         ownKey: any AIAccessSecretStore = AIAccessKeychainItem.deviceKey(),
+         licenceKeys: any AIAccessSecretStore = AIAccessKeychainItem.subscriptionKey()) {
         self.database = database; self.store = store; self.infoDictionary = infoDictionary; self.gate = gate
+        self.ownKey = ownKey; self.licenceKeys = licenceKeys
     }
 
     /// Tests and previews bring their own model.
     func use(model: AIAccessSettingsModel) { self.model = model }
 
-    /// Makes the model when the build offers AI access and this device holds the sync key. Safe to call again.
-    /// `refresh` is false for the scheduler's runs: they must not contact the service on their own.
+    private let seeds = KeychainCloudKeySeedStore(namespace: "ai-access")
+
+    private func resolve() -> AIAccessKeySource.Resolution {
+        let sync = CloudSyncStore(database: database)
+        let account = try? sync.keyState().accountId
+        return AIAccessKeySource.resolve(syncOn: (try? sync.backend()) == .cloudkit, accountId: account,
+                                         syncSeed: { try self.seeds.seed(accountId: $0) }, own: ownKey)
+    }
+
+    /// Makes the model when the build offers AI access and this device has a key: the one iCloud sync shares, or its own
+    /// (a Mac without sync makes one on first use). An existing model is refreshed, so opening the settings always reads
+    /// the service again. `refresh` is false for the scheduler's runs: they must not contact the service on their own.
     func prepare(refresh: Bool = true) async {
-        guard model == nil, AIAccessAvailability.isAvailable(infoDictionary: infoDictionary) else { return }
-        let seeds = KeychainCloudKeySeedStore(namespace: "ai-access")
-        let account = try? CloudSyncStore(database: database).keyState().accountId
-        guard let keys = AIAccessSeedSource.keys(accountId: account, seed: { try seeds.seed(accountId: $0) }) else { needsSync = true; return }
-        needsSync = false
-        let service = AIAccessHTTPTransport(baseURL: AIAccessAvailability.baseURL(), keys: keys)
-        let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, subscription: AIAccessAvailability.subscription())
-        model = made
-        let subscription = AIAccessAvailability.subscription()
-        let scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, subscription: subscription, gate: gate, work: made)
-        self.scheduler = scheduler
-        watcher = AIAccessSaveWatcher(db: database) { Task { @MainActor in scheduler.noteSaved() } }
-        if refresh { await made.refresh() }
+        guard AIAccessAvailability.isAvailable(infoDictionary: infoDictionary) else { return }
+        if let model { if refresh { await model.refresh() }; return }
+        switch resolve() {
+        case .waitingForSync:
+            waiting = "Waiting for iCloud sync to bring the key of your other devices. This can take a minute."
+            return
+        case .unavailable:
+            waiting = "The Keychain of this Mac is not available."
+            return
+        case .keys(let keys, _):
+            waiting = nil
+            let service = AIAccessHTTPTransport(baseURL: AIAccessAvailability.baseURL(), keys: keys)
+            let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, licenceKeys: licenceKeys)
+            made.onEnded = { Self.tellThatItEnded() }
+            made.onTurnedOff = { [weak self] in self?.turnedOff() }
+            model = made
+            let scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, gate: gate, work: made)
+            self.scheduler = scheduler
+            watcher = AIAccessSaveWatcher(db: database) { Task { @MainActor in scheduler.noteSaved() } }
+            if refresh { await made.refresh() }
+        }
+    }
+
+    /// A device that uses its own key stays on it until AI access is turned off. If iCloud sync's key is here by then, the
+    /// own key is let go, so the next turn-on uses the sync key. Without it the own key stays: a new one would be a new account.
+    private func turnedOff() {
+        let sync = CloudSyncStore(database: database)
+        if (try? sync.backend()) == .cloudkit, let account = (try? sync.keyState().accountId) ?? nil, ((try? seeds.seed(accountId: account)) ?? nil) != nil {
+            try? ownKey.remove()
+        }
+        watcher?.stop(); watcher = nil; scheduler = nil; model = nil
+        Task { await prepare() }
+    }
+
+    /// One notification when the subscription first ends, only where the app may already show notifications.
+    private static func tellThatItEnded() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "AI access has ended"
+            content.body = "Your subscription has ended. The copy of your notes on our server will be deleted."
+            center.add(UNNotificationRequest(identifier: "ai-access-ended", content: content, trigger: nil))
+        }
     }
 
     /// Launch, foreground or background refresh. A build without the feature does nothing; neither does a device without the key.
@@ -78,6 +125,50 @@ enum AIAccessControl {
     static let cancel = "ai-access-cancel"
     static let number = "ai-access-number"
     static let code = "ai-access-code"
+    static let enterKey = "ai-access-enter-key"
+    static let keyField = "ai-access-key-field"
+    static let useKey = "ai-access-use-key"
+}
+
+enum AIAccessLinks {
+    static let learnMore = URL(string: "https://theonotes.app/ai/")!
+    static let manage = URL(string: "https://theonotes.app/plus/manage/")!
+}
+
+/// The field for pasting a subscription key. The key goes to the service and into the Keychain, nowhere else.
+struct AIAccessKeySheet: View {
+    let model: AIAccessSettingsModel
+    @Binding var text: String
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Enter subscription key").font(.headline)
+            Text("Paste the key from your email. Spaces and line breaks do no harm.").foregroundStyle(.secondary)
+            TextField("Subscription key", text: $text, axis: .vertical)
+                .lineLimit(3...6)
+                .font(.system(.body, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier(AIAccessControl.keyField)
+            if let problem = model.keyProblem {
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
+            HStack {
+                if model.busy { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+                Button("Use Key") {
+                    Task { await model.enterKey(text); if model.keyProblem == nil { text = ""; close() } }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.busy || AIAccessSettingsModel.cleanKey(text).isEmpty)
+                .accessibilityIdentifier(AIAccessControl.useKey)
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+    }
 }
 
 // MARK: Settings
@@ -90,17 +181,36 @@ struct AIAccessSettingsSections: View {
     @State private var sharesAll = false
     @State private var confirmingTurnOff = false
     @State private var confirmingKeyChange = false
+    @State private var enteringKey = false
+    @State private var pastedKey = ""
 
     var body: some View {
         Group {
-            if let model = host.model { content(model) } else if host.needsSync {
+            if let model = host.model { content(model) } else if let waiting = host.waiting {
                 Section("AI access from anywhere") {
-                    Text("Turn on iCloud sync first. AI access uses the key your devices already share.")
-                        .foregroundStyle(.secondary)
+                    Text(waiting).foregroundStyle(.secondary)
                 }
             }
         }
         .task { await host.prepare() }
+    }
+
+    /// The subscription: the requirement and the key field, or its state and a link to manage it.
+    @ViewBuilder private func subscription(_ model: AIAccessSettingsModel) -> some View {
+        if let line = model.subscriptionLine {
+            Label(line, systemImage: model.isEntitled ? "checkmark.seal" : "exclamationmark.circle").foregroundStyle(.secondary)
+        } else if let requirement = model.requirement {
+            Label(requirement, systemImage: "lock").foregroundStyle(.secondary)
+        }
+        if let note = model.checkNote { Text(note).font(.callout).foregroundStyle(.secondary) }
+        if !model.isEntitled {
+            Button("Enter subscription key") { pastedKey = ""; enteringKey = true }
+                .accessibilityIdentifier(AIAccessControl.enterKey)
+            if !model.canManageSubscription {
+                Link("Learn more", destination: AIAccessLinks.learnMore)
+            }
+        }
+        if model.canManageSubscription { Link("Manage subscription", destination: AIAccessLinks.manage) }
     }
 
     @ViewBuilder private func content(_ model: AIAccessSettingsModel) -> some View {
@@ -112,9 +222,7 @@ struct AIAccessSettingsSections: View {
                 }))
                 .disabled(model.busy || (model.requirement != nil && !model.isOn))
                 .accessibilityIdentifier(AIAccessControl.toggle)
-            if let requirement = model.requirement {
-                Label(requirement, systemImage: "lock").foregroundStyle(.secondary)
-            }
+            subscription(model)
             if let message = model.message {
                 Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
@@ -126,6 +234,7 @@ struct AIAccessSettingsSections: View {
                 notes is kept on our server.
                 """)
         }
+        .sheet(isPresented: $enteringKey) { AIAccessKeySheet(model: model, text: $pastedKey, close: { enteringKey = false }) }
         .confirmationDialog("Turn off AI access and delete the copy?", isPresented: $confirmingTurnOff, titleVisibility: .visible) {
             Button("Turn Off and Delete Copy", role: .destructive) { Task { await model.turnOff() } }
                 .accessibilityIdentifier(AIAccessControl.turnOff)
@@ -261,13 +370,13 @@ struct AIAccessApprovalScreen: View {
             } else if let model = host.model {
                 if case .none = model.approval { note(model.message ?? "Nothing to approve. Start connecting again from Claude or ChatGPT.") }
                 else { AIAccessApprovalView(model: model, close: finish) }
-            } else if host.needsSync {
-                note("Turn on iCloud sync first. AI access uses the key your devices already share.")
+            } else if let waiting = host.waiting {
+                note(waiting)
             } else {
                 ProgressView().padding(40)
             }
         }
-        .task { await host.prepare() }
+        .task { await host.prepare(refresh: false) }
     }
 
     private func finish() { host.presenting = false; close() }

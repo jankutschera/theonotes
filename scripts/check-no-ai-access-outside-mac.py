@@ -12,8 +12,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = {"TheoNotes", "TheoNotesMacTests"}
-# Core code is shared with every app; it stays. App-level types, the build switch and the link are what must not appear.
-FORBIDDEN = re.compile(r"AIAccess(Host|Settings|Approval|Window|Scheduler|Views)|THEONOTES_AI_ACCESS|THEONOTES_AIAccessAvailable|ai-approve")
+# Core code is shared with every app; it stays, and the guard reads only the files each target compiles. Any name of AI
+# access (screens, scheduler, subscription key, own key), its build switch, its approval link and its Keychain services is
+# forbidden there.
+FORBIDDEN = re.compile(r"AIAccess|THEONOTES_AI_ACCESS|ai-approve|theonotes-ai-(device|subscription)-key")
 
 
 def targets(text):

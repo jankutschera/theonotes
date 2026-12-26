@@ -155,6 +155,8 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         case (404, "licence_unknown"): return .licenceUnknown
         case (410, "licence_revoked"): return .licenceRevoked
         case (409, "licence_move_limit"): return .licenceMoveLimit
+        case (410, "licence_ended"): return .licenceEnded
+        case (409, "licence_not_newer"): return .licenceNotNewer(until: (body["until"] as? String).flatMap(Self.iso))
         case (409, "version_conflict"):
             if let current = (body["current"] as? [String: Any]).flatMap(Self.row) { return .versionConflict(current: current) }
             return .rejected(code: code)
