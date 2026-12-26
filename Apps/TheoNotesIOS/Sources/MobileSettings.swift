@@ -412,11 +412,6 @@ private struct MobileAdvancedSettings: View {
                 }
                 Section("Automation") {
                     NavigationLink("API Token and URL Scheme") { MobileAutomationSettings(library: library) }
-                    if AIAccessAvailability.isAvailable() {
-                        NavigationLink("AI Access From Anywhere") {
-                            Form { AIAccessSettingsSections(host: library.aiAccess) }.navigationTitle("AI Access")
-                        }
-                    }
                 }
         }
         .navigationTitle("Advanced")

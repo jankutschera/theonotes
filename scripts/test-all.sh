@@ -17,6 +17,8 @@ python3 -I scripts/tests/test_appcast.py
 python3 -I tools/store-assets/test_check.py
 bash scripts/tests/test_release_scripts.sh
 python3 -I scripts/ip-guard.py
+# AI access is part of the Mac app only: no other target may compile it.
+python3 -I scripts/check-no-ai-access-outside-mac.py
 python3 -I scripts/copy-guard.py --self-test
 python3 -I scripts/copy-guard.py
 python3 -I scripts/check-doc-paths.py
