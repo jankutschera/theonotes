@@ -148,7 +148,7 @@ Applying (device side), exactly once with several devices online: a create write
 
 | Call | Answer |
 |---|---|
-| `POST /v1/epoch` (signed) | `{epoch}`. Before asking for a new epoch the device claims and applies every waiting inbox entry; if that fails the key change stops with an error and nothing is lost. An entry that cannot be opened is acknowledged and reported as skipped, so it does not come back forever; it never changes a note. The call: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
+| `POST /v1/epoch` (signed) | `{epoch}`. Before asking for a new epoch the device claims and applies every waiting inbox entry; if that fails the key change stops with an error and nothing is lost. An entry that cannot be opened is acknowledged and reported as skipped, so it does not come back forever; it never changes a note. An empty claim does not prove the inbox is empty (an entry leased by another device is hidden for the lease time), so the service refuses the call with `409` while any inbox item exists, leased or not; the device waits and tries again. The call: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
 | `DELETE /v1/account` (signed) | Deletes copy, inbox, scope, connections, nonces and the account row. |
 
 A connection whose epoch differs from the account's epoch gets `401`, so the AI app asks for a new approval.
