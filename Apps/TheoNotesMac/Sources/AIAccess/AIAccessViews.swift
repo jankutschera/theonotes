@@ -193,7 +193,13 @@ struct AIAccessSettingsSections: View {
                 }
             }
         }
-        .task { await host.prepare() }
+        .task {
+            await host.prepare()
+            if let model = host.model { load(model) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await host.model?.refreshConnections() }
+        }
     }
 
     /// The subscription: the requirement and the key field, or its state and a link to manage it.
@@ -443,11 +449,15 @@ struct AIAccessApprovalView: View {
             .padding(12)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
-            Picker("Allow", selection: $write) {
-                Text("Read notes only").tag(false)
-                Text("Read and add notes").tag(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Allow").font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                Picker("Allow", selection: $write) {
+                    Text("Read notes only").tag(false)
+                    Text("Read and add notes").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
             Text(AIAccessApprovalView.privacyText).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Cancel", role: .cancel) { model.cancelApproval(); close() }.accessibilityIdentifier(AIAccessControl.cancel)

@@ -4,6 +4,7 @@
 import Foundation
 import GRDB
 import Observation
+import os
 
 /// What the AI access screens of the Mac and iOS apps show and do (`docs/ai-access-protocol.md`). The views hold no logic:
 /// every decision of the approval flow lives here so one set of tests covers both apps.
@@ -12,6 +13,7 @@ import Observation
 /// typed the number into the browser that started the connection.
 @MainActor @Observable
 public final class AIAccessSettingsModel {
+    private static let log = Logger(subsystem: "com.truebrewbirdie.baerchen", category: "ai-access")
     public static let requirementText = "AI access requires an active subscription."
     public static let tooLargeText = "Too large to share all; choose fewer tags."
     public static let tryAgainText = "Could not reach the service. Try again in a few minutes."
@@ -74,6 +76,7 @@ public final class AIAccessSettingsModel {
     public private(set) var copyBytes: Int?
     public private(set) var tooLarge = false
     public private(set) var grants: [AIAccessGrant] = []
+    private var grantsBeforeFinish = 0
     public private(set) var approval = Approval.none
     public private(set) var keyChange = KeyChange.idle
     public private(set) var busy = false
@@ -237,6 +240,12 @@ public final class AIAccessSettingsModel {
         } catch { await fail(error) }
     }
 
+    /// Reads the connections again, for a person coming back from an AI app. A failed read keeps what is shown.
+    public func refreshConnections() async {
+        guard isOn, isEntitled, let latest = try? await service.grants() else { return }
+        grants = latest
+    }
+
     private func adopt(_ row: AIAccessScopeRow) throws {
         epoch = row.epoch; scopeVersion = row.version
         try settings.set(.aiAccessEpoch, to: row.epoch)
@@ -296,6 +305,7 @@ public final class AIAccessSettingsModel {
         guard isOn else { return }
         await recovering {
             let report = try await self.reconciler(epoch: self.epoch).run()
+            Self.log.notice("copy run: uploaded \(report.uploaded, privacy: .public), deleted \(report.deleted, privacy: .public), unchanged \(report.unchanged, privacy: .public), skipped \(String(describing: report.skipped), privacy: .public)")
             self.tooLarge = report.tooLarge
             if report.tooLarge { self.message = Self.tooLargeText }
             try await self.loadSize()
@@ -371,6 +381,7 @@ public final class AIAccessSettingsModel {
         // The person may have cancelled, or the time may have run out, while the answer was on its way.
         guard case .number(let current) = approval, current == screen, screen.secondsLeft(now: now()) > 0 else { return }
         do {
+            grantsBeforeFinish = grants.count
             try await service.finish(code: screen.code, keys: keys, epoch: epoch)
             approval = .connected
             grants = (try? await service.grants()) ?? grants
@@ -389,6 +400,17 @@ public final class AIAccessSettingsModel {
             if let limit, waited >= limit { return }
             try? await pause(2)
             waited += 2
+        }
+        await settleGrants()
+    }
+
+    /// The service lists a new connection a moment after `finish`; looks again a few times until it is there.
+    private func settleGrants() async {
+        guard approval == .connected else { return }
+        for _ in 0..<5 {
+            if let latest = try? await service.grants() { grants = latest }
+            if grants.count > grantsBeforeFinish { return }
+            try? await pause(2)
         }
     }
 

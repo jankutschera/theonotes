@@ -42,6 +42,9 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func failPuts(_ error: AIAccessTransportError, times n: Int) { lock.withLock { _putFailure = (error, n) } }
     func setState(_ s: AIAccessApprovalState) { lock.withLock { _state = s } }
     func setGrants(_ g: [AIAccessGrant]) { lock.withLock { _grants = g } }
+    /// The next `n` reads of the connections answer with none yet, as the server does just after `finish`.
+    func hideGrants(reads n: Int) { lock.withLock { _hiddenGrantReads = n } }
+    private var _hiddenGrantReads = 0
     private func count() { lock.withLock { _calls += 1 } }
 
     func scope() async throws -> AIAccessScopeRow? { count(); return try await server.readScope() }
@@ -64,7 +67,13 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func approve(code: String, write: Bool) async throws -> AIAccessApproval { count(); lock.withLock { _approves.append((code, write)) }; return approval }
     func approvalState(code: String) async throws -> AIAccessApprovalState { count(); return lock.withLock { _state } }
     func finish(code: String, keys: AIAccessKeys, epoch: Int) async throws { count(); lock.withLock { _finishes.append((code, epoch)) } }
-    func grants() async throws -> [AIAccessGrant] { count(); return lock.withLock { _grants } }
+    func grants() async throws -> [AIAccessGrant] {
+        count()
+        return lock.withLock {
+            if _hiddenGrantReads > 0 { _hiddenGrantReads -= 1; return [] }
+            return _grants
+        }
+    }
     func revoke(grantId: String) async throws { count(); lock.withLock { _revoked.append(grantId) } }
     func redeem(key: String) async throws -> AIAccessSubscription {
         lock.withLock { _licenceCalls += 1; _redeemed.append(key) }
@@ -242,6 +251,26 @@ private final class ModelBundleToken {}
         #expect(shown.secondsLeft(now: rig.clock.now) == 300)
         rig.clock.sleep(100)
         #expect(shown.secondsLeft(now: rig.clock.now) == 200)
+    }
+
+    @Test func connectionsAppearEvenWhenTheServerListsThemAfterFinish() async throws {
+        let rig = try await connected()
+        rig.service.setGrants([AIAccessGrant(id: "g1", client: "Claude", created: 1_800_000_000, lastUsed: nil)])
+        rig.service.hideGrants(reads: 2)
+        rig.model.beginApproval(code: Self.code)
+        await rig.model.approve(write: false)
+        rig.service.setState(.confirmed)
+        await rig.model.poll()
+        #expect(rig.model.approval == .connected)
+        #expect(rig.model.grants.map(\.id) == ["g1"])
+    }
+
+    @Test func connectionsAreReadAgainWhenAskedAndOnlyWhileOn() async throws {
+        let rig = try await connected()
+        #expect(rig.model.grants.isEmpty)
+        rig.service.setGrants([AIAccessGrant(id: "g1", client: "Claude", created: 1_800_000_000, lastUsed: nil)])
+        await rig.model.refreshConnections()
+        #expect(rig.model.grants.map(\.id) == ["g1"])
     }
 
     @Test func finishIsSentOnlyAfterTheNumberWasConfirmed() async throws {
