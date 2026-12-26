@@ -78,6 +78,7 @@ enum AIAccessControl {
     static let approve = "ai-access-approve"
     static let cancel = "ai-access-cancel"
     static let number = "ai-access-number"
+    static let code = "ai-access-code"
 }
 
 // MARK: Settings
@@ -311,9 +312,26 @@ struct AIAccessApprovalView: View {
     }
 
     private var review: some View {
-        Group {
+        guard case .review(let code) = model.approval else { return AnyView(EmptyView()) }
+        return AnyView(Group {
             Text("Connect an AI app").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("Only continue if you started connecting Claude or ChatGPT yourself, just now.").font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Approval code").font(.subheadline).foregroundStyle(.secondary)
+                Text(code)
+                    .font(.system(.title, design: .monospaced).weight(.semibold))
+                    .tracking(4)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Approval code: " + code.map(String.init).joined(separator: ", "))
+                    .accessibilityIdentifier(AIAccessControl.code)
+                Text("The page in your browser shows the same code. If it is a different one, do not approve.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityElement(children: .combine)
             Picker("Allow", selection: $write) {
                 Text("Read notes only").tag(false)
                 Text("Read and add notes").tag(true)
@@ -327,7 +345,7 @@ struct AIAccessApprovalView: View {
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy)
                     .accessibilityIdentifier(AIAccessControl.approve)
             }
-        }
+        })
     }
 
     static let privacyText = """
