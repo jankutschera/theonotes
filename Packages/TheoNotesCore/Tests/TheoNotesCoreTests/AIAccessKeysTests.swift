@@ -121,6 +121,20 @@ import Testing
         #expect(cutWide.utf8.count - marker.utf8.count == 999_999)
     }
 
+    @Test func aTextOfOnlyQuotesAndLineBreaksIsCutUntilTheSealedNoteFits() throws {
+        let nasty = String(repeating: "\"\n", count: 500_000)     // 1,000,000 bytes, 3,000,000 as JSON
+        var note = Self.note
+        note.text = nasty
+        let fitted = note.fitted()
+        let payload = try AIAccessSeal.payloadBytes(fitted)
+        #expect(payload.count <= 1_400_000 - 16)
+        #expect(fitted.text.hasSuffix("\n\n[Truncated for AI access]"))
+        #expect(fitted.text.count > 100_000, "cut to fit, not to nothing")
+        let keys = AIAccessKeys(seed: Self.seed)
+        #expect(try AIAccessSeal.seal(fitted, key: keys.copyKey(epoch: 1), account: keys.accountId).ct.count <= 1_400_000)
+        #expect(Self.note.fitted() == Self.note, "a small note is unchanged")
+    }
+
     @Test func inboxNoteIDIsStableAndShapedLikeAStoreIdWithVersionEight() {
         let id = AIAccessKeys.inboxNoteID(inboxId: "inbox-0001")
         #expect(id == AIAccessKeys.inboxNoteID(inboxId: "inbox-0001"))

@@ -27,7 +27,7 @@ AES-256-GCM, random 12-byte IV, 16-byte tag appended to the ciphertext. On the w
 | Scope | `notes-ai-copy:1:<account>:scope` |
 | Inbox item | `notes-ai-copy:1:<account>:inbox:<inbox id>` |
 
-Note payload, JSON with sorted keys: `{"id","title","text","tags":[...],"created","modified"}`, dates ISO 8601 UTC strings. Text over 1,000,000 UTF-8 bytes is cut there (never inside a character) and ends with `\n\n[Truncated for AI access]`.
+Note payload, JSON with sorted keys: `{"id","title","text","tags":[...],"created","modified"}`, dates ISO 8601 UTC strings. Text over 1,000,000 UTF-8 bytes is cut there (never inside a character) and ends with `\n\n[Truncated for AI access]`. One sealed note has at most 1,400,000 bytes of ciphertext (payload bytes plus the 16-byte tag); JSON escaping can make the payload larger than the text, so the text is cut further, still ending with the marker, until the finished payload fits. The service answers `413 note_too_large` otherwise.
 
 Scope payload: `{"allNotes":bool,"onlyTags":[...],"excludeTags":[...]}`.
 
@@ -42,28 +42,49 @@ Every `/v1/...` call carries:
 | Header | Value |
 |---|---|
 | `X-Notes-Account` | the account id |
-| `X-Notes-Public-Key` | base64 raw public key, only until the service knows the account |
-| `X-Notes-Nonce` | random, single use per account |
+| `X-Notes-Public-Key` | raw public key, base64 or base64url, only until the service knows the account |
+| `X-Notes-Nonce` | 8 to 64 characters of `A-Z a-z 0-9 _ -`, random, single use per account |
 | `X-Notes-Expires` | Unix seconds; at most 300 s ahead |
-| `X-Notes-Signature` | base64 Ed25519 signature of the message below |
+| `X-Notes-Signature` | Ed25519 signature of the message below, base64 or base64url |
 
-Message, lines joined with `\n`, no trailing newline:
+Message, lines joined with `\n`, no trailing newline. `<host>` is the host of the request URL in lowercase, with the port only when it is not the default of the scheme, so a request signed for one host is useless on another:
 
 ```
 notes-ai-request:1
 <METHOD>
+<host>
 <path?query>
 <account>
 <nonce>
 <expires>
-<base64 SHA-256 of the body bytes>
+<padded base64 SHA-256 of the body bytes>
 ```
 
-The service creates the account on the first valid request when SHA-256 of the public key matches the account id. A reused nonce is `401`; an expired request is `401`.
+The service creates the account on the first valid request when SHA-256 of the public key matches the account id. A reused nonce is `401`; an expired request is `401`. Keys and signatures are accepted as base64 or base64url; the body hash in the message is always padded standard base64 (the hash of an empty body included).
 
 ## Errors
 
-JSON `{"error": "<code>"}`. Codes the app maps: `402 subscription_required`, `413 copy_too_large`, `409 epoch_mismatch`, `409 scope_changed`, `409 version_conflict` (with `current`), `409 not_confirmed`, `409 already_approved`, `404 no_scope`, `404 unknown_code`, `410 start_again`, `401` (signature, replay, expiry).
+JSON `{"error": "<code>"}`. Codes by status:
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid_code`, `invalid_json`, `invalid_base64`, `invalid_id`, `invalid_ids`, `wrong_number` (with `triesLeft`) |
+| 401 | `invalid_request` (signature, expiry or header problem), `replayed_request` (nonce already used); on the AI app's route `invalid_token` |
+| 402 | `subscription_required` |
+| 404 | `no_scope`, `unknown_code`, `not_found` |
+| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `already_approved`, `not_ready` |
+| 410 | `start_again` |
+| 413 | `note_too_large`, `copy_too_large` |
+| 429 | `rate_limited`, also on account registration, approve and authorize; on the AI app's route a JSON-RPC error `rate_limited` |
+| 503 | `try_again` |
+
+`409` (except the ones above that name a state to repair), `429` and `503` mean "try again later". No error code ever makes the app delete or change a note. A device that cannot tell what happened does nothing and runs again later.
+
+Connections (`GET /v1/grants`, `DELETE /v1/grants/:id`) and `DELETE /v1/account` work without an active subscription, by design: a person can always remove access and delete the uploaded copy.
+
+### Rate limits
+
+Too many requests answer `429` (for the AI app's tool calls, a JSON-RPC error `rate_limited`). A device treats it as "try again later": it never reads it as a lost approval and never deletes anything because of it. Approval requests and first-time account registrations are limited per IP address, so after a `429` there the device waits longer between attempts (minutes, not seconds).
 
 ## Shared scope and copy
 
@@ -74,7 +95,7 @@ One scope per account. The service keeps one row `{version, epoch, iv, ct}`; its
 | `GET /v1/scope` | | `{version, epoch, iv, ct}` or `404 no_scope` |
 | `PUT /v1/scope` | `{ifVersion, epoch, iv, ct}` | `{version}` (old + 1; `ifVersion` 0 only when no row exists), `409 version_conflict` `{current: {version, epoch, iv, ct}}`, `409 epoch_mismatch` |
 | `GET /v1/copy/versions` | | `{epoch, scopeVersion, notes: [{id, v}], bytes}` |
-| `PUT /v1/copy/notes/:id` | `{v, iv, ct, epoch, scopeVersion}` | `204`, `409 epoch_mismatch`, `409 scope_changed`, `413 copy_too_large` (cap 40 MB of ciphertext per account) |
+| `PUT /v1/copy/notes/:id` | `{v, iv, ct, epoch, scopeVersion}` | `204`, `409 epoch_mismatch`, `409 scope_changed`, `413 note_too_large` (a note over 1,400,000 bytes of ciphertext), `413 copy_too_large` (the copy is capped at 20 MB per account, counted as ciphertext bytes plus 256 per note, and at 10,000 notes) |
 | `DELETE /v1/copy/notes/:id?scopeVersion=` | | `204`, `409 scope_changed` |
 
 A device reads the scope first. If it cannot (no row, network error, decryption fails, epoch differs) it does nothing. Every upload and delete carries the scope version the run started with; a stale one is refused and the device restarts with the new scope.
@@ -125,7 +146,7 @@ Applying (device side), exactly once with several devices online: a create write
 
 | Call | Answer |
 |---|---|
-| `POST /v1/epoch` (signed) | `{epoch}`: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
+| `POST /v1/epoch` (signed) | `{epoch}`. Before asking for a new epoch the device claims and applies every waiting inbox entry; if that fails the key change stops with an error and nothing is lost. An entry that cannot be opened is acknowledged and reported as skipped, so it does not come back forever; it never changes a note. The call: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
 | `DELETE /v1/account` (signed) | Deletes copy, inbox, scope, connections, nonces and the account row. |
 
 A connection whose epoch differs from the account's epoch gets `401`, so the AI app asks for a new approval.

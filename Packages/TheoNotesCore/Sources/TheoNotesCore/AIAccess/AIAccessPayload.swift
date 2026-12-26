@@ -28,7 +28,32 @@ public struct AIAccessNote: Codable, Equatable, Sendable {
     }
 
     static let maxTextBytes = 1_000_000
+    /// 1,400,000 bytes of ciphertext per note, of which 16 are the GCM tag.
+    static let maxPayloadBytes = 1_400_000 - 16
     static let truncationMarker = "\n\n[Truncated for AI access]"
+
+    /// The note as it is sealed: text cut at 1,000,000 bytes, then cut further (still ending with the marker)
+    /// until the finished JSON payload fits one sealed note. JSON escaping can make quotes and line breaks twice as long.
+    public func fitted() -> AIAccessNote {
+        var note = self
+        note.text = Self.cappedText(text)
+        func size(_ n: AIAccessNote) -> Int { (try? AIAccessSeal.payloadBytes(n).count) ?? Int.max }
+        guard size(note) > Self.maxPayloadBytes else { return note }
+        let source = Array(Self.stripMarker(note.text).unicodeScalars)
+        var low = 0, high = source.count   // largest count of scalars that fits
+        while low < high {
+            let mid = (low + high + 1) / 2
+            var trial = note
+            trial.text = String(String.UnicodeScalarView(source[..<mid])) + Self.truncationMarker
+            if size(trial) <= Self.maxPayloadBytes { low = mid } else { high = mid - 1 }
+        }
+        note.text = String(String.UnicodeScalarView(source[..<low])) + Self.truncationMarker
+        return note
+    }
+
+    private static func stripMarker(_ text: String) -> String {
+        text.hasSuffix(truncationMarker) ? String(text.dropLast(truncationMarker.count)) : text
+    }
 
     /// Text over 1,000,000 UTF-8 bytes is cut there (never inside a character) and ends with the marker.
     public static func cappedText(_ text: String) -> String {
