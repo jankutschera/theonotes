@@ -82,6 +82,8 @@ JSON `{"error": "<code>"}`. Codes by status:
 
 Connections (`GET /v1/grants`, `DELETE /v1/grants/:id`) and `DELETE /v1/account` work without an active subscription, by design: a person can always remove access and delete the uploaded copy.
 
+A request body over 2.5 MB is refused with `413`.
+
 ### Rate limits
 
 Too many requests answer `429` (for the AI app's tool calls, a JSON-RPC error `rate_limited`). A device treats it as "try again later": it never reads it as a lost approval and never deletes anything because of it. Approval requests and first-time account registrations are limited per IP address, so after a `429` there the device waits longer between attempts (minutes, not seconds).
@@ -94,7 +96,7 @@ One scope per account. The service keeps one row `{version, epoch, iv, ct}`; its
 |---|---|---|
 | `GET /v1/scope` | | `{version, epoch, iv, ct}` or `404 no_scope` |
 | `PUT /v1/scope` | `{ifVersion, epoch, iv, ct}` | `{version}` (old + 1; `ifVersion` 0 only when no row exists), `409 version_conflict` `{current: {version, epoch, iv, ct}}`, `409 epoch_mismatch` |
-| `GET /v1/copy/versions` | | `{epoch, scopeVersion, notes: [{id, v}], bytes}` |
+| `GET /v1/copy/versions` | | `{epoch, scopeVersion, notes: [{id, v}], bytes}`; `bytes` counts ciphertext bytes plus 256 per note, the same way as the cap |
 | `PUT /v1/copy/notes/:id` | `{v, iv, ct, epoch, scopeVersion}` | `204`, `409 epoch_mismatch`, `409 scope_changed`, `413 note_too_large` (a note over 1,400,000 bytes of ciphertext), `413 copy_too_large` (the copy is capped at 20 MB per account, counted as ciphertext bytes plus 256 per note, and at 10,000 notes) |
 | `DELETE /v1/copy/notes/:id?scopeVersion=` | | `204`, `409 scope_changed` |
 

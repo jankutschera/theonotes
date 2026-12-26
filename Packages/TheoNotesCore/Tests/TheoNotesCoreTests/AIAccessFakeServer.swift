@@ -42,7 +42,7 @@ actor FakeAIAccessServer {
     }
 
     func listVersions() -> (epoch: Int, scopeVersion: Int, notes: [String: String], bytes: Int) {
-        (epoch, scopeRow?.version ?? 0, notes.mapValues(\.v), notes.values.reduce(0) { $0 + $1.ct.count })
+        (epoch, scopeRow?.version ?? 0, notes.mapValues(\.v), notes.values.reduce(0) { $0 + $1.ct.count + 256 })
     }
 
     func putNote(id: String, v: String, iv: Data, ct: Data, epoch: Int, scopeVersion: Int) throws {
