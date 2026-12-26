@@ -305,6 +305,8 @@ public final class AIAccessSettingsModel {
         guard isOn else { return }
         await recovering {
             let report = try await self.reconciler(epoch: self.epoch).run()
+            // The run reports, and does not throw, that the key was changed on another device.
+            if report.skipped == .epochMismatch { throw AIAccessTransportError.epochMismatch }
             Self.log.notice("copy run: uploaded \(report.uploaded, privacy: .public), deleted \(report.deleted, privacy: .public), unchanged \(report.unchanged, privacy: .public), skipped \(String(describing: report.skipped), privacy: .public)")
             self.tooLarge = report.tooLarge
             if report.tooLarge { self.message = Self.tooLargeText }
@@ -463,9 +465,15 @@ public final class AIAccessSettingsModel {
         do {
             epoch = newEpoch
             try settings.set(.aiAccessEpoch, to: newEpoch)
-            let version = try await service.scope()?.version ?? scopeVersion
-            switch try await reconciler(epoch: newEpoch).changeScope(scope, basedOn: version) {
-            case .saved(let v): scopeVersion = v
+            // Another device may have saved the scope meanwhile: keep that one, opened with the key it was sealed under.
+            var keep = scope
+            var version = scopeVersion
+            if let row = try await service.scope() {
+                version = row.version
+                if let current = try? AIAccessSeal.openScope(iv: row.iv, ct: row.ct, key: keys.copyKey(epoch: row.epoch), account: keys.accountId) { keep = current }
+            }
+            switch try await reconciler(epoch: newEpoch).changeScope(keep, basedOn: version) {
+            case .saved(let v): scope = keep; scopeVersion = v
             case .conflict(let current, let v): scope = current; scopeVersion = v; conflict = current
             }
             grants = []

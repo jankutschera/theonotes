@@ -176,6 +176,22 @@ actor FakeGate: AIAccessSyncGate {
         #expect(work.steps == ["inbox", "reconcile", "inbox", "reconcile"])
     }
 
+    @Test func aNoteSavedDuringASaveTriggeredRunGetsItsOwnRun() async {
+        let hold = Gate()
+        work.hold = hold
+        let s = scheduler()
+        s.noteSaved()
+        await settle()
+        await clock.advance(31)
+        while !work.entered { try? await Task.sleep(nanoseconds: 10_000_000) }
+        s.noteSaved()
+        await hold.open()
+        await settle()
+        await clock.advance(31)
+        await s.idle()
+        #expect(work.steps == ["inbox", "reconcile", "inbox", "reconcile"])
+    }
+
     @Test func theICloudGateReadsThePullFromTheSyncState() {
         let since = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(AIAccessICloudGate.hasCompleted(.upToDate(lastSync: since), since: since))

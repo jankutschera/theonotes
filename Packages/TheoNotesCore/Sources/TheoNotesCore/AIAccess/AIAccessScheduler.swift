@@ -114,7 +114,8 @@ public final class AIAccessScheduler {
         lastSave = now()
         guard timer == nil else { return }
         timer = Task { [weak self] in
-            await self?.waitForQuiet()
+            // A save that came during the run it started has no timer of its own: wait for it here.
+            repeat { await self?.waitForQuiet() } while self?.lastSave != nil && !Task.isCancelled
             self?.timer = nil
         }
     }

@@ -380,6 +380,33 @@ private final class ModelBundleToken {}
         #expect(rig.model.keyChange == .idle)
     }
 
+    @Test func changingTheKeyKeepsTheScopeAnotherDeviceSavedMeanwhile() async throws {
+        let rig = try await connected()
+        await rig.model.saveScope(AIAccessScope(allNotes: false, onlyTags: ["ai"], excludeTags: []))
+        let other = AIAccessScope(allNotes: false, onlyTags: ["ai"], excludeTags: ["secret"])
+        let version = try #require(await rig.service.server.scopeRow).version
+        let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)
+        _ = try await AIAccessReconciler(db: rig.device.db, keys: keys, epoch: 1, transport: rig.service).changeScope(other, basedOn: version)
+        await rig.model.changeKey()
+        let row = try #require(await rig.service.server.scopeRow)
+        let opened = try AIAccessSeal.openScope(iv: row.iv, ct: row.ct, key: keys.copyKey(epoch: row.epoch), account: keys.accountId)
+        #expect(opened.excludeTags == ["secret"])
+        #expect(rig.model.scope.excludeTags == ["secret"])
+    }
+
+    @Test func aRunThatSkipsBecauseTheKeyChangedElsewhereReloadsTheEpoch() async throws {
+        let rig = try await connected()
+        let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)
+        let version = try #require(await rig.service.server.scopeRow).version
+        let e = await rig.service.server.bumpEpoch()
+        _ = try await AIAccessReconciler(db: rig.device.db, keys: keys, epoch: e, transport: rig.service)
+            .changeScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []), basedOn: version)
+        #expect(rig.model.epoch == 1)
+        await rig.model.reconcileCopy()
+        #expect(rig.model.epoch == e)
+        #expect(rig.model.message == nil)
+    }
+
     @Test func aKeyChangeThatWaitsLongerThanALeaseSaysTryAgainInAFewMinutes() async throws {
         let rig = try await connected()
         let item = AIAccessInboxItem(id: "i1", iv: Data(count: 12), ct: Data(count: 32), created: 1_800_000_000)
