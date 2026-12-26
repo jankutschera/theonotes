@@ -8,9 +8,9 @@ How a merged change reaches people, and how to prove it. **A merge to main ships
 2. Set the version and build number in `project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, on every target), and the version in `Packages/TheoNotesCore/Sources/TheoNotesAutomation/AutomationVersion.swift` and the two plugin manifests under `plugins/theonotes/`.
 3. `scripts/release-mac.sh --dry-run` first: no account needed, nothing is sent to Apple, it prints what a real run would do.
 4. `scripts/release-mac.sh`: archive, sign, notarize, staple, disk image, notarize the disk image, Gatekeeper check, then sign the image for Sparkle and write a signed `appcast.xml`. **Nothing is uploaded.** It needs the Developer ID certificate, provisioning profiles and keychain entries named in `config/release.env`, and refuses to start without them. It ends by printing the SHA-256 of the disk image.
-5. Upload the disk image to `download.theonotes.app` first, then `appcast.xml`, unchanged.
+5. Upload the disk image to `download.theonotes.app` first, then `appcast.xml`, unchanged. Also upload the Claude extension from the built app (Resources, TheoNotes.mcpb) as theonotes.mcpb: the GitHub release links it as the Claude Desktop extension (1.3.0 and 1.4.0 releases).
 6. Set the version, build number and notes in the website's `latest.json` (it lives in the website repository) and deploy it. The script prints the values; versions up to 1.2.0 learn of a new version only from this file.
-7. Publish the GitHub release. That starts `.github/workflows/ci.yml`.
+7. Publish the GitHub release. That starts `.github/workflows/ci.yml`. Tag the commit the binaries were built from; when main moved during the build, that commit is the release branch head, not the merge commit (`v1.4.0` points at `efc6fcbe`, PR 61).
 
 Source: `scripts/release-mac.sh` (header and last lines), `scripts/release/appcast.py`.
 
