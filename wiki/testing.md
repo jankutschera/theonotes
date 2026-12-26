@@ -26,7 +26,7 @@ Which library opens without `--data-dir` depends on the build's identity, which 
 - A test run (XCTest or Swift Testing) that asks for the real library, production or dev, by default or by `--data-dir`: `DataDirectoryError.testMayNotUseRealLibrary`.
 - A dev build ("Theo Notes Dev", the Debug configuration) that asks for the production library, by default or by override: `devBuildMayNotUseProductionLibrary`. Tests: `AppPathsTestGuardTests`, `AppPathsDevIdentityTests`.
 
-For a check by hand, build Debug (`scripts/build.sh`) and start it, or the `theonotes` command line, with `--data-dir <temporary folder>` or `THEONOTES_DATA_DIR`. A library opened this way is local only and never syncs (`LibraryLaunch`, `syncPolicy: .localOnly`). Never test against an installed Theo Notes.
+For a check by hand, build Debug (`scripts/build.sh`) and start it, or the `theonotes` command line, with `--data-dir <temporary folder>` or `THEONOTES_DATA_DIR`. A library opened this way gets `syncPolicy: .localOnly` (`LibraryLaunch`), which stops iCloud and private-server sync. It does **not** stop folder sync: the Mac app starts it unconditionally (`app?.environment.folderSync.start()` in `Apps/TheoNotesMac/Sources/TheoNotesApp.swift`) and it reads its settings from the library's `FolderSync` folder. So never use a copy of a real library that has folder sync turned on, or delete its `FolderSync` folder first; a fresh temporary folder is safe. Never test against an installed Theo Notes.
 
 ## `scripts/test-all.sh` cannot pass at present
 
