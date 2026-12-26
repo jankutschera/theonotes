@@ -67,6 +67,17 @@ struct AIAccessContractTests {
         await #expect(throws: AIAccessTransportError.invalidKey) { _ = try await transport.redeem(key: "made-up-not-a-key") }
         #expect(try await transport.subscription() == before)
 
+        // Real keys (JSON file with "active", "revoked", "unknown") come from a path in the environment, never from the repository.
+        if let path = ProcessInfo.processInfo.environment["AI_ACCESS_CONTRACT_LICENCES"],
+           let keysByName = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path)))) as? [String: String] {
+            let bound = try await transport.redeem(key: try #require(keysByName["active"]))
+            #expect(bound.state == .active && bound.until != nil && bound.deleteAfter == nil)
+            #expect(try await transport.subscription() == bound, "redeeming again is not a move: the same answer")
+            await #expect(throws: AIAccessTransportError.licenceUnknown) { _ = try await transport.redeem(key: keysByName["unknown"] ?? "") }
+            await #expect(throws: AIAccessTransportError.licenceRevoked) { _ = try await transport.redeem(key: keysByName["revoked"] ?? "") }
+            #expect(try await transport.subscription() == bound)
+        }
+
         // 1. Scope.
         #expect(try await transport.scope() == nil)
         let sealedScope = try AIAccessSeal.sealScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []), key: key, account: keys.accountId)
