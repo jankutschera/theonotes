@@ -1,6 +1,6 @@
 # Architecture
 
-Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets, app folders and guards. This page adds how the parts work together. Checked against commit 051160e2.
+Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets, app folders and guards. This page adds how the parts work together. Checked against commit 62e8f8ea.
 
 ## The parts
 
@@ -26,9 +26,21 @@ Read [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) first: it lists the targets
 |---|---|---|
 | iCloud | The shipped sync: private CloudKit database through `CKSyncEngine`, note contents encrypted on the device first | `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/`; only `CloudSync/Live/` talks to the real service |
 | Markdown folder | Mac only, off by default, two-way | `Packages/TheoNotesCore/Sources/TheoNotesCore/FolderSync/`, rules in [the design](../docs/roadmap/obsidian-folder-sync.md) |
-| Private server | Older client; never offered without a private config file | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/` |
+| Private server | Older client. Setup is offered only where the build setting `THEONOTES_SYNC_SETUP` is `YES` (Debug and Production; `NO` in Release). `config/private-sync.xcconfig` only sets the server host; without it the address is the reserved `https://sync.invalid` | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/`, `ReleaseFeatures.swift`, `project.yml`, `scripts/check-identities.sh` |
+
+The private server is hidden in Release because its server is not part of the public source (comment in `ReleaseFeatures.swift`); the code is compiled in either way and the setting only decides whether anything reaches it.
 
 The iCloud code reuses parts of `Sync/` (payloads, merge, attachments), so that folder is not dead code.
+
+### What syncs and what does not
+
+Rows of the `setting` table travel only if their key is on the allowlist inside the capture triggers: `hideMarkdown`, `showNoteCounts`, `autoSortTodos`, `showHeadingLevels`, `autocomplete`, `startNoteTemplate`, `tagPosition`, `noteSort` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncCaptureSchemaV2.swift`). Everything else is per device. Three features after 1.3.0 are per device today; the pull requests list syncing them as not done, and none says it is intended:
+
+- saved searches (setting `savedSearches`, not on the list; PR 50),
+- the daily note template (setting `dailyNoteTemplate`, the id of a template note; `Packages/TheoNotesCore/Sources/TheoNotesCore/Templates/DailyNote.swift`, PR 48). It is a separate key from `startNoteTemplate`, the template ⌘N starts from, which is on the list,
+- the formatting bar layout (Mac `UserDefaults`, iOS `MobilePreferences`; PR 44).
+
+Saved searches and the daily note template are `setting` rows, so they could be synced by adding their keys to every copy of the allowlist, not only the capture triggers (a new trigger migration): `SyncPayloadCodec.portableSettings` and the value check in `SyncSettingPayload.validate()` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncPayload.swift`, uploads are rejected without them), the initial enumeration in `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncQueue.swift` and `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/CloudFirstRun.swift`, and the backup export and restore, which use `portableSettings` too. The formatting bar layout would first have to move into the `setting` table. Library folders opened with `--data-dir` get no iCloud or private-server sync, but folder sync still runs if the copied library has it on (see [testing.md](testing.md)).
 
 ## On-device intelligence
 
@@ -42,4 +54,6 @@ The iCloud code reuses parts of `Sync/` (payloads, merge, attachments), so that 
 | Command line or MCP text and schemas | `Fixtures/cli`, `Fixtures/mcp`, then `scripts/gen-automation-sources.py`; never edit the generated Swift |
 | Backups | [docs/backup-format.md](../docs/backup-format.md) |
 | Encryption or stored names | [docs/crypto-labels.md](../docs/crypto-labels.md) |
-| Release of the Mac app | `scripts/release-mac.sh`, `release-notes/` |
+| Release of the apps | [releasing.md](releasing.md) |
+| Run tests, avoid touching a real library | [testing.md](testing.md) |
+| Add an MCP tool, wording guards, unpublished documents | [conventions.md](conventions.md) |
