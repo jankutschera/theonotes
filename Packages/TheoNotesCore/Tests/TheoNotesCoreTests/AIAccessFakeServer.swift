@@ -14,6 +14,8 @@ actor FakeAIAccessServer {
     var capBytes = 20_000_000
     var maxNotes = 10_000
     var failNextScopeRead = false
+    /// Uploads fail with a network error once this many notes were stored.
+    var failPutsAfter: Int?
     private(set) var deleteCount = 0
     private(set) var putCount = 0
 
@@ -22,6 +24,7 @@ actor FakeAIAccessServer {
     func setCap(_ bytes: Int) { capBytes = bytes }
     func setMaxNotes(_ n: Int) { maxNotes = n }
     func failScopeRead() { failNextScopeRead = true }
+    func failPuts(after count: Int?) { failPutsAfter = count }
     func dropScope() { scopeRow = nil }
     func plantNote(id: String, v: String = "planted") { notes[id] = Entry(v: v, iv: Data(), ct: Data(count: 16)) }
 
@@ -46,6 +49,7 @@ actor FakeAIAccessServer {
     }
 
     func putNote(id: String, v: String, iv: Data, ct: Data, epoch: Int, scopeVersion: Int) throws {
+        if let limit = failPutsAfter, putCount >= limit { throw AIAccessTransportError.network }
         guard epoch == self.epoch else { throw AIAccessTransportError.epochMismatch }
         guard scopeVersion == scopeRow?.version else { throw AIAccessTransportError.scopeChanged }
         guard ct.count <= 1_400_000 else { throw AIAccessTransportError.noteTooLarge }

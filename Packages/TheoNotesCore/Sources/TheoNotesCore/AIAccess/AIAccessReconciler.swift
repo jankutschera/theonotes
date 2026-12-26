@@ -80,23 +80,31 @@ public final class AIAccessReconciler: Sendable {
 
         // 2. Upload what differs.
         var matched: [String] = []
-        for note in library.eligible {
-            let sealed = try AIAccessSeal.seal(note, key: key, account: keys.accountId)
-            if remote.notes[note.id] == sealed.v {
-                report.unchanged += 1
-            } else {
-                do {
-                    try await transport.put(id: note.id, v: sealed.v, iv: sealed.iv, ct: sealed.ct, epoch: epoch, scopeVersion: row.version)
-                    report.uploaded += 1
-                } catch AIAccessTransportError.noteTooLarge {
-                    continue   // one note the service refuses never blocks the others or deletes anything
-                } catch AIAccessTransportError.tooLarge {
-                    report.tooLarge = true
-                    try remember(matched)
-                    return report
+        do {
+            for note in library.eligible {
+                let sealed = try AIAccessSeal.seal(note, key: key, account: keys.accountId)
+                if remote.notes[note.id] == sealed.v {
+                    report.unchanged += 1
+                } else {
+                    do {
+                        try await transport.put(id: note.id, v: sealed.v, iv: sealed.iv, ct: sealed.ct, epoch: epoch, scopeVersion: row.version)
+                        try remember([note.id])
+                        report.uploaded += 1
+                    } catch AIAccessTransportError.noteTooLarge {
+                        continue   // one note the service refuses never blocks the others or deletes anything
+                    } catch AIAccessTransportError.tooLarge {
+                        report.tooLarge = true
+                        try remember(matched)
+                        return report
+                    }
                 }
+                matched.append(note.id)
             }
-            matched.append(note.id)
+        } catch {
+            // A failed upload must not make the notes that already reached the service unknown: a note deleted later
+            // would otherwise stay readable for the AI app.
+            try? remember(matched)
+            throw error
         }
         try remember(matched)
 
@@ -128,9 +136,9 @@ public final class AIAccessReconciler: Sendable {
         return try db.pool.read { db in
             var eligible: [AIAccessNote] = []
             var present = Set<String>()
-            for note in try Note.fetchAll(db, sql: "SELECT * FROM note WHERE deletedAt IS NULL ORDER BY id") {
+            for note in try Note.fetchAll(db, sql: "SELECT * FROM note ORDER BY id") {
                 present.insert(note.id)
-                guard !note.isLocked, note.location != .trash else { continue }
+                guard note.deletedAt == nil, !note.isLocked, note.location != .trash else { continue }
                 let carried = Set(try String.fetchAll(db, sql: """
                     SELECT t.pathKey FROM note_tag nt JOIN tag t ON t.id = nt.tagId WHERE nt.noteId = ?
                     """, arguments: [note.id]))

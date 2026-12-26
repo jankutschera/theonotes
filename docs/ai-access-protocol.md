@@ -72,7 +72,7 @@ JSON `{"error": "<code>"}`. Codes by status:
 | 401 | `invalid_request` (signature, expiry or header problem), `replayed_request` (nonce already used); on the AI app's route `invalid_token` |
 | 402 | `subscription_required` |
 | 404 | `no_scope`, `unknown_code`, `not_found` |
-| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `connection_changed`, `already_approved`, `not_ready` |
+| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `connection_changed`, `inbox_not_empty`, `already_approved`, `not_ready` |
 | 410 | `start_again` |
 | 413 | `note_too_large`, `copy_too_large` |
 | 429 | `rate_limited`, also on account registration, approve and authorize; on the AI app's route a JSON-RPC error `rate_limited` |
@@ -109,13 +109,13 @@ The AI app is pointed at the service's `/mcp` address. OAuth 2.1 with PKCE S256 
 The approval is bound to the browser that started it:
 
 1. The AI app opens `/authorize`. The service sets the cookie `__Host-ai_bind` (32 random bytes; `Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=600`), keeps only its SHA-256, and shows an 8-character code (alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, single use, 10 minutes), a `theonotes://ai-approve?code=<code>` link and a QR code.
-2. `POST /v1/approve` (signed) `{code, write}` answers `{client, redirectHost, started, number}`. `number` is 6 digits, valid 5 minutes, 5 tries; the service keeps only a hash. No key is sent.
+2. `POST /v1/approve` (signed) `{code, write}` answers `{client, redirectHost, started, number}`; `started` is a number, Unix seconds, and `number` a string. `number` is 6 digits, valid 5 minutes, 5 tries; the service keeps only a hash. No key is sent.
 3. The app shows the number. The person types it into the browser page. `POST /authorize/confirm` (cookie) `{code, number}` answers `200 {state: "confirmed"}` or `400 {error: "wrong_number", triesLeft}`. A missing or foreign cookie counts as a wrong try; the fifth wrong try or an expired number deletes the pending record (`410 start_again`).
 4. `GET /v1/approve/status?code=` (signed) answers `{state}` with `waiting`, `approved` or `confirmed`.
 5. Only when the state is `confirmed` does the app send `POST /v1/approve/finish` (signed) `{code, k}`, `k` the base64 of K for the current epoch. The service completes the connection in that request (`204`). Before confirmation it answers `409 not_confirmed` and stores nothing from the body. If AI access was turned off or the key changed during the login it answers `409 connection_changed`: nothing was connected and nothing is deleted; the person can start again.
 6. The browser page polls `GET /authorize/wait?code=` (cookie) and redirects to the AI app.
 
-`GET /v1/grants` answers `[{id, client, created, lastUsed}]`; `DELETE /v1/grants/:id` ends one connection.
+`GET /v1/grants` answers `[{id, client, created, lastUsed}]`; `created` and `lastUsed` are numbers (Unix seconds), `lastUsed` is `null` until the connection was used; `DELETE /v1/grants/:id` ends one connection.
 
 ## Tools for the AI app
 
@@ -148,7 +148,7 @@ Applying (device side), exactly once with several devices online: a create write
 
 | Call | Answer |
 |---|---|
-| `POST /v1/epoch` (signed) | `{epoch}`. Before asking for a new epoch the device claims and applies every waiting inbox entry; if that fails the key change stops with an error and nothing is lost. An entry that cannot be opened is acknowledged and reported as skipped, so it does not come back forever; it never changes a note. An empty claim does not prove the inbox is empty (an entry leased by another device is hidden for the lease time), so the service refuses the call with `409` while any inbox item exists, leased or not; the device waits and tries again. The call: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
+| `POST /v1/epoch` (signed) | `{epoch}`. Before asking for a new epoch the device claims and applies every waiting inbox entry; if that fails the key change stops with an error and nothing is lost. An entry that cannot be opened is acknowledged and reported as skipped, so it does not come back forever; it never changes a note. An empty claim does not prove the inbox is empty (an entry leased by another device is hidden for the lease time), so the service ends all connections and then refuses the call with `409 inbox_not_empty` while any inbox item exists, leased or not. The device applies the waiting entries again and retries every 10 seconds for up to about 150 seconds (a lease lasts 120); after that it stops and tells the person to try again in a few minutes. The call: raises the epoch, deletes every copy row and inbox item, ends every connection, keeps the scope row's version (the device rewrites it sealed with the new K). |
 | `DELETE /v1/account` (signed) | Deletes copy, inbox, scope, connections, nonces and the account row. |
 
 A connection whose epoch differs from the account's epoch gets `401`, so the AI app asks for a new approval.

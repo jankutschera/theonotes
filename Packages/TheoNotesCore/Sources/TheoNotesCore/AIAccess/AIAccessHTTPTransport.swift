@@ -9,7 +9,8 @@ import os
 public struct AIAccessApproval: Equatable, Sendable {
     public var client: String
     public var redirectHost: String
-    public var started: String
+    /// Unix seconds.
+    public var started: Int
     public var number: String
 }
 
@@ -20,8 +21,10 @@ public enum AIAccessApprovalState: String, Equatable, Sendable {
 public struct AIAccessGrant: Equatable, Sendable, Decodable {
     public var id: String
     public var client: String
-    public var created: String
-    public var lastUsed: String?
+    /// Unix seconds.
+    public var created: Int
+    /// Unix seconds, nil until the connection was used.
+    public var lastUsed: Int?
 }
 
 public struct AIAccessInboxItem: Equatable, Sendable {
@@ -123,6 +126,7 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         case (409, "scope_changed"): return .scopeChanged
         case (409, "not_confirmed"): return .notConfirmed
         case (409, "connection_changed"): return .connectionChanged
+        case (409, "inbox_not_empty"): return .inboxNotEmpty
         case (409, "version_conflict"):
             if let current = (body["current"] as? [String: Any]).flatMap(Self.row) { return .versionConflict(current: current) }
             return .rejected(code: code)
@@ -177,7 +181,7 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
     public func approve(code: String, write: Bool) async throws -> AIAccessApproval {
         let o = object(try await call("POST", "/v1/approve", json: ["code": code, "write": write], ok: [200]))
         guard let client = o["client"] as? String, let host = o["redirectHost"] as? String,
-              let started = o["started"] as? String, let number = o["number"] as? String else { throw AIAccessTransportError.server(status: 200) }
+              let started = (o["started"] as? NSNumber)?.intValue, let number = o["number"] as? String else { throw AIAccessTransportError.server(status: 200) }
         return AIAccessApproval(client: client, redirectHost: host, started: started, number: number)
     }
 

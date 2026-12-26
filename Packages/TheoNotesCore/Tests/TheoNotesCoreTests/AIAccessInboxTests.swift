@@ -48,6 +48,31 @@ struct FakeInboxTransport: AIAccessInboxTransport, AIAccessKeyChanging {
     func currentEpoch() async throws -> Int? { await server.serviceEpoch }
 }
 
+/// A clock that only moves when a test "sleeps".
+final class FakeClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 0
+    private var slept: [TimeInterval] = []
+    var now: Date { lock.withLock { Date(timeIntervalSince1970: 1_800_000_000 + seconds) } }
+    var elapsed: TimeInterval { lock.withLock { seconds } }
+    var sleeps: [TimeInterval] { lock.withLock { slept } }
+    func sleep(_ s: TimeInterval) { lock.withLock { seconds += s; slept.append(s) } }
+}
+
+/// A service that refuses the key change a number of times with `inbox_not_empty`.
+final class RefusingKeyService: AIAccessKeyChanging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var left: Int
+    private let whileRefused: @Sendable (Int) async throws -> Void
+    private var calls = 0
+    init(refuse: Int, whileRefused: @escaping @Sendable (Int) async throws -> Void) { left = refuse; self.whileRefused = whileRefused }
+    func changeKey() async throws -> Int {
+        let (refused, n): (Bool, Int) = lock.withLock { calls += 1; let r = left > 0; if r { left -= 1 }; return (r, calls) }
+        if refused { try await whileRefused(n); throw AIAccessTransportError.inboxNotEmpty }
+        return 2
+    }
+}
+
 /// One device: a made-up library plus its inbox worker.
 struct InboxPeer {
     let device: AIAccessDevice
@@ -58,6 +83,11 @@ struct InboxPeer {
     init(_ name: String, seed: SymmetricKey = AIAccessKeysTests.seed) throws {
         self.name = name
         device = try AIAccessDevice(server: FakeAIAccessServer(), seed: seed)
+    }
+
+    func inbox(_ server: FakeInboxServer, clock: FakeClock) -> AIAccessInbox {
+        AIAccessInbox(db: db, store: store, keys: device.keys, epoch: 1, device: name, transport: FakeInboxTransport(server: server),
+                      now: { clock.now }, pause: { clock.sleep($0) })
     }
 
     func inbox(_ server: FakeInboxServer, beforeAck: (@Sendable () async throws -> Void)? = nil) -> AIAccessInbox {
@@ -276,6 +306,27 @@ final class SyncBetween {
         await server.add(AIAccessInboxItem(id: "other-epoch", iv: Data(repeating: 1, count: 12), ct: Data(repeating: 2, count: 40), created: Self.t0))
         await #expect(throws: AIAccessTransportError.epochMismatch) { try await mac.inbox(server).drain() }
         #expect(await server.count == 1)
+    }
+
+    @Test func aKeyChangeRefusedForWaitingItemsAppliesThemAgainAndRetries() async throws {
+        let server = FakeInboxServer(), mac = try InboxPeer("mac")
+        let clock = FakeClock()
+        try await enqueue(server, id: "item-1", create("First"))
+        let service = RefusingKeyService(refuse: 2) { try await self.enqueue(server, id: "late-\($0)", self.create("Late \($0)")) }
+        let epoch = try await mac.inbox(server, clock: clock).changeKey(using: service)
+        #expect(epoch == 2)
+        #expect(clock.sleeps == [10, 10])
+        #expect(try mac.texts().count == 3, "the entry that arrived while refused was applied before the next try")
+        #expect(await server.count == 0)
+    }
+
+    @Test func aKeyChangeThatStaysRefusedStopsAfterAboutOneHundredFiftySeconds() async throws {
+        let server = FakeInboxServer(), mac = try InboxPeer("mac")
+        let clock = FakeClock()
+        let service = RefusingKeyService(refuse: 1000) { _ in }
+        await #expect(throws: AIAccessInboxError.tryAgainInAFewMinutes) { _ = try await mac.inbox(server, clock: clock).changeKey(using: service) }
+        #expect(clock.elapsed >= 150 && clock.elapsed <= 160)
+        #expect(AIAccessInboxError.tryAgainInAFewMinutes.errorDescription?.contains("Try again in a few minutes") == true)
     }
 
     @Test func aKeyChangeAppliesWaitingItemsFirstAndStopsIfThatFails() async throws {

@@ -28,6 +28,7 @@ struct AIAccessDevice {
     @discardableResult func note(_ text: String) throws -> Note { try store.create(text: text, now: Date(timeIntervalSince1970: 1_800_000_000)) }
     func lock(_ id: String) throws { try db.pool.write { try $0.execute(sql: "UPDATE note SET isLocked = 1 WHERE id = ?", arguments: [id]) } }
     func known() throws -> Set<String> { Set(try db.pool.read { try String.fetchAll($0, sql: "SELECT id FROM ai_copy_known") }) }
+    func markDeleted(_ id: String) throws { try db.pool.write { try $0.execute(sql: "UPDATE note SET deletedAt = ? WHERE id = ?", arguments: [Date(), id]) } }
     func forget(_ id: String) throws { try db.pool.write { try $0.execute(sql: "DELETE FROM note WHERE id = ?", arguments: [id]) } }
 }
 
@@ -172,6 +173,34 @@ struct AIAccessDevice {
         let report = try await mac.reconciler.run()
         #expect(report.deleted == 4)
         #expect(await server.listVersions().notes.isEmpty)
+    }
+
+    @Test func aNoteMarkedDeletedLocallyIsRemovedFromTheCopyEvenIfThisDeviceNeverUploadedIt() async throws {
+        let server = FakeAIAccessServer()
+        let mac = try AIAccessDevice(server: server)
+        try await turnOn(mac)
+        let n = try mac.note("# Gone\nbody")
+        await server.plantNote(id: n.id)   // another device uploaded it; this device never did
+        try mac.markDeleted(n.id)
+        let report = try await mac.reconciler.run()
+        #expect(report.deleted == 1)
+        #expect(await server.listVersions().notes[n.id] == nil)
+    }
+
+    @Test func notesUploadedBeforeAFailedUploadAreRememberedAndLaterDeleted() async throws {
+        let server = FakeAIAccessServer()
+        let mac = try AIAccessDevice(server: server)
+        try await turnOn(mac)
+        let first = try mac.note("# One\nx"); try mac.note("# Two\nx"); try mac.note("# Three\nx")
+        await server.failPuts(after: 1)
+        await #expect(throws: AIAccessTransportError.network) { _ = try await mac.reconciler.run() }
+        let stored = Set(await server.listVersions().notes.keys)
+        #expect(stored.count == 1)
+        #expect(try mac.known() == stored, "what reached the service is remembered although the run failed")
+        await server.failPuts(after: nil)
+        try mac.forget(stored.first ?? first.id)   // the user deletes that note afterwards
+        _ = try await mac.reconciler.run()
+        #expect(await server.listVersions().notes[stored.first ?? ""] == nil, "its copy is removed, not left readable")
     }
 
     @Test func lockedNotesNeverUploadEvenWithAllNotes() async throws {

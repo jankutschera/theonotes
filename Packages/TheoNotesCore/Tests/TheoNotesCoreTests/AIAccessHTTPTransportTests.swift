@@ -92,10 +92,18 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         #expect(sent[1].request.value(forHTTPHeaderField: "X-Notes-Public-Key") != nil)
     }
 
+    @Test func grantsCarryTimesAsUnixSeconds() async throws {
+        StubURLProtocol.reset { _ in (200, Self.json([["id": "g1", "client": "Claude", "created": 1_800_000_000, "lastUsed": 1_800_000_500],
+                                                       ["id": "g2", "client": "Other", "created": 1_800_000_100, "lastUsed": NSNull()]])) }
+        let grants = try await Self.transport().grants()
+        #expect(grants == [AIAccessGrant(id: "g1", client: "Claude", created: 1_800_000_000, lastUsed: 1_800_000_500),
+                           AIAccessGrant(id: "g2", client: "Other", created: 1_800_000_100, lastUsed: nil)])
+    }
+
     @Test func approveSendsNoKeyMaterial() async throws {
-        StubURLProtocol.reset { _ in (200, Self.json(["client": "Claude", "redirectHost": "claude.ai", "started": "2026-01-01T00:00:00Z", "number": "123456"])) }
+        StubURLProtocol.reset { _ in (200, Self.json(["client": "Claude", "redirectHost": "claude.ai", "started": 1_800_000_000, "number": "123456"])) }
         let approval = try await Self.transport().approve(code: "ABCD2345", write: true)
-        #expect(approval == AIAccessApproval(client: "Claude", redirectHost: "claude.ai", started: "2026-01-01T00:00:00Z", number: "123456"))
+        #expect(approval == AIAccessApproval(client: "Claude", redirectHost: "claude.ai", started: 1_800_000_000, number: "123456"))
         let body = try #require(StubURLProtocol.sent.first?.body)
         #expect(try #require(JSONSerialization.jsonObject(with: body) as? [String: Any]).keys.sorted() == ["code", "write"])
         let text = String(decoding: body, as: UTF8.self)
@@ -124,6 +132,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             (409, ["error": "not_confirmed"], .notConfirmed),
             (409, ["error": "not_ready"], .tryAgainLater),
             (409, ["error": "connection_changed"], .connectionChanged),
+            (409, ["error": "inbox_not_empty"], .inboxNotEmpty),
             (409, ["error": "version_conflict", "current": ["version": 4, "epoch": 1, "iv": "AQ==", "ct": "Ag=="]], .versionConflict(current: current)),
             (401, ["error": "replayed_request"], .unauthorized),
             (429, ["error": "rate_limited"], .rateLimited),

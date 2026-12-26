@@ -34,6 +34,11 @@ struct AIAccessInboxPayload: Codable, Equatable {
     var newText: String?
 }
 
+public enum AIAccessInboxError: Error, Equatable, LocalizedError {
+    case tryAgainInAFewMinutes
+    public var errorDescription: String? { "Notes from AI apps are still being delivered. Try again in a few minutes." }
+}
+
 public struct AIAccessInboxResult: Equatable, Sendable {
     public var applied = 0
     /// Items that could not be opened or understood: acknowledged so they do not return, and they never change a note.
@@ -50,10 +55,20 @@ public final class AIAccessInbox: Sendable {
     private let epoch: Int
     private let device: String
     private let transport: any AIAccessInboxTransport
+    private let now: @Sendable () -> Date
+    private let pause: @Sendable (TimeInterval) async throws -> Void
 
-    public init(db: AppDatabase, store: NoteStore, keys: AIAccessKeys, epoch: Int, device: String, transport: any AIAccessInboxTransport) {
+    /// `now` and `pause` exist so tests can run the waiting of a key change on a fake clock.
+    public init(db: AppDatabase, store: NoteStore, keys: AIAccessKeys, epoch: Int, device: String, transport: any AIAccessInboxTransport,
+                now: @escaping @Sendable () -> Date = { Date() },
+                pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
         self.db = db; self.store = store; self.keys = keys; self.epoch = epoch; self.device = device; self.transport = transport
+        self.now = now; self.pause = pause
     }
+
+    /// A lease lasts 120 seconds; the key change waits a little longer than that for an entry another device holds.
+    static let keyChangeWait: TimeInterval = 150
+    static let keyChangeStep: TimeInterval = 10
 
     /// Claims and applies items until none is waiting. Returns how many notes were written or changed.
     @discardableResult public func apply() async throws -> Int { try await drain().applied }
@@ -83,9 +98,17 @@ public final class AIAccessInbox: Sendable {
     }
 
     /// Key change: everything waiting is applied first. If that fails, the key is not changed and nothing is lost.
+    /// The service refuses while any entry waits, also one leased by another device; then the entries are applied
+    /// again and the call is retried until the longest lease must have ended.
     public func changeKey(using service: any AIAccessKeyChanging) async throws -> Int {
-        _ = try await drain()
-        return try await service.changeKey()
+        let deadline = now().addingTimeInterval(Self.keyChangeWait)
+        while true {
+            _ = try await drain()
+            do { return try await service.changeKey() } catch AIAccessTransportError.inboxNotEmpty {
+                if now() >= deadline { throw AIAccessInboxError.tryAgainInAFewMinutes }
+                try await pause(Self.keyChangeStep)
+            }
+        }
     }
 
     // MARK: One item
