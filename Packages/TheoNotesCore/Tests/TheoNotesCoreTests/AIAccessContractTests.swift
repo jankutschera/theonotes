@@ -57,6 +57,9 @@ struct AIAccessContractTests {
             return
         }
 
+        // A prepared account may hold what an earlier run left: start from an empty account.
+        try await transport.turnOff()
+
         // 1. Scope.
         #expect(try await transport.scope() == nil)
         let sealedScope = try AIAccessSeal.sealScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []), key: key, account: keys.accountId)
@@ -124,7 +127,16 @@ struct AIAccessContractTests {
         let token = try #require(((try? JSONSerialization.jsonObject(with: tokenData)) as? [String: Any])?["access_token"] as? String)
 
         // 6. Connections.
-        let grants = try await transport.grants()
+        // The service lists grants from an eventually consistent store: wait for the new one, and say how long it took.
+        var grants: [AIAccessGrant] = []
+        let listStart = Date()
+        for _ in 0..<24 {
+            grants = try await transport.grants()
+            if !grants.isEmpty { break }
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+        }
+        print("contract: the new connection was listed after \(Int(Date().timeIntervalSince(listStart))) seconds")
+        try #require(grants.count == 1)
         #expect(grants.count == 1 && grants[0].client == "Made-up AI app" && grants[0].created > 1_700_000_000)
 
         // 7. The AI app writes; the device claims, opens and acknowledges.

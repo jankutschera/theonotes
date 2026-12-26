@@ -43,7 +43,7 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 - One shared scope per account, not per device, so two devices cannot delete each other's copy. A device that cannot read the scope does nothing. Source: `AIAccessReconciler.swift`, PR 65.
 - The key K never reaches the service before the person has typed the number shown in the app into the browser that started the connection; `finish` is the only request that carries it. Source: `docs/ai-access-protocol.md`.
 - A note created from an inbox item has an id and dates derived from the item: sync compares whole payloads, so two devices that write the same note with their own clocks would produce a conflict copy. Source: `AIAccessInbox.swift`, `AIAccessInboxTests`.
-- Local tables `ai_copy_known` (v22) and `ai_inbox_applied` (v23) are device-local and not synced.
+- Local tables `ai_copy_known` (v22) and `ai_inbox_applied` (v23) are device-local and not synced. An inbox item's note change and its `ai_inbox_applied` marker commit in one `NoteStore.write` transaction (`AIAccessInbox.applyOne`), so a stop cannot leave a change without its marker; the append reads, merges and writes inside that transaction.
 
 ## Project
 
