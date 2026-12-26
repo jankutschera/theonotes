@@ -113,6 +113,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             (409, ["error": "scope_changed"], .scopeChanged),
             (409, ["error": "not_confirmed"], .notConfirmed),
             (409, ["error": "not_ready"], .tryAgainLater),
+            (409, ["error": "connection_changed"], .connectionChanged),
             (409, ["error": "version_conflict", "current": ["version": 4, "epoch": 1, "iv": "AQ==", "ct": "Ag=="]], .versionConflict(current: current)),
             (401, ["error": "replayed_request"], .unauthorized),
             (429, ["error": "rate_limited"], .rateLimited),
@@ -125,6 +126,14 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             StubURLProtocol.reset { _ in (status, data) }
             await #expect(throws: expected, "\(status) \(body)") { try await Self.transport().delete(id: "n", scopeVersion: 1) }
         }
+    }
+
+    @Test func claimedInboxItemsCarryTheirCreationSecondsAndOpenInBatches() async throws {
+        StubURLProtocol.reset { _ in (200, Self.json(["items": [["id": "i1", "iv": "AQ==", "ct": "Ag==", "created": 1_800_000_000]]])) }
+        let items = try await Self.transport().claimInbox(device: "dev", max: 500)
+        #expect(items == [AIAccessInboxItem(id: "i1", iv: Data([1]), ct: Data([2]), created: 1_800_000_000)])
+        let body = try #require(StubURLProtocol.sent.first?.body)
+        #expect(try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])["max"] as? Int == 50)
     }
 
     @Test func aMissingScopeIsNilNotAnError() async throws {

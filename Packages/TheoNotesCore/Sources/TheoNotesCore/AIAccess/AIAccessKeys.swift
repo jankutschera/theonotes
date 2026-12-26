@@ -91,6 +91,11 @@ public enum AIAccessSeal {
         try openBytes(iv: iv, ct: ct, key: key, aad: aad(account: account, id: "inbox:\(inboxId)"))
     }
 
+    /// The service seals inbox items with the key a connection carries; tests do it here.
+    static func sealInbox(_ payload: Data, key: SymmetricKey, account: String, inboxId: String, iv: Data? = nil) throws -> (iv: Data, ct: Data) {
+        try seal(payload, key: key, aad: aad(account: account, id: "inbox:\(inboxId)"), iv: iv)
+    }
+
     private static func seal(_ plain: Data, key: SymmetricKey, aad: Data, iv: Data?) throws -> (iv: Data, ct: Data) {
         let nonce = try iv.map { try AES.GCM.Nonce(data: $0) } ?? AES.GCM.Nonce()
         let box = try AES.GCM.seal(plain, using: key, nonce: nonce, authenticating: aad)

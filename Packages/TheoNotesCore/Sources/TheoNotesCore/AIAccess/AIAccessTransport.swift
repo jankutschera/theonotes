@@ -13,6 +13,8 @@ public enum AIAccessTransportError: Error, Equatable, Sendable {
     case epochMismatch
     case scopeChanged
     case notConfirmed
+    /// `finish` found AI access turned off or the key changed during the login: nothing was connected, nothing deleted.
+    case connectionChanged
     case noScope
     /// The scope was changed by another device; carries the row now stored.
     case versionConflict(current: AIAccessScopeRow)

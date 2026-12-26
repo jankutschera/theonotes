@@ -19,3 +19,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-26 | changed | testing.md, architecture.md | `--data-dir` stops iCloud and private-server sync, not folder sync | `Apps/TheoNotesMac/Sources/TheoNotesApp.swift`, `FolderSyncController.swift`, PR 62 review
 - 2026-12-26 | changed | bugs-and-fixes.md, testing.md | blob verification memory bug (PR 63); test-all state and `xcodebuild test` host facts; memory issue closed | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift`, `ReadLoopMemoryTests.swift`, `TheoNotesApp.swift`
 - 2026-12-26 | changed | releasing.md | upload of the Claude extension; tag the build commit when main moved | release 1.4.0, PR 61, tag `v1.4.0`
+- 2026-12-26 | added | architecture.md, decisions.md, testing.md | AI access core: keys, reconcile, transport, inbox; migrations v22, v23 | PR 65, `docs/ai-access-protocol.md`

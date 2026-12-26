@@ -42,6 +42,16 @@ Rows of the `setting` table travel only if their key is on the allowlist inside 
 
 Saved searches and the daily note template are `setting` rows, so they could be synced by adding their keys to every copy of the allowlist, not only the capture triggers (a new trigger migration): `SyncPayloadCodec.portableSettings` and the value check in `SyncSettingPayload.validate()` (`Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncPayload.swift`, uploads are rejected without them), the initial enumeration in `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncQueue.swift` and `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/CloudFirstRun.swift`, and the backup export and restore, which use `portableSettings` too. The formatting bar layout would first have to move into the `setting` table. Library folders opened with `--data-dir` get no iCloud or private-server sync, but folder sync still runs if the copied library has it on (see [testing.md](testing.md)).
 
+## AI access from anywhere (core only)
+
+Code that lets an AI app read the notes a person shares and add notes, also when every device is off. Not wired into the app yet: no screens, no scheduler, nothing calls it. Wire protocol, keys and error codes: `docs/ai-access-protocol.md`; shared test data: `Fixtures/ai-access/vectors-v1.json`.
+
+- Keys and sealed rows: `Packages/TheoNotesCore/Sources/TheoNotesCore/AIAccess/AIAccessKeys.swift` and `AIAccessPayload.swift`. K, the signing key and the account id come from the library seed by HKDF; labels are `ProtocolLabels.ai*`. A note is cut to fit one sealed note (`AIAccessNote.fitted()`: 1,000,000 bytes of text, then until the JSON payload is at most 1,399,984 bytes).
+- `AIAccessReconciler`: reads the account's one shared scope first and does nothing at all if it cannot; uploads notes whose version differs; deletes a copy entry only for a note this device knows (local but out of scope, locked or in Trash, or in the local table `ai_copy_known` and gone). A stale scope version makes the service refuse and the run restarts once.
+- `AIAccessHTTPTransport`: signed requests (message includes the host), error mapping; `finish` derives K inside the call.
+- `AIAccessInbox`: applies AI writes exactly once with several devices online: the service leases an item, a created note takes its id and its dates from the item, an append carries its base text. `ai_inbox_applied` is a same-device fast path. Key change applies all waiting items first.
+- Tests use `AIAccessFakeServer.swift` (scope versions, size caps) and a fake inbox with leases, not the real service. Source: PR 65.
+
 ## On-device intelligence
 
 "Related by meaning" uses a separate cache file, `SemanticIndex.sqlite`, in the library folder. Deleting it is safe. Only the app builds it; the command line tool and MCP server read it. Title suggestions appear only where Apple's on-device model is available. Code: `Packages/TheoNotesCore/Sources/TheoNotesCore/Intelligence/`. Plan: [on-device-ai.md](../docs/roadmap/on-device-ai.md).

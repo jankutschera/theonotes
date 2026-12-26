@@ -28,7 +28,8 @@ public struct AIAccessInboxItem: Equatable, Sendable {
     public var id: String
     public var iv: Data
     public var ct: Data
-    public var created: String
+    /// Unix seconds, set by the service. Every device derives the same timestamps from it.
+    public var created: Int
 }
 
 /// The signed HTTP client of the AI access service (`docs/ai-access-protocol.md`).
@@ -121,6 +122,7 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         case (409, "epoch_mismatch"): return .epochMismatch
         case (409, "scope_changed"): return .scopeChanged
         case (409, "not_confirmed"): return .notConfirmed
+        case (409, "connection_changed"): return .connectionChanged
         case (409, "version_conflict"):
             if let current = (body["current"] as? [String: Any]).flatMap(Self.row) { return .versionConflict(current: current) }
             return .rejected(code: code)
@@ -203,7 +205,7 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         let o = object(try await call("POST", "/v1/inbox/claim", json: ["device": device, "max": Swift.min(max, 50)], ok: [200]))
         return (o["items"] as? [[String: Any]] ?? []).compactMap { item in
             guard let id = item["id"] as? String, let iv = (item["iv"] as? String).flatMap({ Data(base64Encoded: $0) }),
-                  let ct = (item["ct"] as? String).flatMap({ Data(base64Encoded: $0) }), let created = item["created"] as? String else { return nil }
+                  let ct = (item["ct"] as? String).flatMap({ Data(base64Encoded: $0) }), let created = (item["created"] as? NSNumber)?.intValue else { return nil }
             return AIAccessInboxItem(id: id, iv: iv, ct: ct, created: created)
         }
     }

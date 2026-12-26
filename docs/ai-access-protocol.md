@@ -72,7 +72,7 @@ JSON `{"error": "<code>"}`. Codes by status:
 | 401 | `invalid_request` (signature, expiry or header problem), `replayed_request` (nonce already used); on the AI app's route `invalid_token` |
 | 402 | `subscription_required` |
 | 404 | `no_scope`, `unknown_code`, `not_found` |
-| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `already_approved`, `not_ready` |
+| 409 | `version_conflict` (with `current`), `epoch_mismatch`, `scope_changed`, `not_confirmed`, `connection_changed`, `already_approved`, `not_ready` |
 | 410 | `start_again` |
 | 413 | `note_too_large`, `copy_too_large` |
 | 429 | `rate_limited`, also on account registration, approve and authorize; on the AI app's route a JSON-RPC error `rate_limited` |
@@ -112,7 +112,7 @@ The approval is bound to the browser that started it:
 2. `POST /v1/approve` (signed) `{code, write}` answers `{client, redirectHost, started, number}`. `number` is 6 digits, valid 5 minutes, 5 tries; the service keeps only a hash. No key is sent.
 3. The app shows the number. The person types it into the browser page. `POST /authorize/confirm` (cookie) `{code, number}` answers `200 {state: "confirmed"}` or `400 {error: "wrong_number", triesLeft}`. A missing or foreign cookie counts as a wrong try; the fifth wrong try or an expired number deletes the pending record (`410 start_again`).
 4. `GET /v1/approve/status?code=` (signed) answers `{state}` with `waiting`, `approved` or `confirmed`.
-5. Only when the state is `confirmed` does the app send `POST /v1/approve/finish` (signed) `{code, k}`, `k` the base64 of K for the current epoch. The service completes the connection in that request (`204`). Before confirmation it answers `409 not_confirmed` and stores nothing from the body.
+5. Only when the state is `confirmed` does the app send `POST /v1/approve/finish` (signed) `{code, k}`, `k` the base64 of K for the current epoch. The service completes the connection in that request (`204`). Before confirmation it answers `409 not_confirmed` and stores nothing from the body. If AI access was turned off or the key changed during the login it answers `409 connection_changed`: nothing was connected and nothing is deleted; the person can start again.
 6. The browser page polls `GET /authorize/wait?code=` (cookie) and redirects to the AI app.
 
 `GET /v1/grants` answers `[{id, client, created, lastUsed}]`; `DELETE /v1/grants/:id` ends one connection.
@@ -137,7 +137,7 @@ Item payload (sealed, AAD inbox): `{"op":"create","client","title","text","tags"
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /v1/inbox/claim` | `{device, max ≤ 50}` | `{items: [{id, iv, ct, created}]}`, oldest first |
+| `POST /v1/inbox/claim` | `{device, max ≤ 50}` | `{items: [{id, iv, ct, created}]}`, oldest first; `created` is Unix seconds set by the service (a note a device creates from an item takes its created and modified dates from it, so every device makes the same note) |
 | `POST /v1/inbox/ack` | `{device, ids}` | `204` |
 
 `device` is a random install id (not secret). A claim leases each free item to one device for 120 s; during the lease no other device gets it. Only the holder's acknowledgement deletes an item; an unacknowledged item can be claimed again after the lease.

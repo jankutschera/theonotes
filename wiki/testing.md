@@ -36,3 +36,7 @@ Since PR 63 the perf memory test for the largest blob passes (the cause was a re
 
 - **Quick Open focus timeout.** In the PR 58 run the default Mac suite had one Quick Open focus timeout that passed when the Quick Open suite ran alone (PR 58, "Local verification"). The pull request does not name the test. The only Quick Open test that polls for focus (up to 10 s) is `QuickOpenPanelTests.theFieldTakesFocus` (`Apps/TheoNotesMac/Tests/QuickOpenPanelTests.swift`): probably that one, not confirmed.
 - **Opt-in accessibility audit:** with the audit variable on, `AcknowledgementsWindowTests` and `AppLockAccessibilityTests` received empty accessibility trees, also on main at `1688b117`; those two surfaces are unverified (PR 58).
+
+## AI access tests
+
+`swift test --filter AIAccess` runs the key, reconcile, transport and inbox tests in a few seconds once built; they use in-memory libraries, a fake service and a `URLProtocol` stub, never the network. `Fixtures/ai-access/vectors-v1.json` is rewritten by `AI_ACCESS_WRITE_VECTORS=1 swift test --filter AIAccessKeysTests`; any other implementation must still pass against the old file. On an overloaded Mac build with `nice -n 15 swift test --jobs 2` and a scratch path outside `/tmp` (a cleaner removed a build folder there mid-build, 2026-12-26).
