@@ -60,6 +60,13 @@ struct AIAccessContractTests {
         // A prepared account may hold what an earlier run left: start from an empty account.
         try await transport.turnOff()
 
+        // 0. Subscription key: both calls work without a subscription too. The made-up key is refused and the state is unchanged.
+        let before = try await transport.subscription()
+        print("contract: subscription state \(before.state.rawValue), until \(before.until.map { "\($0)" } ?? "none"), deleteAfter \(before.deleteAfter.map { "\($0)" } ?? "none")")
+        #expect([.active, .ending, .pastDue].contains(before.state), "the prepared account has a running subscription")
+        await #expect(throws: AIAccessTransportError.invalidKey) { _ = try await transport.redeem(key: "made-up-not-a-key") }
+        #expect(try await transport.subscription() == before)
+
         // 1. Scope.
         #expect(try await transport.scope() == nil)
         let sealedScope = try AIAccessSeal.sealScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []), key: key, account: keys.accountId)

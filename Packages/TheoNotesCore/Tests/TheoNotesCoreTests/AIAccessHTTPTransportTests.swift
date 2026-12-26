@@ -100,6 +100,66 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
                            AIAccessGrant(id: "g2", client: "Other", created: 1_800_000_100, lastUsed: nil)])
     }
 
+    // MARK: Subscription key
+
+    static let madeUpKey = "made-up-subscription-key-0001"
+
+    @Test func redeemSendsTheKeySignedAndReadsTheState() async throws {
+        StubURLProtocol.reset { _ in (200, Self.json(["state": "active", "until": "2027-01-09T00:00:00.000Z"])) }
+        let subscription = try await Self.transport().redeem(key: Self.madeUpKey)
+        #expect(subscription == AIAccessSubscription(state: .active, until: Date(timeIntervalSince1970: 1_799_452_800), deleteAfter: nil))
+        let sent = try #require(StubURLProtocol.sent.first)
+        #expect(sent.request.httpMethod == "POST" && sent.request.url?.path == "/v1/licence")
+        #expect(sent.request.value(forHTTPHeaderField: "X-Notes-Signature") != nil)
+        #expect(try #require(JSONSerialization.jsonObject(with: try #require(sent.body)) as? [String: Any]) as NSDictionary == ["key": Self.madeUpKey] as NSDictionary)
+    }
+
+    @Test func theKeyNeverAppearsInAnErrorOrItsDescription() async throws {
+        StubURLProtocol.reset { _ in (400, Self.json(["error": "invalid_key"])) }
+        do { _ = try await Self.transport().redeem(key: Self.madeUpKey); Issue.record("expected an error") } catch {
+            #expect(!"\(error)".contains(Self.madeUpKey) && !error.localizedDescription.contains(Self.madeUpKey))
+        }
+    }
+
+    @Test func subscriptionReadsStateUntilAndDeleteAfterAsIsoText() async throws {
+        StubURLProtocol.reset { _ in (200, Self.json(["state": "ended", "until": "2027-01-09T10:00:00Z", "deleteAfter": "2027-02-08T10:00:00.500Z"])) }
+        let subscription = try await Self.transport().subscription()
+        #expect(subscription.state == .ended)
+        #expect(subscription.until == Date(timeIntervalSince1970: 1_799_488_800))
+        #expect(subscription.deleteAfter == Date(timeIntervalSince1970: 1_799_488_800 + 30 * 86_400 + 0.5))
+        #expect(StubURLProtocol.sent.first?.request.httpMethod == "GET" && StubURLProtocol.sent.first?.request.url?.path == "/v1/licence")
+    }
+
+    @Test func subscriptionWithoutADateAndWithStateNoneHasNoDates() async throws {
+        StubURLProtocol.reset { _ in (200, Self.json(["state": "none"])) }
+        #expect(try await Self.transport().subscription() == AIAccessSubscription(state: .none, until: nil, deleteAfter: nil))
+    }
+
+    @Test(arguments: [("active", AIAccessSubscription.State.active), ("ending", .ending), ("past_due", .pastDue), ("ended", .ended), ("revoked", .revoked), ("none", .none)])
+    func everyStateOfTheProtocolIsKnown(raw: String, expected: AIAccessSubscription.State) async throws {
+        StubURLProtocol.reset { _ in (200, Self.json(["state": raw])) }
+        #expect(try await Self.transport().subscription().state == expected)
+    }
+
+    @Test(arguments: [
+        "{}", #"{"state":"paused"}"#, #"{"state":"active","until":1800000000}"#, #"{"state":"active","until":"not a date"}"#, #"{"state":"ended","deleteAfter":5}"#])
+    func anAnswerItDoesNotUnderstandIsAnErrorNeverAnEndedSubscription(_ body: String) async throws {
+        StubURLProtocol.reset { _ in (200, Data(body.utf8)) }
+        await #expect(throws: AIAccessTransportError.server(status: 200)) { _ = try await Self.transport().subscription() }
+    }
+
+    @Test(arguments: [(429, AIAccessTransportError.rateLimited), (503, .tryAgainLater), (500, .server(status: 500)), (502, .server(status: 502))])
+    func aFailureToReadTheSubscriptionNeverMeansEnded(status: Int, expected: AIAccessTransportError) async throws {
+        StubURLProtocol.reset { _ in (status, Self.json(["error": "x"])) }
+        await #expect(throws: expected) { _ = try await Self.transport().subscription() }
+    }
+
+    @Test func aNetworkFailureReadingTheSubscriptionIsTheNetworkError() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        let transport = AIAccessHTTPTransport(baseURL: URL(string: "https://127.0.0.1:1")!, keys: Self.keys, session: URLSession(configuration: config))
+        await #expect(throws: AIAccessTransportError.network) { _ = try await transport.subscription() }
+    }
+
     @Test func approveSendsNoKeyMaterial() async throws {
         StubURLProtocol.reset { _ in (200, Self.json(["client": "Claude", "redirectHost": "claude.ai", "started": 1_800_000_000, "number": "123456"])) }
         let approval = try await Self.transport().approve(code: "ABCD2345", write: true)
@@ -133,6 +193,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             (409, ["error": "not_ready"], .tryAgainLater),
             (409, ["error": "connection_changed"], .connectionChanged),
             (409, ["error": "inbox_not_empty"], .inboxNotEmpty),
+            (400, ["error": "invalid_key"], .invalidKey),
+            (404, ["error": "licence_unknown"], .licenceUnknown),
+            (410, ["error": "licence_revoked"], .licenceRevoked),
+            (409, ["error": "licence_move_limit"], .licenceMoveLimit),
             (409, ["error": "version_conflict", "current": ["version": 4, "epoch": 1, "iv": "AQ==", "ct": "Ag=="]], .versionConflict(current: current)),
             (401, ["error": "replayed_request"], .unauthorized),
             (429, ["error": "rate_limited"], .rateLimited),
