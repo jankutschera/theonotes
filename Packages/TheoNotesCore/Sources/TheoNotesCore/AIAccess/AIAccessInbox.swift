@@ -124,11 +124,9 @@ public final class AIAccessInbox: Sendable {
 
     private func append(to noteId: String, base: String, new: String, client: String, fallbackId: String, at stamp: Date) throws {
         let block = Self.block(base: base, new: new)
-        guard let note = try store.note(id: noteId), note.deletedAt == nil, !note.isLocked else {
-            // The target is gone (or unreadable): keep what the AI app wrote as a new note.
-            try create(id: fallbackId, title: "Added by \(client)", text: block, tags: [], at: stamp)
-            return
-        }
+        func keepAsNewNote() throws { try create(id: fallbackId, title: "Added by \(client)", text: block, tags: [], at: stamp) }
+        // The target is gone, unreadable or read-only: keep what the AI app wrote as a new note.
+        guard let note = try store.note(id: noteId), note.deletedAt == nil, !note.isLocked, !note.isReadOnly else { return try keepAsNewNote() }
         // Each attempt merges from the note it read and writes against that same revision, so an edit made in between is never overwritten.
         var latest = note
         for _ in 0..<3 {
@@ -148,7 +146,7 @@ public final class AIAccessInbox: Sendable {
                 _ = try store.updateText(id: noteId, text: merged, expectedRevision: latest.revision, now: stamp)
                 return
             } catch StoreError.revisionConflict {
-                guard let again = try store.note(id: noteId), again.deletedAt == nil, !again.isLocked else { return }
+                guard let again = try store.note(id: noteId), again.deletedAt == nil, !again.isLocked, !again.isReadOnly else { return try keepAsNewNote() }
                 latest = again
             }
         }

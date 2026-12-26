@@ -250,6 +250,16 @@ final class SyncBetween {
         #expect(note.title == "Added by Claude" && note.text.contains("step two"))
     }
 
+    @Test func anAppendToAReadOnlyNoteLeavesItUntouchedAndKeepsTheTextAsANewNote() async throws {
+        let server = FakeInboxServer(), mac = try InboxPeer("mac")
+        let n = try mac.device.note("# Fixed\nold")
+        try await mac.db.pool.write { try $0.execute(sql: "UPDATE note SET isReadOnly = 1 WHERE id = ?", arguments: [n.id]) }
+        try await enqueue(server, id: "item-r", append(to: n.id, base: "# Fixed\nold", block: "step two"))
+        #expect(try await mac.inbox(server).apply() == 1)
+        #expect(try #require(try mac.store.note(id: n.id)).text == "# Fixed\nold")
+        #expect(try #require(try mac.store.note(id: AIAccessKeys.inboxNoteID(inboxId: "item-r"))).text.contains("step two"))
+    }
+
     @Test func anItemThatCannotBeOpenedIsAcknowledgedAndNeverChangesANote() async throws {
         let server = FakeInboxServer(), mac = try InboxPeer("mac")
         let n = try mac.device.note("# Keep\nme")
