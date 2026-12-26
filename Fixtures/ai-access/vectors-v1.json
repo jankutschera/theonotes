@@ -1,0 +1,51 @@
+{
+  "accountId" : "c43d902e4b6cba8bfd36972912dfb02a",
+  "copyKeyEpoch1Hex" : "b8abfae2e58b57ddc5fc72aa47ed6b69970c53a28cb4c041013b896327923e2a",
+  "copyKeyEpoch2Hex" : "8a4b0037784a12822f1812dbb2c4aa5894189ec6abc0bb3728fec1adce6f8573",
+  "epoch" : 1,
+  "format" : "ai-access-vectors-v1",
+  "inbox" : {
+    "inboxId" : "inbox-0001",
+    "noteId" : "006b5158-9b5e-8a7c-a465-e5731e4ba77c"
+  },
+  "labels" : {
+    "auth" : "notes-ai-auth:1",
+    "copy" : "notes-ai-copy:1",
+    "inbox" : "notes-ai-inbox:1",
+    "request" : "notes-ai-request:1",
+    "version" : "notes-ai-version:1"
+  },
+  "note" : {
+    "aad" : "notes-ai-copy:1:c43d902e4b6cba8bfd36972912dfb02a:0194a000-0000-8000-8000-000000000001",
+    "ctBase64" : "59LJu2kQsF6Z3bOmjJ4kf8C85tz41PKaFuvdtLinmu4TORZG6Bt7n+/tyB7kyxbCi2ZA0t9iVQj4RMXRB5UBSzCXF6t0zX+v41Yuqd5MjajqK8pvMwKvmg7kjF+Bf5uOGFvVhGU5tHAYImE6KMsnFTGNtQqssV7FzUA08Vj5TDrDu9GsWGuk7iTNC1zDt/8jC/VRAJ86jyHX5l/axEhFJUzQiHJ0MhXPU5H1BlwMlwhN1EE48uoR4lDS9weo2uBUgkdqkJ70+fIOymDGELGYIb0eZPzuUe06bdd3XxqkjnY5I9+eYqc8rg==",
+    "ivBase64" : "oKGio6Slpqeoqaqr",
+    "payload" : {
+      "created" : "2026-01-02T03:04:05Z",
+      "id" : "0194a000-0000-8000-8000-000000000001",
+      "modified" : "2026-01-03T04:05:06Z",
+      "tags" : [
+        "alpha",
+        "beta"
+      ],
+      "text" : "Made-up text with 漢字.\n\nSecond paragraph.",
+      "title" : "Made-up title"
+    },
+    "v" : "1ee955f2a03ee45717a3dbbd7b2bb6477bb66e4eeb4ac521b51a3684fd72b610"
+  },
+  "scope" : {
+    "aad" : "notes-ai-copy:1:c43d902e4b6cba8bfd36972912dfb02a:scope",
+    "ctBase64" : "59LLpWA/q0+YjKu+2M96Ooig9ZSwhcrfQbS54eXkjY5qN0Rd5U8gybr+rAanlEie3wIRhZxtV2PqFYSZX8QTO30KygF71l2Muhb0nhBuTIIx",
+    "ivBase64" : "oKGio6Slpqeoqaqr",
+    "payload" : {
+      "allNotes" : false,
+      "excludeTags" : [
+        "private"
+      ],
+      "onlyTags" : [
+        "alpha"
+      ]
+    }
+  },
+  "seedHex" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "signingPublicKeyHex" : "0ac289a888d956a73578b4ab8704fe0c1970408b1e7dfd219acce7cc3f68d7b0"
+}

@@ -45,6 +45,16 @@ import Testing
         try Self.assertEnumMatchesFrozenLabels()
     }
 
+    @Test func test_ai_access_labels_bytes() {
+        let pinned: [(String, String)] = [
+            (ProtocolLabels.aiCopy, "notes-ai-copy:1"), (ProtocolLabels.aiAuth, "notes-ai-auth:1"),
+            (ProtocolLabels.aiRequest, "notes-ai-request:1"), (ProtocolLabels.aiVersion, "notes-ai-version:1"),
+            (ProtocolLabels.aiInbox, "notes-ai-inbox:1"),
+        ]
+        #expect(Set(pinned.map(\.0)).count == 5)
+        for (actual, expected) in pinned { #expect(Array(actual.utf8) == Array(expected.utf8)) }
+    }
+
     @Test func test_frozen_label_vectors_still_decrypt_and_verify() throws {
         let f = try CanonicalCryptoV1Fixture.load()
         // baerchen-envelope-v1 is the AAD of the wrapped vault key.

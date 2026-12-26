@@ -34,4 +34,16 @@ public enum ProtocolLabels {
     public static let recovery = "baerchen-recovery:1"
     /// Prefix of the hash input of a semantic (content-addressed) entity id.
     public static let semanticID = "baerchen-semantic-id:1"
+
+    /// The five labels of AI access from anywhere (`:1` format). Neutral by design; see `docs/crypto-labels.md`.
+    /// HKDF info prefix of the copy key and AAD prefix of every sealed row.
+    public static let aiCopy = "notes-ai-copy:1"
+    /// HKDF info of the account signing key.
+    public static let aiAuth = "notes-ai-auth:1"
+    /// First line of a signed AI access device request.
+    public static let aiRequest = "notes-ai-request:1"
+    /// HMAC context of a note version.
+    public static let aiVersion = "notes-ai-version:1"
+    /// Hash input of the note id derived from an inbox id.
+    public static let aiInbox = "notes-ai-inbox:1"
 }
