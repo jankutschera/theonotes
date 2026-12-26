@@ -9,6 +9,8 @@ import GRDB
 public protocol AIAccessInboxTransport: Sendable {
     func claimInbox(device: String, max: Int) async throws -> [AIAccessInboxItem]
     func ack(device: String, ids: [String]) async throws
+    /// The epoch the service holds now, nil when AI access is off.
+    func currentEpoch() async throws -> Int?
 }
 
 /// Raises the epoch on the service.
@@ -16,7 +18,9 @@ public protocol AIAccessKeyChanging: Sendable {
     func changeKey() async throws -> Int
 }
 
-extension AIAccessHTTPTransport: AIAccessInboxTransport, AIAccessKeyChanging {}
+extension AIAccessHTTPTransport: AIAccessInboxTransport, AIAccessKeyChanging {
+    public func currentEpoch() async throws -> Int? { try await scope()?.epoch }
+}
 
 /// What an AI app asked for, as sealed into one inbox item.
 struct AIAccessInboxPayload: Codable, Equatable {
@@ -61,14 +65,18 @@ public final class AIAccessInbox: Sendable {
             let items = try await transport.claimInbox(device: device, max: 50)
             if items.isEmpty { return total }
             var done: [String] = []
+            var skippedHere = 0
             for item in items {
                 switch try applyOne(item) {
                 case .applied: total.applied += 1
                 case .alreadyApplied: break
-                case .skipped: total.skipped += 1
+                case .skipped: total.skipped += 1; skippedHere += 1
                 }
                 done.append(item.id)
             }
+            // An item sealed under another epoch looks unreadable here. Acknowledging it would delete a valid write, so
+            // when anything could not be opened the epoch must still be ours; otherwise nothing of this batch is acknowledged.
+            if skippedHere > 0, try await transport.currentEpoch() != epoch { throw AIAccessTransportError.epochMismatch }
             // The local writes are committed; only now does the service forget the items.
             try await transport.ack(device: device, ids: done)
         }

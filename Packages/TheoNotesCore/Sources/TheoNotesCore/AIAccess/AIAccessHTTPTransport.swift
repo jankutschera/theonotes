@@ -219,5 +219,9 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         return epoch
     }
 
-    public func turnOff() async throws { _ = try await call("DELETE", "/v1/account") }
+    public func turnOff() async throws {
+        _ = try await call("DELETE", "/v1/account")
+        // The account row is gone, so the next request must register the public key again.
+        registered.withLock { $0 = false }
+    }
 }

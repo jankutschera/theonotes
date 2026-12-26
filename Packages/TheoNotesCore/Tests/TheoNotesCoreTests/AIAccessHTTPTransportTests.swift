@@ -82,6 +82,16 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         #expect(sent[1].request.value(forHTTPHeaderField: "X-Notes-Public-Key") == nil)
     }
 
+    @Test func sendsThePublicKeyAgainAfterTheAccountWasDeleted() async throws {
+        StubURLProtocol.reset { _ in (204, Data()) }
+        let transport = Self.transport()
+        try await transport.turnOff()
+        try await transport.turnOff()
+        let sent = StubURLProtocol.sent
+        #expect(sent[0].request.value(forHTTPHeaderField: "X-Notes-Public-Key") != nil)
+        #expect(sent[1].request.value(forHTTPHeaderField: "X-Notes-Public-Key") != nil)
+    }
+
     @Test func approveSendsNoKeyMaterial() async throws {
         StubURLProtocol.reset { _ in (200, Self.json(["client": "Claude", "redirectHost": "claude.ai", "started": "2026-01-01T00:00:00Z", "number": "123456"])) }
         let approval = try await Self.transport().approve(code: "ABCD2345", write: true)

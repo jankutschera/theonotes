@@ -35,6 +35,8 @@ actor FakeInboxServer {
     }
 
     func countEpoch() -> Int { epochCalls += 1; return epochCalls + 1 }
+    var serviceEpoch = 1
+    func setServiceEpoch(_ e: Int) { serviceEpoch = e }
 }
 
 struct FakeInboxTransport: AIAccessInboxTransport, AIAccessKeyChanging {
@@ -43,6 +45,7 @@ struct FakeInboxTransport: AIAccessInboxTransport, AIAccessKeyChanging {
     func claimInbox(device: String, max: Int) async throws -> [AIAccessInboxItem] { try await server.claim(device: device, max: max) }
     func ack(device: String, ids: [String]) async throws { try await beforeAck?(); await server.acknowledge(device: device, ids: ids) }
     func changeKey() async throws -> Int { await server.countEpoch() }
+    func currentEpoch() async throws -> Int? { await server.serviceEpoch }
 }
 
 /// One device: a made-up library plus its inbox worker.
@@ -255,6 +258,14 @@ final class SyncBetween {
         #expect(result == AIAccessInboxResult(applied: 0, skipped: 1))
         #expect(await server.count == 0)
         #expect(try mac.texts() == [n.id: "# Keep\nme"])
+    }
+
+    @Test func anItemThatCannotBeOpenedIsNotAcknowledgedWhenTheServiceMovedToAnotherEpoch() async throws {
+        let server = FakeInboxServer(), mac = try InboxPeer("mac")
+        await server.setServiceEpoch(2)
+        await server.add(AIAccessInboxItem(id: "other-epoch", iv: Data(repeating: 1, count: 12), ct: Data(repeating: 2, count: 40), created: Self.t0))
+        await #expect(throws: AIAccessTransportError.epochMismatch) { try await mac.inbox(server).drain() }
+        #expect(await server.count == 1)
     }
 
     @Test func aKeyChangeAppliesWaitingItemsFirstAndStopsIfThatFails() async throws {
