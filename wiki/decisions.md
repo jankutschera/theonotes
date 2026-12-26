@@ -1,0 +1,37 @@
+# Decisions
+
+Choices that shape the code, with the reason and the source. The project's full decision log is not published ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), "Names you will meet"), so this page holds only what this repository shows. Add a decision here when it is made; do not guess a reason that no source gives.
+
+## Data
+
+| Decision | Why | Source |
+|---|---|---|
+| The Markdown source is the exact string the user typed | Everything else (titles, tags, links, search) is derived and can be rebuilt | `AGENTS.md`, `docs/ARCHITECTURE.md` |
+| Some stored names keep the old working title | Renaming them breaks existing libraries, backups, links or Shortcuts | `docs/ARCHITECTURE.md`, `scripts/name-guard.json` |
+| Twelve crypto labels are frozen | They are inputs to encrypted data; two of them would fail silently and create duplicates | `docs/crypto-labels.md` |
+| The semantic index is its own file, outside backups, exports and sync | It is a rebuildable cache, so it needs no schema change or migration | `docs/roadmap/on-device-ai.md` |
+| Sketches are trimmed only for display and in exports | The stored picture stays whole, so it can be edited again | ce1a9c74 (PR 43) |
+| A daily note is found by its title, without a new column | No schema change; the cost is that a renamed daily note is created again | 5e58ab9e (PR 48) |
+
+## Folder sync
+
+The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.md) (b315e521, PR 46). The ones that explain most of the code:
+
+- A bug may cost a duplicate note, never a lost one: nothing is hard-deleted, and when both sides changed, both versions stay.
+- Large or suspicious changes wait for a yes.
+- Locked notes never leave the database.
+- No MCP tool for it: a sync can import many files at once, which should be a deliberate act.
+
+## Mac updates
+
+- Sparkle 2 instead of an own installer. Feed and disk image are both signed, and only `Release` builds update themselves (e959f422, PR 9).
+- `release-notes/<version>.md` is the one source for a version's notes (`docs/ARCHITECTURE.md`, "Updates of the Mac app").
+
+## Project
+
+| Decision | Why | Source |
+|---|---|---|
+| CI runs only on releases and when started by hand; the CLA check still runs on pull requests | The GitHub Actions budget is $0, so run `scripts/test-all.sh` locally | f3b18f5c (PR 40), 2469f428 (PR 41) |
+| Clean room: only interface facts are taken from other notes apps | Nothing in the app may come from another app itself | `CONTRIBUTING.md`, "Clean-room rules" |
+| Outside contributions need a signed CLA | Apple's store terms do not fit third-party code under the GPL alone | `CONTRIBUTING.md`, `CLA.md` |
+| Dependencies are pinned exactly and must be compatible with GPL-3.0 | Rule for every new dependency | `AGENTS.md`, `docs/legal/licence-compatibility.md` |
