@@ -17,3 +17,13 @@ Theo Notes is a native notes app for macOS and iOS: Swift 6 (strict concurrency)
 - Clean room: other notes apps are consulted for behaviour and interface facts only (command, flag, field and tool names, URL actions, Markdown syntax, shortcuts, exit codes). Do not copy their prose, icons, fonts, themes or sounds, and do not decompile or inspect its app or data.
 - Every new dependency is pinned exactly and its licence is recorded; it must be compatible with GPL-3.0.
 - `scripts/oss/scan.py` runs on every pull request and blocks private material, secrets and copied text.
+
+## Wiki
+
+`wiki/` holds what is known about the app: architecture, decisions, bugs and their fixes. Agents keep it current.
+
+- At session start, read `wiki/index.md`, then the pages that fit the task.
+- After a finished fix, decision or architecture change, update the matching page in the same pull request and add one line to `wiki/log.md`. A new page also gets a line in `wiki/index.md`.
+- Name the source of every fact (file path, commit or pull request). Do not guess. When a page and its source disagree, correct the page.
+- When a page grows past about 150 lines, tidy it: merge duplicates, drop stale facts, split it if needed.
+- The wiki is public: no secrets, private paths or personal data. Check it with `python3 -I scripts/check-doc-paths.py wiki/*.md`.
