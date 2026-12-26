@@ -187,6 +187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
             let url = URL(string: text)
         else { return }
+        // theonotes://ai-approve: only a build that offers AI access looks at it; any other build hands it on as before.
+        if AIAccessAvailability.approvalCode(from: url, infoDictionary: Bundle.main.infoDictionary) != nil, let host = app?.environment.aiAccess,
+           host.receive(url) {
+            AIAccessWindow.show(host: host)
+            return
+        }
         xCallbackInbox.receive(url)
     }
 

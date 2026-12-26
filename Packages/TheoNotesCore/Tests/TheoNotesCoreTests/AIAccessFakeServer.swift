@@ -26,6 +26,8 @@ actor FakeAIAccessServer {
     func failScopeRead() { failNextScopeRead = true }
     func failPuts(after count: Int?) { failPutsAfter = count }
     func dropScope() { scopeRow = nil }
+    /// The key change of the service: a new epoch, and every copy row is gone.
+    func bumpEpoch() -> Int { epoch += 1; notes = [:]; return epoch }
     func plantNote(id: String, v: String = "planted") { notes[id] = Entry(v: v, iv: Data(), ct: Data(count: 16)) }
 
     func readScope() throws -> AIAccessScopeRow? {

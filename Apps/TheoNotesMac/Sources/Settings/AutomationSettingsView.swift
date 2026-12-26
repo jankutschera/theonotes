@@ -281,13 +281,17 @@ enum AutomationControl {
 struct AutomationSettingsView: View {
     @State private var model: AutomationSettingsModel
     @State private var confirmingRegenerate = false
+    /// AI access from anywhere; nil in tests and in a build that does not offer it.
+    private let aiAccess: AIAccessHost?
 
-    init(model: AutomationSettingsModel) {
+    init(model: AutomationSettingsModel, aiAccess: AIAccessHost? = nil) {
         _model = State(initialValue: model)
+        self.aiAccess = aiAccess
     }
 
     init(environment: AppEnvironment, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
-        self.init(model: AutomationSettingsModel(database: environment.database, home: home))
+        self.init(model: AutomationSettingsModel(database: environment.database, home: home),
+                  aiAccess: AIAccessAvailability.isAvailable() ? environment.aiAccess : nil)
     }
 
     var body: some View {
@@ -295,6 +299,7 @@ struct AutomationSettingsView: View {
             commandLineSection
             claudeSection
             callbackSection
+            if let aiAccess { AIAccessSettingsSections(host: aiAccess) }
             if let message = model.errorMessage {
                 Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             } else if let message = model.copiedMessage {
