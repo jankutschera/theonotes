@@ -30,10 +30,14 @@ struct EditorPane: View {
                     LockedNotePane(environment: state.model.environment, noteId: lockedNoteId)
                         .id(lockedNoteId)
                 } else if !hasNote {
-                    Text("No Note Selected")
-                        .font(.title3)
-                        .foregroundStyle(palette.secondaryText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ContentUnavailableView {
+                        Label("No Note Selected", systemImage: "doc.text")
+                            .foregroundStyle(palette.text)
+                    } description: {
+                        Text("Select a note or start a new one.")
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
