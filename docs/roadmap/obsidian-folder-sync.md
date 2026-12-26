@@ -1,6 +1,6 @@
 # Folder sync: the library as a plain Markdown folder
 
-Status: design for review, built on Mac behind a setting that is off by default (Settings ▸ Folder Sync).
+Status: built on Mac (merged in PR 46, for the version after 1.3.0), behind a setting that is off by default (Settings ▸ Folder Sync).
 
 ## What it is
 

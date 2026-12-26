@@ -13,6 +13,15 @@ Choices that shape the code, with the reason and the source. The project's full 
 | Sketches are trimmed only for display and in exports | The stored picture stays whole, so it can be edited again | ce1a9c74 (PR 43) |
 | A daily note is found by its title, without a new column | No schema change; the cost is that a renamed daily note is created again | 5e58ab9e (PR 48) |
 
+## Features after 1.3.0
+
+| Decision | Why | Source |
+|---|---|---|
+| Title suggestions: only for a note with no title (first body line blank or markup only) and at least 30 words, only where Apple's on-device model is available and On-Device Intelligence is on, and the text must rest 2 s first. Otherwise no UI at all, so a missing banner is not a bug | Nothing is written before the person taps Use Title; no model, no network | `Packages/TheoNotesCore/Sources/TheoNotesCore/Intelligence/TitleSuggestion.swift` (`minimumWords`, the availability check), PR 49 |
+| A saved search is a sidebar button that fills the search field, not a new sidebar scope | No change to the `SidebarScope` switches, sidebar counts or selection; the result is the normal search view. The list is JSON in the `setting` table (`savedSearches`), so no schema change | PR 50 (3afa00fe), `Packages/TheoNotesCore/Sources/TheoNotesCore/Search/SavedSearches.swift` |
+| `ToolbarLayout` stores only the deviation from the default control list | A control added in a later version appears at its default place; unknown ids are ignored; the empty layout is today's bar | `Packages/TheoNotesCore/Sources/TheoNotesCore/Store/ToolbarLayout.swift`, PR 44 |
+| Copy Wiki Link is disabled when the link would not open exactly that note: untitled, in the Trash, a newer note has the same title, or the title contains `[`, `]` or `|` | `WikiLinkResolver` is the one resolution rule; the builder checks that the link parses back and resolves to this note (`NoteStore.wikiLink(noteId:heading:)`) | PR 45 (d1e63703) |
+
 ## Folder sync
 
 The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.md) (b315e521, PR 46). The ones that explain most of the code:
@@ -21,6 +30,8 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 - Large or suspicious changes wait for a yes.
 - Locked notes never leave the database.
 - No MCP tool for it: a sync can import many files at once, which should be a deliberate act.
+- One Mac (one library) per folder: a hidden `.theo-sync.json` names the owner; another library gets `FolderSyncError.otherOwner` (`Packages/TheoNotesCore/Sources/TheoNotesCore/FolderSync/FolderSync.swift`). Turning sync off removes the marker.
+- Missing or empty input is never a delete: see [bugs-and-fixes.md](bugs-and-fixes.md).
 
 ## Mac updates
 

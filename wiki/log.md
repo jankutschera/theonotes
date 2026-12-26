@@ -6,4 +6,15 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-26 | added | decisions.md | first version | `docs/`, `CONTRIBUTING.md`, commit messages up to 051160e2
 - 2026-12-26 | added | bugs-and-fixes.md | first version, with open issues and stale docs | `docs/investigations/2026-12-21-typing-lag.md`, fix commits up to 051160e2
 - 2026-12-26 | changed | bugs-and-fixes.md | `test-all.sh` missing-test entry, open issue and stale docs closed; AGENTS.md and on-device-ai.md corrected | `scripts/oss/manifest.json`, `scripts/test-all.sh`, `SemanticIndex.swift`, `.github/workflows/ci.yml`
-- 2026-12-26 | added | bugs-and-fixes.md | blob verification memory bug, cause and fix; xcodebuild test result | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift`, `ReadLoopMemoryTests.swift`
+- 2026-12-26 | changed | architecture.md | private-server sync condition corrected (build setting, not a config file); added what syncs and what stays per device; checked against 62e8f8ea | `ReleaseFeatures.swift`, `project.yml`, `SyncCaptureSchemaV2.swift`
+- 2026-12-26 | changed | bugs-and-fixes.md | newest-first order; folder sync faults M1 and M2; sketch check; stale docs corrected; running advice moved out | PR 46 comments, PR 43, `FolderSyncSafetyTests.swift`
+- 2026-12-26 | changed | decisions.md | 1.4 feature decisions; one Mac per folder | PR 44, 45, 49, 50, `FolderSync.swift`
+- 2026-12-26 | added | testing.md | running tests, test library safety, flaky tests | `AppPaths.swift`, `scripts/test-all.sh`, PR 58
+- 2026-12-26 | added | releasing.md | Mac and iOS release path, proof, traps | `scripts/release-mac.sh`, `scripts/release-ios.sh`, PR 35
+- 2026-12-26 | added | conventions.md | new MCP tool checklist, guarded wording, unpublished documents, DESIGN.md | PR 48, 50, 58, `scripts/copy-guard.py`, `scripts/name-guard.py`
+- 2026-12-26 | changed | index.md | six pages, questions each answers | all pages above
+- 2026-12-26 | changed | docs/ARCHITECTURE.md, docs/roadmap/obsidian-folder-sync.md | private-server sentence and folder sync status corrected | `ReleaseFeatures.swift`, PR 46
+- 2026-12-26 | changed | architecture.md, testing.md, releasing.md, bugs-and-fixes.md | sync migration scope, per-device wording, library warning for Release builds and the command line, test-all cannot pass, proof and pointers | `AppPaths.swift`, `AppIdentity.swift`, `SyncCaptureSchemaV2.swift`, PR 62 review
+- 2026-12-26 | changed | architecture.md | all copies of the settings allowlist named, not only the capture triggers | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncPayload.swift`, `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncQueue.swift`, `Packages/TheoNotesCore/Sources/TheoNotesCore/CloudSync/CloudFirstRun.swift`, `LibraryBackup.swift`, PR 62 review
+- 2026-12-26 | changed | testing.md, architecture.md | `--data-dir` stops iCloud and private-server sync, not folder sync | `Apps/TheoNotesMac/Sources/TheoNotesApp.swift`, `FolderSyncController.swift`, PR 62 review
+- 2026-12-26 | changed | bugs-and-fixes.md, testing.md | blob verification memory bug (PR 63); test-all state and `xcodebuild test` host facts; memory issue closed | `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift`, `ReadLoopMemoryTests.swift`, `TheoNotesApp.swift`
