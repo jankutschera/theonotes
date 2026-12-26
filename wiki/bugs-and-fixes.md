@@ -46,16 +46,24 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Blocked thread pool (c2f904a0, PR 2):** a test waited on a semaphore inside `Task.detached` and starved the shared pool on a small runner. Use a plain `Thread` for work that blocks.
 - **Text recognition (55575b75):** Vision fails on GitHub's macOS virtual machines, so those tests are skipped where a probe image cannot be read.
 
+## Checking a large blob held it all in memory
+
+- **Symptom:** `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` failed in the perf pass every time: the process footprint grew by 255 MiB for the largest blob (251 MiB) against a limit of 64 MiB.
+- **Cause:** a real bug, not the measurement. `SyncBlobLocation.verified` in `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift` read the file in 64 KiB chunks without an `autoreleasepool`. On a Swift concurrency thread nothing drains the pool, so every chunk stayed alive until the upload step ended. Evidence: footprint prints showed 20 MiB at the start, 272 MiB right after `verified`, and no growth in the part uploads that follow (those loops in `CloudBlobCache.swift` already use a pool per chunk). The same pattern was in `SyncAttachmentPreparer.hashFile` and in the fingerprint loop of `SyncMaterializer+Attachments.swift`.
+- **Fix:** one `autoreleasepool` per chunk in those three loops.
+- **Tests:** `ReadLoopMemoryTests` (128 MiB file, limit 48 MiB): red before (124 MiB growth for `verified` and for `hashFile`), green after. The perf test passes again (2.8 s).
+- **History:** the repository has one commit, so there is no earlier pass to compare. The perf test was never green in the public history.
+- **Pattern:** a loop that reads a file in chunks on a concurrency thread needs a pool per chunk.
+
 ## `scripts/test-all.sh` stopped at a missing test
 
 - **Symptom:** the script died on the stage 2 rename test (`test_stage2_rename.py` in `scripts/tests`), a file that is not in this repository.
 - **Cause:** on purpose, not by accident. The test belongs to the private one-time rename (the `stage2-rename.py` script, also private); `scripts/oss/manifest.json` excludes both from the public export, and `scripts/name-guard.py` lists them as its own files. The call stayed in `test-all.sh`. The name check itself is still covered by `test_name_guard.py` and `name-guard.py --check`, which remain in the script. Every other file the script calls exists.
 - **Fix:** the call is removed.
-- **Running it:** `xcodebuild test` starts the app as the test host, so it can open a window and take focus; run it only on a machine you are not using. Under heavy load (load average above 300) a few timing tests fail or time out on a cold start: `web/editor/test/export-render.test.ts` (500k-character budget), `web/editor/test/tables.test.ts` once, and nine e2e specs with 35 s timeouts. They pass on a quiet machine or when rerun alone. If port 5174 is taken by another worktree, set the port variable that `web/editor/playwright.config.ts` documents.
+- **Running it:** `xcodebuild test` starts the app as the test host, so it can open a window and take focus; the test host opens no window and no library under test (`isRunningUnitTests` in `TheoNotesApp.swift`, and `AppPaths` refuses the real library in a test run). It ran green on 2026-12-26 except `InfoPanelModelTests.testBacklinksAreReadInTheBackgroundOncePerChange`, which waits on a 3 s wall clock and passed alone. Under heavy load (load average above 300) a few timing tests fail or time out on a cold start: `web/editor/test/export-render.test.ts` (500k-character budget), `web/editor/test/tables.test.ts` once, and nine e2e specs with 35 s timeouts. They pass on a quiet machine or when rerun alone. If port 5174 is taken by another worktree, set the port variable that `web/editor/playwright.config.ts` documents.
 
 ## Open issues
 
-- `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` (`CloudKitBlobTransferTests.swift`) fails every time in the perf pass of `scripts/test-all.sh`: peak footprint grew by 255 MiB against a 64 MiB limit (seen 2026-12-26 on 859b0028 plus this fix, twice, also when run alone). Not investigated.
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
 - Review findings that were put off: [codex-backlog.md](../docs/roadmap/codex-backlog.md).
 

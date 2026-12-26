@@ -203,9 +203,11 @@ public actor SyncAttachmentPreparer {
     nonisolated static func hashFile(_ url: URL) throws -> (hash: String, size: Int64) {
         let file = try FileHandle(forReadingFrom: url); defer { try? file.close() }
         var hash = SHA256(), size: Int64 = 0
-        while let chunk = try file.read(upToCount: ChunkedCipher.chunkSize), !chunk.isEmpty {
+        while try autoreleasepool(invoking: {
+            guard let chunk = try file.read(upToCount: ChunkedCipher.chunkSize), !chunk.isEmpty else { return false }
             try Task.checkCancellation(); hash.update(data: chunk); size += Int64(chunk.count)
-        }
+            return true
+        }) {}
         return (hash.finalize().map { String(format: "%02x", $0) }.joined(), size)
     }
 
@@ -340,10 +342,13 @@ enum SyncBlobLocation {
             throw SyncProtocolError.invalidPayload
         }
         var checksum = SHA256(), count: Int64 = 0
-        while let bytes = try file.read(upToCount: ChunkedCipher.chunkSize), !bytes.isEmpty {
+        // One pool per chunk: on a Swift concurrency thread nothing drains the pool, so the whole file would stay in memory.
+        while try autoreleasepool(invoking: {
+            guard let bytes = try file.read(upToCount: ChunkedCipher.chunkSize), !bytes.isEmpty else { return false }
             try Task.checkCancellation()
             count += Int64(bytes.count); checksum.update(data: bytes)
-        }
+            return true
+        }) {}
         let actual = checksum.finalize().map { String(format: "%02x", $0) }.joined()
         var after = stat()
         guard count == size, actual == hash, fstat(fd, &after) == 0,
