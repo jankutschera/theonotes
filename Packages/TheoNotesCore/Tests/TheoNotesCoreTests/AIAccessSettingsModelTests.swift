@@ -86,12 +86,13 @@ struct ModelRig {
     let licenceKeys = AIAccessMemorySecret()
     static let ends = Date(timeIntervalSince1970: 1_900_000_000)
 
-    init(active: Bool = true, service: FakeAIAccessService = FakeAIAccessService(), seed: SymmetricKey = AIAccessKeysTests.seed) throws {
+    init(active: Bool = true, service: FakeAIAccessService = FakeAIAccessService(), seed: SymmetricKey = AIAccessKeysTests.seed,
+         gate: any AIAccessSyncGate = AIAccessNoSyncGate()) throws {
         self.service = service
         if active { service.answer(.success(AIAccessSubscription(state: .active, until: Self.ends, deleteAfter: nil))) }
         device = try AIAccessDevice(server: service.server, seed: seed)
         let clock = self.clock
-        model = AIAccessSettingsModel(db: device.db, store: device.store, service: service, keys: AIAccessKeys(seed: seed), licenceKeys: licenceKeys,
+        model = AIAccessSettingsModel(db: device.db, store: device.store, service: service, keys: AIAccessKeys(seed: seed), licenceKeys: licenceKeys, gate: gate,
                                       now: { clock.now }, pause: { clock.sleep($0) })
     }
 }

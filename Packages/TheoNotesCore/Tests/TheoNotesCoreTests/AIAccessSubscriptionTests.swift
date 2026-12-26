@@ -208,8 +208,45 @@ import Testing
         await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
         #expect(rig.model.message == "The key was changed on another device. Try again in a moment.")
     }
-}
 
+    // MARK: Settings actions wait for iCloud like the scheduler does
+
+    @Test func turningOnWithIcloudBehindUploadsNothingUntilAPullCompleted() async throws {
+        let gate = FakeGate(.iCloud)
+        let rig = try ModelRig(active: true, gate: gate)
+        try rig.device.note("Shared\nbody")
+        await gate.giveUp()
+        await rig.model.refresh()
+        await rig.model.turnOn()
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        #expect(rig.model.isOn)
+        #expect(await rig.service.server.listVersions().notes.isEmpty, "a library that may be behind must not replace the copy")
+        #expect(rig.model.message == AIAccessSettingsModel.waitingForICloudText)
+        await gate.completePull()
+        await rig.model.syncNow()
+        #expect(await rig.service.server.listVersions().notes.count == 1)
+    }
+
+    @Test func aKeyChangeWaitsForIcloudToo() async throws {
+        let gate = FakeGate(.iCloud)
+        await gate.completePull()
+        let rig = try await ModelRig(active: true, gate: gate).turnedOn()
+        try rig.device.note("Shared\nbody")
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        #expect(await rig.service.server.listVersions().notes.count == 1)
+        #expect(await gate.waits >= 1)
+    }
+
+    @Test func withTheSyncOfAPrivateServerNothingIsUploadedFromTheSettingsEither() async throws {
+        let rig = try ModelRig(active: true, gate: FakeGate(.unsupported))
+        try rig.device.note("Shared\nbody")
+        await rig.model.refresh()
+        await rig.model.turnOn()
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        #expect(await rig.service.server.listVersions().notes.isEmpty)
+        #expect(rig.model.message == AIAccessSettingsModel.unsupportedSyncText)
+    }
+}
 extension ModelRig {
     @MainActor func turnedOn() async throws -> ModelRig {
         await model.refresh()

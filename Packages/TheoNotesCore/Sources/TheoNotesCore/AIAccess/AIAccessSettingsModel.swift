@@ -16,6 +16,8 @@ public final class AIAccessSettingsModel {
     public static let tooLargeText = "Too large to share all; choose fewer tags."
     public static let tryAgainText = "Could not reach the service. Try again in a few minutes."
     public static let checkNoteText = "Can't check right now."
+    public static let waitingForICloudText = "Waiting for iCloud sync to finish. Your notes are shared when it has."
+    public static let unsupportedSyncText = "Notes are not shared while sync runs through your own server."
     public static let invalidKeyText = "This is not a valid key. Copy it again from your email."
     /// The subscription is asked for at most once a day outside the settings.
     public nonisolated static let checkEvery: TimeInterval = 86_400
@@ -83,15 +85,17 @@ public final class AIAccessSettingsModel {
     private let service: any AIAccessService
     private let keys: AIAccessKeys
     private let licenceKeys: any AIAccessSecretStore
+    private let gate: any AIAccessSyncGate
     private let settings: Settings
     private let now: @Sendable () -> Date
     private let pause: @Sendable (TimeInterval) async throws -> Void
     private var keyTask: Task<Int, Error>?
 
     public init(db: AppDatabase, store: NoteStore, service: any AIAccessService, keys: AIAccessKeys, licenceKeys: any AIAccessSecretStore = AIAccessMemorySecret(),
+                gate: any AIAccessSyncGate = AIAccessNoSyncGate(),
                 now: @escaping @Sendable () -> Date = { Date() },
                 pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
-        self.db = db; self.store = store; self.service = service; self.keys = keys; self.licenceKeys = licenceKeys
+        self.db = db; self.store = store; self.service = service; self.keys = keys; self.licenceKeys = licenceKeys; self.gate = gate
         self.settings = Settings(db: db); self.now = now; self.pause = pause
         isOn = (try? settings.value(.aiAccessOn)) ?? false
         epoch = (try? settings.value(.aiAccessEpoch)) ?? 1
@@ -268,7 +272,17 @@ public final class AIAccessSettingsModel {
     }
 
     /// The notes written by AI apps first, then the copy.
+    /// Like a scheduled run: with iCloud sync on, only after a pull completed (a library that is behind must not replace a
+    /// newer copy), and never with the sync of a private server.
     public func syncNow() async {
+        switch await gate.status() {
+        case .unsupported: message = Self.unsupportedSyncText; return
+        case .iCloud:
+            guard await gate.waitForCompletedPull(since: now().addingTimeInterval(-AIAccessScheduler.recentPull), timeout: 60) else {
+                message = Self.waitingForICloudText; return
+            }
+        case .off: break
+        }
         await applyInbox()
         await reconcileCopy()
     }

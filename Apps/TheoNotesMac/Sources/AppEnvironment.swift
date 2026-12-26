@@ -31,7 +31,7 @@ final class AppEnvironment: ObservableObject {
         let me = UncheckedSendable(value: self), db = database
         let gate = AIAccessICloudGate(backend: { (try? CloudSyncStore(database: db).backend()) ?? SyncBackend.none },
                                       state: { await MainActor.run { me.value.cloudSync.state } })
-        return AIAccessHost(database: database, store: store, gate: gate)
+        return AIAccessHost(database: database, store: store, notifier: notifier, gate: gate)
     }()
     /// Settings ▸ Folder Sync; starts nothing while the setting is off.
     lazy var folderSync = FolderSyncController(store: store, paths: paths, notifier: notifier)

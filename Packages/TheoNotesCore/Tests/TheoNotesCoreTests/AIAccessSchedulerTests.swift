@@ -211,6 +211,35 @@ actor FakeGate: AIAccessSyncGate {
         }
     }
 
+    @Test func theSaveWatcherSeesLockingTrashingAndDeletingWithoutANewModifiedDate() async throws {
+        let device = try AIAccessDevice(server: FakeAIAccessServer())
+        let locked = try device.note("Will be locked"), trashed = try device.note("Will be trashed"), gone = try device.note("Will be deleted")
+        let counter = Counter()
+        let watcher = AIAccessSaveWatcher(db: device.db) { counter.bump() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(counter.value == 0)
+        var seen = 0
+        for change in [{ try device.lock(locked.id) }, { try device.store.trash([trashed.id]) }, { try device.markDeleted(gone.id) }] as [() throws -> Void] {
+            try change()
+            for _ in 0..<50 where counter.value == seen { try await Task.sleep(nanoseconds: 100_000_000) }
+            #expect(counter.value > seen, "the change was seen")
+            seen = counter.value
+        }
+        watcher.stop()
+    }
+
+    @Test func theSaveWatcherAlsoHearsWritesOfOtherProcessesThroughTheChangeNotifier() async throws {
+        let device = try AIAccessDevice(server: FakeAIAccessServer())
+        let notifier = ChangeNotifier(name: "theonotes.test.\(UUID().uuidString)")
+        let counter = Counter()
+        let watcher = AIAccessSaveWatcher(db: device.db, notifier: notifier) { counter.bump() }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        notifier.post()
+        for _ in 0..<50 where counter.value == 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(counter.value >= 1)
+        watcher.stop()
+    }
+
     @Test func theSaveWatcherSeesNoteWritesButNotTheFirstValue() async throws {
         let device = try AIAccessDevice(server: FakeAIAccessServer())
         let counter = Counter()

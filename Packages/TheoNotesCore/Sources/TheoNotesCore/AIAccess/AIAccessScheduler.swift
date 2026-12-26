@@ -3,6 +3,7 @@
 
 import Foundation
 import GRDB
+import os
 
 /// What one run does: the notes AI apps wrote first, then the copy.
 @MainActor
@@ -157,20 +158,27 @@ public final class AIAccessScheduler {
     }
 }
 
-/// Calls `changed` when a note was written in this library, from any process. A save inside the same second is the same save.
+/// Calls `changed` when a note was written in this library, from any process: by the observation of the library (also
+/// locking, trashing and deleting, which keep the modification date) and, where given, by the app's change notifier, which
+/// the CLI and the MCP server post too. A save inside the same second is the same save.
 public final class AIAccessSaveWatcher: @unchecked Sendable {
     private var cancellable: AnyDatabaseCancellable?
+    private var token: ObservationToken?
 
-    public init(db: AppDatabase, changed: @escaping @Sendable () -> Void) {
-        let observation = ValueObservation.tracking { try String.fetchOne($0, sql: "SELECT COALESCE(MAX(modifiedAt), '') FROM note") ?? "" }
+    public init(db: AppDatabase, notifier: ChangeNotifier? = nil, changed: @escaping @Sendable () -> Void) {
+        let observation = ValueObservation.tracking { try String.fetchOne($0, sql: """
+            SELECT COUNT(*) || ':' || COALESCE(SUM(revision), 0) || ':' || COALESCE(MAX(modifiedAt), '') || ':' || COALESCE(SUM(isLocked), 0)
+                || ':' || COALESCE(SUM(deletedAt IS NOT NULL), 0) || ':' || COALESCE(SUM(location = 'trash'), 0) FROM note
+            """) ?? "" }
             .removeDuplicates()
-        var first = true
+        let first = OSAllocatedUnfairLock(initialState: true)
         cancellable = observation.start(in: db.pool, scheduling: .async(onQueue: .global(qos: .utility)), onError: { _ in }, onChange: { _ in
             // The first value is the library as it is now, not a save.
-            if first { first = false; return }
+            if first.withLock({ let was = $0; $0 = false; return was }) { return }
             changed()
         })
+        token = notifier?.observe(changed)
     }
 
-    public func stop() { cancellable?.cancel(); cancellable = nil }
+    public func stop() { cancellable?.cancel(); cancellable = nil; token?.cancel(); token = nil }
 }

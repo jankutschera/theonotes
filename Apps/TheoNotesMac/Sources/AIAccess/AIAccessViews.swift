@@ -20,6 +20,7 @@ final class AIAccessHost {
     @ObservationIgnored private let database: AppDatabase
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let infoDictionary: [String: Any]?
+    @ObservationIgnored private let notifier: ChangeNotifier?
     @ObservationIgnored private let ownKey: any AIAccessSecretStore
     @ObservationIgnored private let licenceKeys: any AIAccessSecretStore
     /// How this library's own sync stands; the app sets it to the iCloud sync's state, the default is "no sync".
@@ -27,11 +28,11 @@ final class AIAccessHost {
     @ObservationIgnored private var watcher: AIAccessSaveWatcher?
 
     /// `infoDictionary` is the build's: tests pass one without the switch to see the hidden state.
-    init(database: AppDatabase, store: NoteStore, infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
+    init(database: AppDatabase, store: NoteStore, notifier: ChangeNotifier? = nil, infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
          gate: any AIAccessSyncGate = AIAccessNoSyncGate(),
          ownKey: any AIAccessSecretStore = AIAccessKeychainItem.deviceKey(),
          licenceKeys: any AIAccessSecretStore = AIAccessKeychainItem.subscriptionKey()) {
-        self.database = database; self.store = store; self.infoDictionary = infoDictionary; self.gate = gate
+        self.database = database; self.store = store; self.notifier = notifier; self.infoDictionary = infoDictionary; self.gate = gate
         self.ownKey = ownKey; self.licenceKeys = licenceKeys
     }
 
@@ -63,13 +64,13 @@ final class AIAccessHost {
         case .keys(let keys, _):
             waiting = nil
             let service = AIAccessHTTPTransport(baseURL: AIAccessAvailability.baseURL(), keys: keys)
-            let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, licenceKeys: licenceKeys)
+            let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, licenceKeys: licenceKeys, gate: gate)
             made.onEnded = { Self.tellThatItEnded() }
             made.onTurnedOff = { [weak self] in self?.turnedOff() }
             model = made
             let scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, gate: gate, work: made)
             self.scheduler = scheduler
-            watcher = AIAccessSaveWatcher(db: database) { Task { @MainActor in scheduler.noteSaved() } }
+            watcher = AIAccessSaveWatcher(db: database, notifier: notifier) { Task { @MainActor in scheduler.noteSaved() } }
             if refresh { await made.refresh() }
         }
     }
