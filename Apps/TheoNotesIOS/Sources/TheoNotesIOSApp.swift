@@ -138,14 +138,9 @@ struct TheoNotesIOSApp: App {
                 MobileNoteSceneRoot(library: library, address: $address, onURL: { url in
                     if url.scheme == WidgetRoutes.scheme, url.host == "widget" {
                         handleWidgetURL(url, library: library)
-                    } else if AIAccessAvailability.isAvailable(), library.aiAccess.receive(url) {
-                        // theonotes://ai-approve: the sheet below shows it; a build without AI access never gets here.
                     } else { Task { await callbacks?.handle(url) } }
                 })
                     .id(ObjectIdentifier(library))
-                    .sheet(isPresented: Binding(get: { AIAccessAvailability.isAvailable() && library.aiAccess.presenting }, set: { library.aiAccess.presenting = $0 })) {
-                        AIAccessApprovalScreen(host: library.aiAccess, close: {}).presentationDetents([.medium, .large])
-                    }
                     .environment(cloud)
                     .environment(captureRouter)
                     #if DEBUG
@@ -162,17 +157,7 @@ struct TheoNotesIOSApp: App {
                         #endif
                     }
                     // The launch fetch of the iCloud sync; a library whose switch is off does nothing here.
-                    .task(id: library.paths.root) {
-                        // The AI copy waits for the pull that `start()` makes, so it asks first.
-                        if AIAccessAvailability.isAvailable() {
-                            let cloud = UncheckedSendable(value: cloud), db = library.database
-                            library.aiAccess.gate = AIAccessICloudGate(
-                                backend: { (try? CloudSyncStore(database: db).backend()) ?? SyncBackend.none },
-                                state: { await MainActor.run { cloud.value?.state ?? .off } })
-                            Task { await library.aiAccess.trigger(.launch) }
-                        }
-                        await cloud?.start()
-                    }
+                    .task(id: library.paths.root) { await cloud?.start() }
                     .task(id: library.paths.root) { _ = await library.sweepAttachments() }
                     .onReceive(NotificationCenter.default.publisher(for: SyncRecoveryLibrary.selectionDidChange)) { _ in
                         // Claim the switch before scheduling, so repeated notifications cannot
@@ -243,7 +228,6 @@ struct TheoNotesIOSApp: App {
                             library.voiceCapture.updateSceneActivity(active: phase == .active, background: phase == .background)
                         }
                         if phase != .active { library.perform { try library.flush() } }
-                        if phase == .active, AIAccessAvailability.isAvailable() { Task { await library.aiAccess.trigger(.foreground) } }
                         Task { await drainCaptures(in: library) }
                     }
                     .onChange(of: MobileSystemNavigation.spotlight.lastErrorMessage) { previous, message in
@@ -273,8 +257,6 @@ struct TheoNotesIOSApp: App {
             async let iCloud: Void = { await cloudController?.backgroundRefresh() }()
             if let current { await MobilePrivateServerSync.controller(for: current)?.backgroundRefresh() }
             await iCloud
-            // The AI copy, after the pulls above; a build without the feature does nothing here.
-            if let current, AIAccessAvailability.isAvailable() { await current.aiAccess.trigger(.background) }
         }
     }
 

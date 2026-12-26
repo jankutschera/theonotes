@@ -5,10 +5,6 @@ import Observation
 import SwiftUI
 import TheoNotesCore
 
-#if os(iOS)
-import UIKit
-#endif
-
 /// Holds the model of AI access for one library, made when it is first needed. In a build without the feature nothing here
 /// is ever made: the settings do not show it, and an approval link finds no host to hand its code to.
 @MainActor @Observable
@@ -32,6 +28,9 @@ final class AIAccessHost {
          gate: any AIAccessSyncGate = AIAccessNoSyncGate()) {
         self.database = database; self.store = store; self.infoDictionary = infoDictionary; self.gate = gate
     }
+
+    /// Tests and previews bring their own model.
+    func use(model: AIAccessSettingsModel) { self.model = model }
 
     /// Makes the model when the build offers AI access and this device holds the sync key. Safe to call again.
     /// `refresh` is false for the scheduler's runs: they must not contact the service on their own.
@@ -155,11 +154,15 @@ struct AIAccessSettingsSections: View {
                 Text("All notes").tag(true)
             }
             if !sharesAll {
-                TextField("Only these tags", text: $onlyTags, prompt: Text("work, home/kids"))
-                    .autocorrectionDisabledCompat()
+                LabeledContent("Only these tags") {
+                    TextField("Only these tags", text: $onlyTags, prompt: Text("work, home/kids")).labelsHidden()
+                        .multilineTextAlignment(.trailing).autocorrectionDisabledCompat()
+                }
             }
-            TextField("Never these tags", text: $excludeTags, prompt: Text("private"))
-                .autocorrectionDisabledCompat()
+            LabeledContent("Never these tags") {
+                TextField("Never these tags", text: $excludeTags, prompt: Text("private")).labelsHidden()
+                    .multilineTextAlignment(.trailing).autocorrectionDisabledCompat()
+            }
             if model.conflict != nil {
                 Label("Changed on another device. The choice above is the one saved there; change it again if you want something else.",
                       systemImage: "arrow.triangle.2.circlepath")
@@ -241,13 +244,7 @@ struct AIAccessSettingsSections: View {
 }
 
 private extension View {
-    func autocorrectionDisabledCompat() -> some View {
-        #if os(iOS)
-        self.textInputAutocapitalization(.never).autocorrectionDisabled()
-        #else
-        self.autocorrectionDisabled()
-        #endif
-    }
+    func autocorrectionDisabledCompat() -> some View { autocorrectionDisabled() }
 }
 
 // MARK: Approval and number
@@ -293,6 +290,13 @@ struct AIAccessApprovalView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        content
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.appBecameActive() } }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch model.approval {
             case .none: EmptyView().onAppear(perform: close)
@@ -306,9 +310,6 @@ struct AIAccessApprovalView: View {
         }
         .padding(24)
         .frame(maxWidth: 480, alignment: .leading)
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.appBecameActive() } } else if phase == .background { keepPollingInBackground() }
-        }
     }
 
     private var review: some View {
@@ -321,7 +322,7 @@ struct AIAccessApprovalView: View {
                 Text(code)
                     .font(.system(.title, design: .monospaced).weight(.semibold))
                     .tracking(4)
-                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .lineLimit(1)
                     .textSelection(.enabled)
                     .accessibilityLabel("Approval code: " + code.map(String.init).joined(separator: ", "))
                     .accessibilityIdentifier(AIAccessControl.code)
@@ -361,7 +362,7 @@ struct AIAccessApprovalView: View {
                 .foregroundStyle(.secondary)
             Text(screen.number)
                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .minimumScaleFactor(0.5).lineLimit(1)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
@@ -378,16 +379,6 @@ struct AIAccessApprovalView: View {
         .task { await model.poll() }
     }
 
-    /// On the iPhone the system is asked for about 30 seconds in the background, so a number typed in the browser meanwhile is still seen.
-    private func keepPollingInBackground() {
-        #if os(iOS)
-        guard case .number = model.approval else { return }
-        let box = BackgroundTaskBox()
-        box.id = UIApplication.shared.beginBackgroundTask { box.end() }
-        Task { try? await Task.sleep(nanoseconds: 30_000_000_000); box.end() }
-        #endif
-    }
-
     private func startedText(_ minutes: Int) -> String {
         minutes < 1 ? "less than a minute ago" : minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago"
     }
@@ -400,17 +391,6 @@ struct AIAccessApprovalView: View {
         }
     }
 }
-
-#if os(iOS)
-@MainActor private final class BackgroundTaskBox {
-    var id = UIBackgroundTaskIdentifier.invalid
-    func end() {
-        guard id != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(id)
-        id = .invalid
-    }
-}
-#endif
 
 /// Lets a main-actor object be read from the closures of `AIAccessICloudGate`, which read it only on the main actor.
 struct UncheckedSendable<Value>: @unchecked Sendable { let value: Value }

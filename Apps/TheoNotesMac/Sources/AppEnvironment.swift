@@ -26,7 +26,6 @@ final class AppEnvironment: ObservableObject {
     /// Whether this build shows the sync setup; false means sync is never started, whatever the launch.
     let syncSetupAvailable: Bool
     private let syncServices: MacSyncServices
-    /// Settings ▸ Folder Sync; starts nothing while the setting is off.
     /// AI access from anywhere; made on first use, so a build without the feature never makes it.
     lazy var aiAccess: AIAccessHost = {
         let me = UncheckedSendable(value: self), db = database
@@ -34,6 +33,7 @@ final class AppEnvironment: ObservableObject {
                                       state: { await MainActor.run { me.value.cloudSync.state } })
         return AIAccessHost(database: database, store: store, gate: gate)
     }()
+    /// Settings ▸ Folder Sync; starts nothing while the setting is off.
     lazy var folderSync = FolderSyncController(store: store, paths: paths, notifier: notifier)
     lazy var sync = MacSyncController(
         library: self, policy: syncPolicy, available: syncSetupAvailable, services: syncServices)

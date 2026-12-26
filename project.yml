@@ -106,7 +106,6 @@ targets:
     platform: macOS
     sources:
       - path: Apps/TheoNotesMac/Sources
-      - path: Apps/TheoNotesAIAccessShared
       - path: Apps/TheoNotesMac/Assets.xcassets
       - path: Apps/TheoNotesMac/Resources
       # The widgets' configuration types, so the app can ask what placed widgets are set to show (shared with iOS).
@@ -283,7 +282,6 @@ targets:
     platform: iOS
     sources:
       - path: Apps/TheoNotesIOS/Sources
-      - path: Apps/TheoNotesAIAccessShared
       - path: Apps/TheoNotesWatchShared
       - path: Apps/TheoNotesIOS/Assets.xcassets
       - path: Apps/TheoNotesIOS/PrivacyInfo.xcprivacy
