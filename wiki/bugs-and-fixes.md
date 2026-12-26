@@ -51,7 +51,7 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Symptom:** `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` failed in the perf pass every time: the process footprint grew by 255 MiB for the largest blob (251 MiB) against a limit of 64 MiB.
 - **Cause:** a real bug, not the measurement. `SyncBlobLocation.verified` in `Packages/TheoNotesCore/Sources/TheoNotesCore/Sync/SyncAttachments.swift` read the file in 64 KiB chunks without an `autoreleasepool`. On a Swift concurrency thread nothing drains the pool, so every chunk stayed alive until the upload step ended. Evidence: footprint prints showed 20 MiB at the start, 272 MiB right after `verified`, and no growth in the part uploads that follow (those loops in `CloudBlobCache.swift` already use a pool per chunk). The same pattern was in `SyncAttachmentPreparer.hashFile` and in the fingerprint loop of `SyncMaterializer+Attachments.swift`.
 - **Fix:** one `autoreleasepool` per chunk in those three loops.
-- **Tests:** `ReadLoopMemoryTests` (128 MiB file, limit 48 MiB): red before (124 MiB growth for `verified` and for `hashFile`), green after. The perf test passes again (2.8 s).
+- **Tests:** `ReadLoopMemoryTests` (128 MiB file, limit 48 MiB; perf pass only, because the footprint is process-wide): red before (124 MiB growth for `verified` and for `hashFile`), green after. The perf test passes again (2.8 s).
 - **History:** the repository has one commit, so there is no earlier pass to compare. The perf test was never green in the public history.
 - **Pattern:** a loop that reads a file in chunks on a concurrency thread needs a pool per chunk.
 

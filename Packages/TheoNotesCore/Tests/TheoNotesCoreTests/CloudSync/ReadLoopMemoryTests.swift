@@ -5,6 +5,7 @@ import Foundation
 import Testing
 @testable import TheoNotesCore
 
+/// Perf pass only: the footprint is the whole process's, so these run serially (`/testPerf`), never beside other suites.
 /// A loop that reads a file chunk by chunk on a Swift concurrency thread must not keep the chunks alive: nothing drains the
 /// autorelease pool there, so each loop needs its own. Without it a 251 MiB blob cost 252 MiB of memory while it was checked.
 @Suite struct ReadLoopMemoryTests {
@@ -21,7 +22,8 @@ import Testing
         try await body(AppPaths(root: root), "SyncBlobs/" + name, hash)
     }
 
-    @Test func verifyingASyncBlobDoesNotHoldItsChunks() async throws {
+    @Test(.tags(.perf), PerfGate.onlyInPerfPass)
+    func testPerfVerifyingASyncBlobDoesNotHoldItsChunks() async throws {
         try await withFile { paths, stored, hash in
             let sampler = FootprintSampler()
             _ = try SyncBlobLocation.verified(stored, paths: paths, hash: hash, size: Int64(size))
@@ -30,7 +32,8 @@ import Testing
         }
     }
 
-    @Test func hashingAnAttachmentFileDoesNotHoldItsChunks() async throws {
+    @Test(.tags(.perf), PerfGate.onlyInPerfPass)
+    func testPerfHashingAnAttachmentFileDoesNotHoldItsChunks() async throws {
         try await withFile { paths, stored, hash in
             let sampler = FootprintSampler()
             let measured = try SyncAttachmentPreparer.hashFile(paths.root.appendingPathComponent(stored))
