@@ -176,6 +176,30 @@ enum AIAccessLinks {
     static let manage = URL(string: "https://theonotes.app/plus/manage/")!
 }
 
+/// Says a change aloud to a screen reader without moving its focus; `post` is replaced by tests.
+@MainActor
+enum AIAccessAnnouncer {
+    static var post: (String) -> Void = { text in
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+    static func announce(_ text: String) { post(text) }
+}
+
+/// A warning or an error: the text in the normal colour (orange text on a light window is too faint to read), only the
+/// symbol in orange, and the text is announced when it appears or changes.
+struct AIAccessNotice: View {
+    let text: String
+    var symbol = "exclamationmark.triangle"
+    var font: Font?
+
+    var body: some View {
+        Label { Text(text).font(font) } icon: { Image(systemName: symbol).foregroundStyle(.orange) }
+            .onAppear { AIAccessAnnouncer.announce(text) }
+            .onChange(of: text) { _, new in AIAccessAnnouncer.announce(new) }
+    }
+}
+
 /// The field for pasting a subscription key. The key goes to the service and into the Keychain, nowhere else.
 struct AIAccessKeySheet: View {
     let model: AIAccessSettingsModel
@@ -184,19 +208,18 @@ struct AIAccessKeySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Enter subscription key").font(.headline)
+            Text("Enter subscription key").font(.headline).accessibilityAddTraits(.isHeader)
             Text("Paste the key from your email. Spaces and line breaks do no harm.").foregroundStyle(.secondary)
             TextField("Subscription key", text: $text, axis: .vertical)
                 .lineLimit(3...6)
                 .font(.system(.body, design: .monospaced))
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
+                .accessibilityLabel("Subscription key")
                 .accessibilityIdentifier(AIAccessControl.keyField)
-            if let problem = model.keyProblem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
+            if let problem = model.keyProblem { AIAccessNotice(text: problem) }
             HStack {
-                if model.busy { ProgressView().controlSize(.small) }
+                if model.busy { ProgressView().controlSize(.small).accessibilityLabel("Checking the key") }
                 Spacer()
                 Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
                 Button("Use Key") {
@@ -257,7 +280,7 @@ struct AIAccessSettingsSections: View {
                     .accessibilityIdentifier(AIAccessControl.useStoredKey)
                 Text("It moves here from where you used it before. To use it on several Macs, turn on iCloud sync.")
                     .font(.callout).foregroundStyle(.secondary)
-                if let problem = model.keyProblem { Text(problem).font(.callout).foregroundStyle(.orange) }
+                if let problem = model.keyProblem { AIAccessNotice(text: problem, font: .callout) }
             }
             Button("Enter subscription key") { pastedKey = ""; enteringKey = true }
                 .accessibilityIdentifier(AIAccessControl.enterKey)
@@ -278,9 +301,7 @@ struct AIAccessSettingsSections: View {
                 .disabled(model.busy || (model.requirement != nil && !model.isOn))
                 .accessibilityIdentifier(AIAccessControl.toggle)
             subscription(model)
-            if let message = model.message {
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
+            if let message = model.message { AIAccessNotice(text: message) }
         } header: {
             Text("AI access from anywhere")
         } footer: {
@@ -328,9 +349,8 @@ struct AIAccessSettingsSections: View {
                     .multilineTextAlignment(.trailing).autocorrectionDisabledCompat()
             }
             if model.conflict != nil {
-                Label("Changed on another device. The choice above is the one saved there; change it again if you want something else.",
-                      systemImage: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(.orange)
+                AIAccessNotice(text: "Changed on another device. The choice above is the one saved there; change it again if you want something else.",
+                               symbol: "arrow.triangle.2.circlepath")
             }
             Button("Save Choice") {
                 let scope = AIAccessScope(allNotes: sharesAll, onlyTags: AIAccessSettingsModel.tags(from: onlyTags),
@@ -346,7 +366,7 @@ struct AIAccessSettingsSections: View {
                 .accessibilityElement(children: .combine)
             }
             if model.tooLarge {
-                Label(AIAccessSettingsModel.tooLargeText, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                AIAccessNotice(text: AIAccessSettingsModel.tooLargeText)
             }
         } header: {
             Text("Shared notes")
@@ -385,8 +405,9 @@ struct AIAccessSettingsSections: View {
         Section {
             if model.keyChange == .waiting {
                 HStack {
-                    ProgressView()
+                    ProgressView().accessibilityLabel("Changing the key")
                     Text("Changing the key. This can take up to 3 minutes.")
+                        .onAppear { AIAccessAnnouncer.announce("Changing the key. This can take up to 3 minutes.") }
                     Spacer()
                     Button("Cancel") { model.cancelKeyChange() }.accessibilityIdentifier(AIAccessControl.cancelKeyChange)
                 }
@@ -439,8 +460,10 @@ struct AIAccessApprovalScreen: View {
     private func note(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(text)
-            HStack { Spacer(); Button("Done", action: finish).buttonStyle(.borderedProminent) }
+            HStack { Spacer(); Button("Done", action: finish).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
         }
+        .onAppear { AIAccessAnnouncer.announce(text) }
+        .onExitCommand(perform: finish)
         .padding(24)
         .frame(maxWidth: 480)
     }
@@ -489,9 +512,9 @@ struct AIAccessApprovalView: View {
                 Text(code)
                     .font(.system(.title, design: .monospaced).weight(.semibold))
                     .tracking(4)
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.5)
                     .textSelection(.enabled)
-                    .accessibilityLabel("Approval code: " + code.map(String.init).joined(separator: ", "))
+                    .accessibilityLabel(Self.spoken(code: code))
                     .accessibilityIdentifier(AIAccessControl.code)
                 Text("The page in your browser shows the same code. If it is a different one, do not approve.")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -511,7 +534,8 @@ struct AIAccessApprovalView: View {
             }
             Text(AIAccessApprovalView.privacyText).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Cancel", role: .cancel) { model.cancelApproval(); close() }.accessibilityIdentifier(AIAccessControl.cancel)
+                Button("Cancel", role: .cancel) { model.cancelApproval(); close() }
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier(AIAccessControl.cancel)
                 Spacer()
                 Button("Approve") { Task { await model.approve(write: write) } }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy)
@@ -520,6 +544,10 @@ struct AIAccessApprovalView: View {
         })
     }
 
+    /// One character at a time, so a screen reader never reads the code or the number as a word or a large number.
+    static func spoken(code: String) -> String { code.map(String.init).joined(separator: ", ") }
+    static func spoken(number: String) -> String { "Number: " + number.map(String.init).joined(separator: " ") }
+
     static let privacyText = """
         Our server cannot read the copy it stores. When Claude or ChatGPT asks, it opens your shared notes in memory with a key \
         your AI app sends, answers and keeps nothing. This depends on our server code doing what we say, and you cannot inspect \
@@ -527,17 +555,17 @@ struct AIAccessApprovalView: View {
         """
 
     private func numberScreen(_ screen: AIAccessSettingsModel.NumberScreen) -> some View {
-        Group {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Your number").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("\(screen.client), \(screen.redirectHost). Started \(startedText(screen.startedMinutesAgo)). \(screen.write ? "Can read and add notes." : "Can read notes only.")")
                 .foregroundStyle(.secondary)
             Text(screen.number)
                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityLabel("Number: " + screen.number.map(String.init).joined(separator: " "))
+                .accessibilityLabel(Self.spoken(number: screen.number))
                 .accessibilityIdentifier(AIAccessControl.number)
             Text("Type this number into the Theo Notes page in your browser. Never tell it to anyone.").font(.headline)
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -545,8 +573,13 @@ struct AIAccessApprovalView: View {
                 Text("Valid for \(left / 60):\(String(format: "%02d", left % 60))").monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel("Valid for \(left / 60) minutes and \(left % 60) seconds")
             }
-            HStack { Spacer(); Button("Cancel", role: .cancel) { model.cancelApproval(); close() }.accessibilityIdentifier(AIAccessControl.cancel) }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { model.cancelApproval(); close() }
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier(AIAccessControl.cancel)
+            }
         }
+        .onAppear { AIAccessAnnouncer.announce("Your number is ready. Type it into the Theo Notes page in your browser.") }
         .task { await model.poll() }
     }
 
@@ -555,11 +588,17 @@ struct AIAccessApprovalView: View {
     }
 
     private func result(_ symbol: String, _ title: String, _ text: String) -> some View {
-        Group {
-            Label(title, systemImage: symbol).font(.title3.bold())
+        VStack(alignment: .leading, spacing: 16) {
+            Label(title, systemImage: symbol).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             Text(text).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("Done") { model.cancelApproval(); close() }.buttonStyle(.borderedProminent) }
+            HStack {
+                Spacer()
+                Button("Done") { model.cancelApproval(); close() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
         }
+        .onAppear { AIAccessAnnouncer.announce("\(title) \(text)") }
+        .onExitCommand { model.cancelApproval(); close() }
     }
 }
 
