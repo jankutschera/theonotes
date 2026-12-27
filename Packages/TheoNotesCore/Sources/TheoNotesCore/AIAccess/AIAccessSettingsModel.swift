@@ -328,7 +328,11 @@ public final class AIAccessSettingsModel {
         case .unsupported: message = Self.unsupportedSyncText; return
         case .iCloud:
             guard await gate.waitForCompletedPull(since: now().addingTimeInterval(-AIAccessScheduler.recentPull), timeout: 60) else {
-                message = Self.waitingForICloudText; return
+                // What must leave the copy leaves it now; the rest follows the next completed pull.
+                await removeFromCopy()
+                message = Self.waitingForICloudText
+                armRunAfterPull()
+                return
             }
         case .off: break
         }
@@ -336,15 +340,45 @@ public final class AIAccessSettingsModel {
         await reconcileCopy()
     }
 
+    private var runAfterPull: Task<Void, Never>?
+
+    /// One pending run: waits for a pull that completes after now (an hour at most), then does what a run does.
+    private func armRunAfterPull() {
+        guard runAfterPull == nil else { return }
+        let since = now()
+        runAfterPull = Task { [weak self] in
+            for _ in 0..<12 {
+                guard let self, self.isOn, !Task.isCancelled else { break }
+                // Sync switched off meanwhile: no pull will come and none is needed. Another kind of sync does not run at all.
+                let status = await self.gate.status()
+                if status == .unsupported { break }
+                let pulled = status == .off ? true : await self.gate.waitForCompletedPull(since: since, timeout: AIAccessScheduler.pullTimeout)
+                if pulled {
+                    await self.applyInbox()
+                    await self.reconcileCopy()
+                    if self.message == Self.waitingForICloudText { self.message = nil }
+                    break
+                }
+                // A wait that ended because the person switched sync off is seen at the top of the next round.
+                try? await self.pause(60)
+            }
+            self?.runAfterPull = nil
+        }
+    }
+
     public func applyInbox() async {
         guard isOn else { return }
         await recovering { try await self.inbox(epoch: self.epoch).apply() }
     }
 
-    public func reconcileCopy() async {
+    public func reconcileCopy() async { await reconcile(uploads: true) }
+
+    public func removeFromCopy() async { await reconcile(uploads: false) }
+
+    private func reconcile(uploads: Bool) async {
         guard isOn else { return }
         await recovering {
-            let report = try await self.reconciler(epoch: self.epoch).run()
+            let report = try await self.reconciler(epoch: self.epoch).run(uploads: uploads)
             // The run reports, and does not throw, that the key was changed on another device.
             if report.skipped == .epochMismatch { throw AIAccessTransportError.epochMismatch }
             Self.log.notice("copy run: uploaded \(report.uploaded, privacy: .public), deleted \(report.deleted, privacy: .public), unchanged \(report.unchanged, privacy: .public), skipped \(String(describing: report.skipped), privacy: .public)")

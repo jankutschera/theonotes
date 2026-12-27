@@ -101,7 +101,11 @@ public enum AIAccessKeySource {
         do { stored = try own.read() } catch { return .unavailable }
         let sync = syncOn ? AIAccessSeedSource.keys(accountId: accountId, seed: syncSeed) : nil
         if let found = keys(stored) {
-            if !featureOn, let sync { try? own.remove(); return .keys(sync, own: false) }
+            if !featureOn, syncOn {
+                // An own key nobody uses yet must not carry a turn-on into its own account while the sync key is on its way.
+                guard let sync else { return .waitingForSync }
+                try? own.remove(); return .keys(sync, own: false)
+            }
             return .keys(found, own: true)
         }
         if syncOn {
