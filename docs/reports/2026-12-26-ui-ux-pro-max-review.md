@@ -73,4 +73,19 @@ Each change can be reverted on its own: every one is a single modifier or view i
 
 ## Verification
 
-VERIFICATION_PLACEHOLDER
+Run on 27 December 2026 on this branch, after the Mac load had dropped to about 40.
+
+- **Mac:** `xcodebuild … -scheme TheoNotes -configuration Debug test`: 1633 tests in 129 suites passed (`** TEST SUCCEEDED **`). The known Quick Open focus flake did not appear.
+- **Mac renders:** the opt-in `LibrarySnapshotTests/renderPanes()` produced the images above. Before: main's `EditorPane.swift` and `NoteListView.swift` checked out temporarily. After: this branch. The dark variants came from a local test edit that was not committed.
+- **iOS unit tests** (`TheoNotesIOSTests`, iPhone 17 Pro simulator, iOS 27.0, ad-hoc signed build): 819 of 821 passed.
+  - `vanishedExplicitTargetReportsUnavailableButIdenticalRestorationIsSilent` (file permission error 513) and `permanentDeleteClosesEveryProtectedPageAndPreservesRestoredOtherScene` (`.cleanupPending`) failed only inside the full run. Both pass alone on this branch, and `permanentDelete…` also passed in the earlier full run. Neither touches the changed files.
+  - An earlier run built with `CODE_SIGNING_ALLOWED=NO` failed 26 keychain tests with `-34018` (no entitlements). That is a fault of the build settings: all of them pass on the signed build.
+- **iOS UI tests**, the classes that cover the changed views: `SidebarTapsUITests`, `MobileUITests`, `Wave2IOSUITests`, `Wave13IOSUITests`, `ClutterUITests`, `NativeAccessibilityAuditUITests`. 44 run, 7 skipped, 2 failed: `testPasswordPromptSheetOverEditorKeepsTyping` (UI query timeout) and `testCommandFFocusesSearch` (focus wait). Both passed when rerun alone. The full iOS UI suite was not run: it takes hours on this Mac, and the iOS changes are two one-line modifiers.
+- **Not verified on a device:** what Reduce Motion and VoiceOver actually do with the two iOS changes. They are standard SwiftUI modifiers (`withAnimation(nil)`, `.accessibilityAddTraits(.isSelected)`).
+- **Checks:** `scripts/copy-guard.py` passed. `scripts/check-doc-paths.py wiki/*.md` passed. `scripts/oss/scan.py` passed on a clean `git archive` of the branch. On the working tree it also walks `build/`.
+
+## Backlog
+
+- iPhone floating action strip covering the last rows (finding 6). It needs a layout decision, so it is not a small win.
+- Search hits in the theme accent instead of local yellow (finding 7).
+- The editor page blank in a live capture under heavy load (finding 10): check once on a quiet Mac.
