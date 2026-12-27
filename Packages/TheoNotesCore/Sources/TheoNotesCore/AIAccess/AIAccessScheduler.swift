@@ -60,7 +60,8 @@ public struct AIAccessICloudGate: AIAccessSyncGate {
         self.init(backend: {
             let store = CloudSyncStore(database: library)
             let bound = (try? store.backend()) ?? .none
-            if bound == .cloudkit, !((try? store.isSwitchedOn()) ?? false) { return .none }
+            // The coordinator resumes when either is true (a library from before the switch has only uploads on).
+            if bound == .cloudkit, !((try? store.isSwitchedOn()) ?? false), !((try? store.isUploadEnabled()) ?? false) { return .none }
             return bound
         }, state: state)
     }

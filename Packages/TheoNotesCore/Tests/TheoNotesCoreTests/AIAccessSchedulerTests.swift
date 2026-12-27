@@ -253,6 +253,10 @@ actor FakeGate: AIAccessSyncGate {
         #expect(await gate.status() == .iCloud)
         try store.setSwitchedOn(false)
         #expect(try store.backend() == .cloudkit)
+        // A library from before the switch existed has uploads on and the switch unset: sync is still running.
+        try store.enableUploads()
+        #expect(await gate.status() == .iCloud)
+        try store.disableUploads()
         #expect(await gate.status() == .off)
     }
 
