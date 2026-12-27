@@ -407,11 +407,16 @@ public final class AIAccessSettingsModel {
         busy = true; defer { busy = false }
         do {
             let got = try await service.approve(code: code, write: write)
+            // Cancelled or replaced while the service answered: the answer belongs to a request nobody is looking at.
+            guard case .review(let current) = approval, current == code else { return }
             let shownAt = now()
             let minutes = max(0, Int(shownAt.timeIntervalSince1970) - got.started) / 60
             approval = .number(NumberScreen(code: code, client: got.client, redirectHost: got.redirectHost, number: got.number, write: write,
                                             startedMinutesAgo: minutes, shownAt: shownAt))
-        } catch { approval = .failed(Self.text(for: error)) }
+        } catch {
+            guard case .review(let current) = approval, current == code else { return }
+            approval = .failed(Self.text(for: error))
+        }
     }
 
     public func cancelApproval() { approval = .none }

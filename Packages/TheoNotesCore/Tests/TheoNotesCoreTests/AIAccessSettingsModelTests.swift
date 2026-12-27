@@ -71,7 +71,14 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func ack(device: String, ids: [String]) async throws { count(); await inbox.acknowledge(device: device, ids: ids) }
     func currentEpoch() async throws -> Int? { count(); return try await scope()?.epoch }
     func changeKey() async throws -> Int { count(); lock.withLock { _changeKeys += 1 }; return await server.bumpEpoch() }
-    func approve(code: String, write: Bool) async throws -> AIAccessApproval { count(); lock.withLock { _approves.append((code, write)) }; return approval }
+    /// `approve` waits for this gate once it is set.
+    func holdApprove(_ gate: Gate) { lock.withLock { _approveGate = gate } }
+    private var _approveGate: Gate?
+    func approve(code: String, write: Bool) async throws -> AIAccessApproval {
+        count(); lock.withLock { _approves.append((code, write)) }
+        if let gate = lock.withLock({ let g = _approveGate; _approveGate = nil; return g }) { await gate.wait() }
+        return approval
+    }
     func approvalState(code: String) async throws -> AIAccessApprovalState { count(); return lock.withLock { _state } }
     /// `finish` waits for this gate once it is set.
     func holdFinish(_ gate: Gate) { lock.withLock { _finishGate = gate } }
@@ -303,6 +310,19 @@ private final class ModelBundleToken {}
         await first.value
         #expect(rig.service.finishes.count == 1)
         #expect(rig.model.approval == .connected)
+    }
+
+    @Test func anApprovalAnswerForACanceledRequestIsDiscarded() async throws {
+        let rig = try await connected()
+        let gate = Gate()
+        rig.service.holdApprove(gate)
+        rig.model.beginApproval(code: Self.code)
+        let pending = Task { await rig.model.approve(write: false) }
+        while rig.service.approves.isEmpty { try? await Task.sleep(nanoseconds: 5_000_000) }
+        rig.model.cancelApproval()
+        await gate.open()
+        await pending.value
+        #expect(rig.model.approval == .none)
     }
 
     @Test func finishIsSentOnlyAfterTheNumberWasConfirmed() async throws {
