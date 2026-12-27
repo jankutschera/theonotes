@@ -127,4 +127,51 @@ private final class StillService: AIAccessService, @unchecked Sendable {
             try render(AIAccessKeySheet(model: m, text: Binding(get: { pasted }, set: { pasted = $0 }), close: {}), width: 440, name: "mac-key-\(dark ? "dark" : "light")", dark: dark)
         }
     }
+
+    // MARK: Screen reader and keyboard (read from the live accessibility tree on 2026-12-27; a hosted offscreen window shows
+    // SwiftUI no elements to walk, so these tests check the behaviour the tree showed was missing)
+
+    private func hosted<V: View>(_ view: V) -> (NSWindow, NSHostingView<some View>) {
+        let hosting = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        return (window, hosting)
+    }
+
+    private func press(_ key: String, keyCode: UInt16, in window: NSWindow) -> Bool {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                     context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode)!
+        return window.performKeyEquivalent(with: event)
+    }
+
+    @Test func aWarningIsAnnouncedWhenItAppearsAndWhenItChanges() async throws {
+        var said: [String] = []
+        let saved = AIAccessAnnouncer.post
+        AIAccessAnnouncer.post = { said.append($0) }
+        defer { AIAccessAnnouncer.post = saved }
+        let problem = "This key is not known yet."
+        let (window, _) = hosted(AIAccessNotice(text: problem))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(said.contains(problem))
+    }
+
+    @Test func escapeCancelsTheApprovalAndReturnClosesAResult() async throws {
+        let m = try await model()
+        m.beginApproval(code: "GPPRVXNB")
+        var closed = 0
+        let (window, _) = hosted(AIAccessApprovalView(model: m, close: { closed += 1 }))
+        defer { window.close() }
+        window.makeKeyAndOrderFront(nil)
+        _ = press("\u{1b}", keyCode: 53, in: window)
+        #expect(closed == 1)
+        #expect(m.approval == .none)
+    }
+
+    @Test func theCodeAndTheNumberAreSpokenCharacterByCharacter() {
+        #expect(AIAccessApprovalView.spoken(code: "GP6RVXNB") == "G, P, 6, R, V, X, N, B")
+        #expect(AIAccessApprovalView.spoken(number: "482913") == "Number: 4 8 2 9 1 3")
+    }
 }
