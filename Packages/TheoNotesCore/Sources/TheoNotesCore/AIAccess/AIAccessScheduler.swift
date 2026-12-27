@@ -10,6 +10,8 @@ import os
 public protocol AIAccessWork: AnyObject {
     func applyInbox() async
     func reconcileCopy() async
+    /// Only takes notes out of the copy (locked, trashed, deleted, out of scope); never uploads.
+    func removeFromCopy() async
     /// Whether the subscription is active; asks the service at most once a day.
     func subscriptionActive() async -> Bool
 }
@@ -52,6 +54,17 @@ public struct AIAccessICloudGate: AIAccessSyncGate {
         self.backend = backend; self.state = state; self.now = now; self.pause = pause
     }
 
+    /// The gate of a library: the kept account binding is not the sync switch, so a library whose iCloud sync the person
+    /// turned off counts as having no sync (its key stays: the account does not change).
+    public init(library: AppDatabase, state: @escaping @Sendable () async -> CloudSyncState) {
+        self.init(backend: {
+            let store = CloudSyncStore(database: library)
+            let bound = (try? store.backend()) ?? .none
+            if bound == .cloudkit, !((try? store.isSwitchedOn()) ?? false) { return .none }
+            return bound
+        }, state: state)
+    }
+
     public func status() async -> AIAccessSyncStatus {
         switch backend() { case .none: .off; case .cloudkit: .iCloud; case .cloudflare: .unsupported }
     }
@@ -62,10 +75,22 @@ public struct AIAccessICloudGate: AIAccessSyncGate {
         return false
     }
 
+    /// States in which the sync will not pull until the person or the account changes something: waiting is pointless.
+    /// `.off` is not one of them: a controller that has not started yet shows it, and a launch run must wait for it.
+    public static func neverPulls(_ state: CloudSyncState) -> Bool {
+        switch state {
+        case .signedOutOfICloud, .restricted, .keychainUnavailable, .needsRecoveryKey, .recoveryNotSaved,
+             .needsNotePassword, .accountChanged, .zoneRemoved, .needsAppUpdate, .paused: true
+        default: false
+        }
+    }
+
     public func waitForCompletedPull(since: Date, timeout: TimeInterval) async -> Bool {
         let deadline = now().addingTimeInterval(timeout)
         while now() < deadline {
-            if Self.hasCompleted(await state(), since: since) { return true }
+            let current = await state()
+            if Self.hasCompleted(current, since: since) { return true }
+            if Self.neverPulls(current) { return false }
             do { try await pause(1) } catch { return false }
         }
         return false
@@ -145,7 +170,11 @@ public final class AIAccessScheduler {
             switch await gate.status() {
             case .unsupported: return ran
             case .iCloud:
-                guard await gate.waitForCompletedPull(since: since, timeout: Self.pullTimeout) else { return ran }
+                guard await gate.waitForCompletedPull(since: since, timeout: Self.pullTimeout) else {
+                    // A library that may be behind uploads nothing, but what must leave the copy leaves it.
+                    if isOn() { await work.removeFromCopy() }
+                    return ran
+                }
             case .off: break
             }
             guard isOn() else { return ran }

@@ -51,17 +51,19 @@ public final class AIAccessReconciler: Sendable {
         }
     }
 
-    public func run() async throws -> AIAccessReport {
+    /// `uploads: false` only takes notes out of the copy (locked, trashed, deleted, out of scope): safe from a library that
+    /// may be behind, which must not upload.
+    public func run(uploads: Bool = true) async throws -> AIAccessReport {
         var attempt = 0
         while true {
-            do { return try await runOnce() } catch AIAccessTransportError.scopeChanged {
+            do { return try await runOnce(uploads: uploads) } catch AIAccessTransportError.scopeChanged {
                 attempt += 1
                 if attempt > 1 { return AIAccessReport(skipped: .scopeChanged) }
             }
         }
     }
 
-    private func runOnce() async throws -> AIAccessReport {
+    private func runOnce(uploads: Bool) async throws -> AIAccessReport {
         // 1. The scope decides everything; if it cannot be read, nothing happens.
         let row: AIAccessScopeRow?
         do { row = try await transport.scope() } catch { return AIAccessReport(skipped: .scopeUnreadable) }
@@ -81,7 +83,7 @@ public final class AIAccessReconciler: Sendable {
         // 2. Upload what differs.
         var matched: [String] = []
         do {
-            for note in library.eligible {
+            for note in (uploads ? library.eligible : []) {
                 let sealed = try AIAccessSeal.seal(note, key: key, account: keys.accountId)
                 if remote.notes[note.id] == sealed.v {
                     report.unchanged += 1

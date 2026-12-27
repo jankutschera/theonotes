@@ -344,6 +344,13 @@ extension ModelRig {
         #expect(try own.read() == nil)
     }
 
+    @Test func withAIAccessOffAndSyncOnButItsKeyNotHereAnUnusedOwnKeyIsNotReturned() throws {
+        let own = AIAccessMemorySecret(Data(repeating: 3, count: 32))
+        let r = AIAccessKeySource.resolve(syncOn: true, accountId: "acc", syncSeed: { _ in nil }, own: own, featureOn: false, random: random)
+        guard case .waitingForSync = r else { Issue.record("returned a key"); return }
+        #expect(try own.read() != nil)
+    }
+
     @Test func withAIAccessOnAnOwnKeyStaysEvenWhenTheSyncKeyIsThere() throws {
         let own = AIAccessMemorySecret(Data(repeating: 3, count: 32))
         let r = AIAccessKeySource.resolve(syncOn: true, accountId: "acc", syncSeed: { _ in Self.seed }, own: own, featureOn: true, random: random)

@@ -51,6 +51,21 @@ struct AIAccessDevice {
         #expect(await server.listVersions().notes.count == 2)
     }
 
+    @Test func aRunWithoutUploadsStillTakesLockedTrashedAndOutOfScopeNotesOutOfTheCopy() async throws {
+        let server = FakeAIAccessServer()
+        let mac = try AIAccessDevice(server: server)
+        try await turnOn(mac)
+        let locked = try mac.note("# Locked\nbody"), keep = try mac.note("# Keep\nbody")
+        _ = try await mac.reconciler.run()
+        try mac.lock(locked.id)
+        let fresh = try mac.note("# Fresh\nbody")
+        let report = try await mac.reconciler.run(uploads: false)
+        let ids = Set(await server.listVersions().notes.keys)
+        #expect(report.uploaded == 0 && report.deleted == 1)
+        #expect(ids == [keep.id])
+        #expect(!ids.contains(fresh.id))
+    }
+
     @Test func secondRunWithNoEditsUploadsNothingAndAnEditUploadsOnce() async throws {
         let server = FakeAIAccessServer()
         let mac = try AIAccessDevice(server: server)

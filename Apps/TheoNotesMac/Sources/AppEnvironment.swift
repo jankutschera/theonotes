@@ -29,7 +29,7 @@ final class AppEnvironment: ObservableObject {
     /// AI access from anywhere; made on first use, so a build without the feature never makes it.
     lazy var aiAccess: AIAccessHost = {
         let me = UncheckedSendable(value: self), db = database
-        let gate = AIAccessICloudGate(backend: { (try? CloudSyncStore(database: db).backend()) ?? SyncBackend.none },
+        let gate = AIAccessICloudGate(library: db,
                                       state: { await MainActor.run { me.value.cloudSync.state } })
         return AIAccessHost(database: database, store: store, notifier: notifier, gate: gate)
     }()

@@ -51,6 +51,7 @@ final class FakeWork: AIAccessWork {
     private(set) var entered = false
     func applyInbox() async { entered = true; await hold?.wait(); steps.append("inbox") }
     func reconcileCopy() async { steps.append("reconcile") }
+    func removeFromCopy() async { steps.append("removal") }
     var active = true
     private(set) var asked = 0
     func subscriptionActive() async -> Bool { asked += 1; return active }
@@ -138,7 +139,16 @@ actor FakeGate: AIAccessSyncGate {
         await settle()
         await gate.giveUp()
         #expect(await run.value == false)
-        #expect(work.steps.isEmpty)
+        // No pull came: what leaves the copy (locked, trashed, out of scope) still leaves it, and nothing is uploaded.
+        #expect(work.steps == ["removal"])
+    }
+
+    @Test func aSyncStateThatNeverPullsDoesNotWaitAtAll() async {
+        let clock = VirtualClock()
+        for state in [CloudSyncState.signedOutOfICloud, .restricted, .accountChanged(previousHash: "x"), .needsRecoveryKey, .zoneRemoved(reason: .deleted), .paused] {
+            let gate = AIAccessICloudGate(backend: { .cloudkit }, state: { state }, now: { clock.now }, pause: { await clock.sleep($0) })
+            #expect(await gate.waitForCompletedPull(since: clock.now, timeout: 300) == false, "\(state)")
+        }
     }
 
     @Test func aSyncOfAnotherKindMeansNothingRuns() async {
@@ -231,6 +241,19 @@ actor FakeGate: AIAccessSyncGate {
             let gate = AIAccessICloudGate(backend: { backend }, state: { .off })
             #expect(await gate.status() == expected)
         }
+    }
+
+    @Test func aLibraryWhoseICloudSyncWasSwitchedOffHasNoSyncEvenWithTheAccountStillBound() async throws {
+        let device = try AIAccessDevice(server: FakeAIAccessServer())
+        let store = CloudSyncStore(database: device.db)
+        let gate = AIAccessICloudGate(library: device.db, state: { .off })
+        #expect(await gate.status() == .off)
+        try store.bind(accountId: "ck-1", containerId: "iCloud.test", zoneName: "TheoNotes", cloudUserHash: "u")
+        try store.setSwitchedOn(true)
+        #expect(await gate.status() == .iCloud)
+        try store.setSwitchedOn(false)
+        #expect(try store.backend() == .cloudkit)
+        #expect(await gate.status() == .off)
     }
 
     @Test func theSaveWatcherSeesLockingTrashingAndDeletingWithoutANewModifiedDate() async throws {
