@@ -5,6 +5,7 @@ import TheoNotesCore
 import QuickLook
 import PencilKit
 import Observation
+import StoreKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -240,6 +241,7 @@ struct MobileLibraryView: View {
     private let applicationState: () -> UIApplication.State
     @FocusState private var searchFocused: Bool
     @State private var editorOwnsKeyboard = false
+    @Environment(\.requestReview) private var requestReview
     @State private var importingFile = false
     @State private var attachmentOrigin: MobileAttachmentInsertionOrigin?
     @State private var preparingAttachment = false
@@ -909,10 +911,11 @@ struct MobileLibraryView: View {
             else { editorOwnsKeyboard = false }
         }
         .onChange(of: editor.session?.noteId) { _, _ in focusNewNoteIfReady(); handleCapturePresentation() }
-        .onChange(of: sceneNavigation.selectedID) { _, id in
+        .onChange(of: sceneNavigation.selectedID) { old, id in
             if pendingNewNoteFocus != id { pendingNewNoteFocus = nil }
             if id == nil { editorOwnsKeyboard = false }
             cancelNewSketch(); cancelAttachmentEdit(); handleCapturePresentation()
+            if old != nil { offerRatingPrompt() }
         }
         .onChange(of: captureRouter?.presentation) { _, _ in handleCapturePresentation() }
         .onChange(of: captureRouter?.presentationOwner) { _, _ in handleCapturePresentation() }
@@ -1173,6 +1176,19 @@ struct MobileLibraryView: View {
                 pendingNotesImport = nil
                 importNotes(pending.urls, source: pending.source, options: options)
             } onCancel: { pendingNotesImport = nil }
+        }
+    }
+
+    /// After the person leaves a note they edited (back to the list, or to another note on iPad): Apple's own prompt,
+    /// only when nothing else is open, no error shows and the keyboard is down. Apple decides whether it appears.
+    private func offerRatingPrompt() {
+        guard MobileRatingPrompt.shared.editedSinceLeaving else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            let calm = sceneRegistered && phase == .active && !modalPresented && !library.appLocked && !editorOwnsKeyboard &&
+                !library.libraryOperationBusy && library.errorMessage == nil
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            if MobileRatingPrompt.shared.takeDue(calm: calm, version: version) { requestReview() }
         }
     }
 

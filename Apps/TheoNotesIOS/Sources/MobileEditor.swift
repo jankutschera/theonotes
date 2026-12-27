@@ -785,7 +785,7 @@ final class MobileEditor: NSObject, WKScriptMessageHandlerWithReply, WKNavigatio
                 }
                 let result = session.apply(txId: tx, baseRevision: base, changeSet: changes, origin: listener)
                 replyHandler(try JSONSerialization.jsonObject(with: JSONEncoder().encode(ChangesReply(result))), nil)
-                if case .needsFullText = result { recover() } else { recoveryAttempts = 0 }
+                if case .needsFullText = result { recover() } else { recoveryAttempts = 0; MobileRatingPrompt.shared.recordEdit() }
                 return
             }
             try receive(incoming, from: message.webView)
