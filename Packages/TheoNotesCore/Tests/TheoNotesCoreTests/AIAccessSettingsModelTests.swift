@@ -48,7 +48,14 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     private func count() { lock.withLock { _calls += 1 } }
 
     func scope() async throws -> AIAccessScopeRow? { count(); return try await server.readScope() }
-    func putScope(_ row: AIAccessScopeRow, ifVersion: Int) async throws -> Int { count(); return try await server.writeScope(row, ifVersion: ifVersion) }
+    /// The next scope write fails with `epochMismatch`.
+    func failNextScopePut() { lock.withLock { _failScopePut = true } }
+    private var _failScopePut = false
+    func putScope(_ row: AIAccessScopeRow, ifVersion: Int) async throws -> Int {
+        count()
+        if lock.withLock({ let f = _failScopePut; _failScopePut = false; return f }) { throw AIAccessTransportError.epochMismatch }
+        return try await server.writeScope(row, ifVersion: ifVersion)
+    }
     func versions() async throws -> (epoch: Int, scopeVersion: Int, notes: [String: String], bytes: Int) { count(); return await server.listVersions() }
     func put(id: String, v: String, iv: Data, ct: Data, epoch: Int, scopeVersion: Int) async throws {
         count()
@@ -66,7 +73,14 @@ final class FakeAIAccessService: AIAccessService, @unchecked Sendable {
     func changeKey() async throws -> Int { count(); lock.withLock { _changeKeys += 1 }; return await server.bumpEpoch() }
     func approve(code: String, write: Bool) async throws -> AIAccessApproval { count(); lock.withLock { _approves.append((code, write)) }; return approval }
     func approvalState(code: String) async throws -> AIAccessApprovalState { count(); return lock.withLock { _state } }
-    func finish(code: String, keys: AIAccessKeys, epoch: Int) async throws { count(); lock.withLock { _finishes.append((code, epoch)) } }
+    /// `finish` waits for this gate once it is set.
+    func holdFinish(_ gate: Gate) { lock.withLock { _finishGate = gate } }
+    private var _finishGate: Gate?
+    func finish(code: String, keys: AIAccessKeys, epoch: Int) async throws {
+        count()
+        let gate = lock.withLock { _finishes.append((code, epoch)); return _finishGate }
+        await gate?.wait()
+    }
     func grants() async throws -> [AIAccessGrant] {
         count()
         return lock.withLock {
@@ -92,11 +106,12 @@ struct ModelRig {
     let clock = FakeClock()
     let model: AIAccessSettingsModel
 
-    let licenceKeys = AIAccessMemorySecret()
+    let licenceKeys: any AIAccessSecretStore
     static let ends = Date(timeIntervalSince1970: 1_900_000_000)
 
     init(active: Bool = true, service: FakeAIAccessService = FakeAIAccessService(), seed: SymmetricKey = AIAccessKeysTests.seed,
-         gate: any AIAccessSyncGate = AIAccessNoSyncGate()) throws {
+         gate: any AIAccessSyncGate = AIAccessNoSyncGate(), licenceKeys: any AIAccessSecretStore = AIAccessMemorySecret()) throws {
+        self.licenceKeys = licenceKeys
         self.service = service
         if active { service.answer(.success(AIAccessSubscription(state: .active, until: Self.ends, deleteAfter: nil))) }
         device = try AIAccessDevice(server: service.server, seed: seed)
@@ -271,6 +286,23 @@ private final class ModelBundleToken {}
         rig.service.setGrants([AIAccessGrant(id: "g1", client: "Claude", created: 1_800_000_000, lastUsed: nil)])
         await rig.model.refreshConnections()
         #expect(rig.model.grants.map(\.id) == ["g1"])
+    }
+
+    @Test func twoChecksAtOnceSendFinishOnlyOnce() async throws {
+        let rig = try await connected()
+        rig.model.beginApproval(code: Self.code)
+        await rig.model.approve(write: false)
+        rig.service.setState(.confirmed)
+        let gate = Gate()
+        rig.service.holdFinish(gate)
+        let first = Task { await rig.model.pollApproval() }
+        while rig.service.finishes.isEmpty { try? await Task.sleep(nanoseconds: 5_000_000) }
+        let opener = Task { try? await Task.sleep(nanoseconds: 200_000_000); await gate.open() }
+        await rig.model.appBecameActive()
+        await opener.value
+        await first.value
+        #expect(rig.service.finishes.count == 1)
+        #expect(rig.model.approval == .connected)
     }
 
     @Test func finishIsSentOnlyAfterTheNumberWasConfirmed() async throws {

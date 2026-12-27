@@ -57,4 +57,54 @@ import TheoNotesCore
         #expect(host.presenting == false)
         #expect(model.approval == .none)
     }
+
+    @Test func aLaunchWithAIAccessOffMakesNoKeyNoModelAndNoRequest() async throws {
+        let env = try environment()
+        let own = AIAccessMemorySecret()
+        let host = host(env, own: own)
+        #expect(await host.trigger(.launch) == false)
+        #expect(await host.trigger(.foreground) == false)
+        #expect(host.model == nil)
+        #expect(host.scheduler == nil)
+        #expect(try own.read() == nil, "the Keychain item is made only when the person opens the settings")
+    }
+
+    private final class SyncBox: @unchecked Sendable {
+        var on = false
+        static let seed = Data(repeating: 5, count: 32)
+    }
+
+    @Test func syncTurnedOnWhileTheAppRunsMakesTheModelAgainWithTheSyncKey() async throws {
+        let env = try environment()
+        let own = AIAccessMemorySecret()
+        let box = SyncBox()
+        let host = AIAccessHost(database: env.database, store: env.store, infoDictionary: [AIAccessAvailability.infoKey: "YES"],
+                                ownKey: own, licenceKeys: AIAccessMemorySecret(),
+                                syncSource: { .init(on: box.on, accountId: "acc", seed: { _ in SyncBox.seed }) })
+        await host.prepare(refresh: false)
+        let first = try #require(host.model)
+        #expect(try own.read() != nil, "opening the settings without sync made the own key")
+        box.on = true
+        await host.prepare(refresh: false)
+        let second = try #require(host.model)
+        #expect(second !== first, "made again with the sync key")
+        #expect(try own.read() == nil, "the unused own key is let go")
+    }
+
+    @Test func aModelOfAnOwnKeyThatIsOnIsNotMadeAgainWhenSyncAppears() async throws {
+        let env = try environment()
+        let own = AIAccessMemorySecret()
+        let box = SyncBox()
+        let host = AIAccessHost(database: env.database, store: env.store, infoDictionary: [AIAccessAvailability.infoKey: "YES"],
+                                ownKey: own, licenceKeys: AIAccessMemorySecret(),
+                                syncSource: { .init(on: box.on, accountId: "acc", seed: { _ in SyncBox.seed }) })
+        try Settings(db: env.database).set(.aiAccessOn, to: true)
+        await host.prepare(refresh: false)
+        let first = try #require(host.model)
+        #expect(first.isOn)
+        box.on = true
+        await host.prepare(refresh: false)
+        #expect(host.model === first)
+        #expect(try own.read() != nil)
+    }
 }

@@ -66,6 +66,10 @@ public final class AIAccessSettingsModel {
     public var onEnded: (@MainActor () -> Void)?
     /// Called after AI access was turned off here; the app lets go of a key of this device that sync could replace.
     public var onTurnedOff: (@MainActor () -> Void)?
+    public var onTurnedOn: (@MainActor () -> Void)?
+
+    /// Whether AI access is on in this library, without making a model (the app asks before it makes a key or a model).
+    public nonisolated static func storedIsOn(db: AppDatabase) -> Bool { (try? Settings(db: db).value(.aiAccessOn)) ?? false }
     public private(set) var isOn = false
     public private(set) var epoch = 1
     public private(set) var scope = AIAccessScope(allNotes: false, onlyTags: [], excludeTags: [])
@@ -77,6 +81,7 @@ public final class AIAccessSettingsModel {
     public private(set) var tooLarge = false
     public private(set) var grants: [AIAccessGrant] = []
     private var grantsBeforeFinish = 0
+    private var checkingApproval = false
     public private(set) var approval = Approval.none
     public private(set) var keyChange = KeyChange.idle
     public private(set) var busy = false
@@ -171,11 +176,8 @@ public final class AIAccessSettingsModel {
     public func checkSubscription(force: Bool = false) async {
         if !force, let at = licence()?.checkedAt, now().timeIntervalSince(at) < Self.checkEvery { return }
         do {
-            var answer = try await service.subscription()
-            // A new account (another key, or sync turned on) starts without a subscription: bind the stored key again.
-            if answer.state == .none, let key = storedKey(), (try? await service.redeem(key: key)) != nil {
-                answer = (try? await service.subscription()) ?? answer
-            }
+            // A stored key is never bound here on its own: another Mac of the person may be using it.
+            let answer = try await service.subscription()
             adopt(answer, checked: true)
         } catch { checkNote = Self.checkNoteText }
     }
@@ -197,16 +199,39 @@ public final class AIAccessSettingsModel {
         busy = true; defer { busy = false }
         do {
             let first = try await service.redeem(key: key)
-            try? licenceKeys.remove()
-            try? licenceKeys.add(Data(key.utf8))
+            keyProblem = storeKey(key)
             adopt((try? await service.subscription()) ?? first, checked: true)
         } catch { keyProblem = Self.keyText(for: error) }
+    }
+
+    /// This account has no subscription, but a key is in the synced Keychain (put there by another Mac of the person).
+    public var canUseStoredKey: Bool {
+        (subscription.map { $0.state == .none } ?? false) && storedKey() != nil
+    }
+
+    /// The button "Use my subscription on this Mac": the same path as entering the key, with the same texts.
+    public func useStoredKey() async {
+        guard let key = storedKey() else { return }
+        await enterKey(key)
+    }
+
+    /// Replaces the stored key; when the new one cannot be stored the old one is put back. Returns what to tell the person.
+    private func storeKey(_ key: String) -> String? {
+        let old = (try? licenceKeys.read()) ?? nil
+        if old == Data(key.utf8) { return nil }
+        try? licenceKeys.remove()
+        do { try licenceKeys.add(Data(key.utf8)); return nil } catch {
+            if let old { try? licenceKeys.add(old) }
+            return Self.keyNotSavedText
+        }
     }
 
     private func storedKey() -> String? {
         guard let data = (try? licenceKeys.read()) ?? nil else { return nil }
         return String(data: data, encoding: .utf8)
     }
+
+    static let keyNotSavedText = "The key works, but it could not be saved on this Mac. Enter it again later."
 
     static func keyText(for error: Error) -> String {
         switch error {
@@ -275,6 +300,7 @@ public final class AIAccessSettingsModel {
             }
             try settings.set(.aiAccessOn, to: true)
             isOn = true; message = nil
+            onTurnedOn?()
             await syncNow()
             grants = (try? await service.grants()) ?? []
         } catch { await fail(error) }
@@ -318,7 +344,8 @@ public final class AIAccessSettingsModel {
     /// a failure after that shows a message.
     private func recovering(_ operation: () async throws -> Void) async {
         do { try await operation() } catch AIAccessTransportError.epochMismatch {
-            do { try await reload(); try await operation() } catch { await fail(error) }
+            // The reload finds no scope when another device turned AI access off: then nothing is tried again.
+            do { try await reload(); guard isOn else { return }; try await operation() } catch { await fail(error) }
         } catch { await fail(error) }
     }
 
@@ -377,6 +404,9 @@ public final class AIAccessSettingsModel {
 
     /// Asks once; sends `finish` only when the service says the number was typed in, and only inside the five minutes.
     public func pollApproval() async {
+        // The poll of the number screen and the app coming to the front must not both send `finish` for one code.
+        guard !checkingApproval else { return }
+        checkingApproval = true; defer { checkingApproval = false }
         guard case .number(let screen) = approval else { return }
         guard screen.secondsLeft(now: now()) > 0 else { approval = .expired; return }
         guard (try? await service.approvalState(code: screen.code)) == .confirmed else { return }

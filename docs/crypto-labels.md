@@ -51,7 +51,7 @@ change loses the item on every device that holds it.
 
 | Service | Kind | Holds | Rule |
 |---|---|---|---|
-| `theonotes-ai-device-key:1` | this device only | 32 random bytes: the library seed of a Mac without iCloud sync | made once, never overwritten (`SecItemAdd` only); removed only when AI access is turned off and iCloud sync's key is there to replace it |
+| `theonotes-ai-device-key:1` | this device only | 32 random bytes: the library seed of a Mac without iCloud sync | made when the settings are first opened on a Mac without sync, never at launch; never overwritten (`SecItemAdd` only); removed when AI access is off and iCloud sync's key is there to replace it |
 | `theonotes-ai-subscription-key:1` | iCloud-synced Keychain | the subscription key as text | replaced when the person enters a new key; never written to a log, an error or the library |
 
 ## Why they are frozen

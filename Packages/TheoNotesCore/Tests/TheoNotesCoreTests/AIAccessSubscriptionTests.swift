@@ -179,13 +179,53 @@ import Testing
         #expect(told == 0)
     }
 
-    @Test func aNewAccountBindsTheStoredKeyAgain() async throws {
+    @Test func aStoredKeyIsNeverBoundOnItsOwn() async throws {
         let rig = try ModelRig(active: false)
         try rig.licenceKeys.add(Data("STORED-KEY".utf8))
         rig.service.redeemAnswer(.success(sub(.active)))
         await rig.model.checkSubscription(force: true)
+        #expect(rig.service.redeemed.isEmpty, "another Mac of the person would lose its subscription")
+        #expect(rig.model.canUseStoredKey)
+    }
+
+    @Test func theButtonBindsTheStoredKeyToThisMac() async throws {
+        let rig = try ModelRig(active: false)
+        try rig.licenceKeys.add(Data("STORED-KEY".utf8))
+        await rig.model.checkSubscription(force: true)
+        rig.service.redeemAnswer(.success(sub(.active)))
+        await rig.model.useStoredKey()
         #expect(rig.service.redeemed == ["STORED-KEY"])
         #expect(rig.model.subscription?.state == .active)
+        #expect(rig.model.canUseStoredKey == false)
+    }
+
+    @Test func theButtonShowsTheSameErrorTextsAsTheKeyField() async throws {
+        let rig = try ModelRig(active: false)
+        try rig.licenceKeys.add(Data("STORED-KEY".utf8))
+        await rig.model.checkSubscription(force: true)
+        rig.service.redeemAnswer(.failure(.licenceMoveLimit))
+        await rig.model.useStoredKey()
+        #expect(rig.model.keyProblem == "This key was moved too often. Try again later or write to hello@theonotes.app.")
+    }
+
+    @Test func noButtonWithoutAStoredKeyOrWithASubscription() async throws {
+        let rig = try ModelRig(active: false)
+        await rig.model.checkSubscription(force: true)
+        #expect(rig.model.canUseStoredKey == false)
+        let active = try ModelRig(active: true)
+        try active.licenceKeys.add(Data("STORED-KEY".utf8))
+        await active.model.checkSubscription(force: true)
+        #expect(active.model.canUseStoredKey == false)
+    }
+
+    @Test func aKeyThatCannotBeStoredLeavesTheOldOneInPlaceAndSaysSo() async throws {
+        let store = FailingAddSecret(Data("OLD-KEY".utf8))
+        let rig = try ModelRig(active: false, licenceKeys: store)
+        rig.service.redeemAnswer(.success(sub(.active)))
+        store.failAdds = true
+        await rig.model.enterKey("NEW-KEY")
+        #expect(try store.read() == Data("OLD-KEY".utf8))
+        #expect(rig.model.keyProblem != nil)
     }
 
     // MARK: A key change on another device
@@ -199,6 +239,16 @@ import Testing
         #expect(rig.model.message == nil)
         #expect(rig.service.calls > before + 3, "scope was read again")
         #expect(await rig.service.server.listVersions().notes.count == 1)
+    }
+
+    @Test func aReloadThatFindsAnotherDeviceTurnedItOffDoesNotTryAgain() async throws {
+        let rig = try await ModelRig(active: true).turnedOn()
+        // Another device turned AI access off while this write was on its way.
+        rig.service.failNextScopePut()
+        await rig.service.server.dropScope()
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        #expect(rig.model.isOn == false)
+        #expect(await rig.service.server.scopeRow == nil, "no scope was made on a service that was turned off")
     }
 
     @Test func aSecondEpochMismatchShowsAMessageWithoutAskingToCloseTheScreen() async throws {
@@ -286,6 +336,27 @@ extension ModelRig {
         #expect(keys.accountId == AIAccessKeys(seed: SymmetricKey(data: Data(repeating: 3, count: 32))).accountId)
     }
 
+    @Test func withAIAccessOffTheSyncKeyWinsAndTheUnusedOwnKeyIsLetGo() throws {
+        let own = AIAccessMemorySecret(Data(repeating: 3, count: 32))
+        let r = AIAccessKeySource.resolve(syncOn: true, accountId: "acc", syncSeed: { _ in Self.seed }, own: own, featureOn: false, random: random)
+        guard case .keys(let keys, false) = r else { Issue.record("kept the own key"); return }
+        #expect(keys.accountId == AIAccessKeys(seed: SymmetricKey(data: Self.seed)).accountId)
+        #expect(try own.read() == nil)
+    }
+
+    @Test func withAIAccessOnAnOwnKeyStaysEvenWhenTheSyncKeyIsThere() throws {
+        let own = AIAccessMemorySecret(Data(repeating: 3, count: 32))
+        let r = AIAccessKeySource.resolve(syncOn: true, accountId: "acc", syncSeed: { _ in Self.seed }, own: own, featureOn: true, random: random)
+        guard case .keys(_, true) = r else { Issue.record("left its own key"); return }
+        #expect(try own.read() != nil)
+    }
+
+    @Test func withAIAccessOffAndNoSyncAnOwnKeyThatIsThereIsUsed() throws {
+        let own = AIAccessMemorySecret(Data(repeating: 3, count: 32))
+        let r = AIAccessKeySource.resolve(syncOn: false, accountId: nil, syncSeed: { _ in nil }, own: own, featureOn: false, random: random)
+        guard case .keys(_, true) = r else { Issue.record("no own key"); return }
+    }
+
     @Test func whileTheSyncKeyHasNotArrivedNothingIsMade() throws {
         let own = AIAccessMemorySecret()
         for account in [nil, "acc"] as [String?] {
@@ -301,4 +372,17 @@ extension ModelRig {
         #expect(throws: AIAccessSecretError.exists) { try own.add(Data(repeating: 2, count: 32)) }
         #expect(try own.read() == Data(repeating: 1, count: 32))
     }
+}
+
+/// A Keychain double whose `add` can be made to fail, as a locked or full Keychain does.
+final class FailingAddSecret: AIAccessSecretStore, @unchecked Sendable {
+    private let inner: AIAccessMemorySecret
+    var failAdds = false
+    init(_ value: Data? = nil) { inner = AIAccessMemorySecret(value) }
+    func read() throws -> Data? { try inner.read() }
+    func add(_ value: Data) throws {
+        if failAdds { failAdds = false; throw AIAccessSecretError.keychain(status: -25308) }
+        try inner.add(value)
+    }
+    func remove() throws { try inner.remove() }
 }

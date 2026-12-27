@@ -26,14 +26,30 @@ final class AIAccessHost {
     /// How this library's own sync stands; the app sets it to the iCloud sync's state, the default is "no sync".
     @ObservationIgnored var gate: any AIAccessSyncGate
     @ObservationIgnored private var watcher: AIAccessSaveWatcher?
+    @ObservationIgnored private var modelUsesOwnKey = false
+    /// How this library's iCloud sync stands now; the default reads the real sync state and Keychain.
+    @ObservationIgnored private let syncSource: @MainActor () -> SyncKeys
+
+    struct SyncKeys {
+        var on: Bool
+        var accountId: String?
+        var seed: (String) throws -> Data?
+    }
 
     /// `infoDictionary` is the build's: tests pass one without the switch to see the hidden state.
     init(database: AppDatabase, store: NoteStore, notifier: ChangeNotifier? = nil, infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
          gate: any AIAccessSyncGate = AIAccessNoSyncGate(),
          ownKey: any AIAccessSecretStore = AIAccessKeychainItem.deviceKey(),
-         licenceKeys: any AIAccessSecretStore = AIAccessKeychainItem.subscriptionKey()) {
+         licenceKeys: any AIAccessSecretStore = AIAccessKeychainItem.subscriptionKey(),
+         syncSource: (@MainActor () -> SyncKeys)? = nil) {
         self.database = database; self.store = store; self.notifier = notifier; self.infoDictionary = infoDictionary; self.gate = gate
         self.ownKey = ownKey; self.licenceKeys = licenceKeys
+        let seeds = self.seeds
+        self.syncSource = syncSource ?? {
+            let sync = CloudSyncStore(database: database)
+            return SyncKeys(on: (try? sync.backend()) == .cloudkit, accountId: (try? sync.keyState().accountId) ?? nil,
+                            seed: { try seeds.seed(accountId: $0) })
+        }
     }
 
     /// Tests and previews bring their own model.
@@ -42,18 +58,29 @@ final class AIAccessHost {
     private let seeds = KeychainCloudKeySeedStore(namespace: "ai-access")
 
     private func resolve() -> AIAccessKeySource.Resolution {
-        let sync = CloudSyncStore(database: database)
-        let account = try? sync.keyState().accountId
-        return AIAccessKeySource.resolve(syncOn: (try? sync.backend()) == .cloudkit, accountId: account,
-                                         syncSeed: { try self.seeds.seed(accountId: $0) }, own: ownKey)
+        let sync = syncSource()
+        return AIAccessKeySource.resolve(syncOn: sync.on, accountId: sync.accountId, syncSeed: sync.seed, own: ownKey,
+                                         featureOn: model?.isOn ?? AIAccessSettingsModel.storedIsOn(db: database))
+    }
+
+    private var syncKeyIsHere: Bool {
+        let sync = syncSource()
+        return sync.on && AIAccessSeedSource.keys(accountId: sync.accountId, seed: sync.seed) != nil
     }
 
     /// Makes the model when the build offers AI access and this device has a key: the one iCloud sync shares, or its own
-    /// (a Mac without sync makes one on first use). An existing model is refreshed, so opening the settings always reads
-    /// the service again. `refresh` is false for the scheduler's runs: they must not contact the service on their own.
+    /// (a Mac without sync makes one when the settings are first opened). An existing model is refreshed, so opening the
+    /// settings always reads the service again. `refresh` is false for the scheduler's runs: they must not contact the
+    /// service on their own.
     func prepare(refresh: Bool = true) async {
         guard AIAccessAvailability.isAvailable(infoDictionary: infoDictionary) else { return }
-        if let model { if refresh { await model.refresh() }; return }
+        if let model {
+            // Made with the own key while AI access is off, and the sync key is here now (sync turned on while the app runs).
+            if modelUsesOwnKey, !model.isOn, syncKeyIsHere { drop() } else {
+                if refresh { await model.refresh() }
+                return
+            }
+        }
         switch resolve() {
         case .waitingForSync:
             waiting = "Waiting for iCloud sync to bring the key of your other devices. This can take a minute."
@@ -61,28 +88,36 @@ final class AIAccessHost {
         case .unavailable:
             waiting = "The Keychain of this Mac is not available."
             return
-        case .keys(let keys, _):
+        case .keys(let keys, let own):
             waiting = nil
+            modelUsesOwnKey = own
             let service = AIAccessHTTPTransport(baseURL: AIAccessAvailability.baseURL(), keys: keys)
             let made = AIAccessSettingsModel(db: database, store: store, service: service, keys: keys, licenceKeys: licenceKeys, gate: gate)
             made.onEnded = { Self.tellThatItEnded() }
             made.onTurnedOff = { [weak self] in self?.turnedOff() }
+            made.onTurnedOn = { [weak self] in self?.startWatcher() }
             model = made
-            let scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, gate: gate, work: made)
-            self.scheduler = scheduler
-            watcher = AIAccessSaveWatcher(db: database, notifier: notifier) { Task { @MainActor in scheduler.noteSaved() } }
+            scheduler = AIAccessScheduler(available: true, isOn: { made.isOn }, gate: gate, work: made)
+            if made.isOn { startWatcher() }
             if refresh { await made.refresh() }
         }
+    }
+
+    /// The save watcher costs a query over the library after every save: it runs only while AI access is on.
+    private func startWatcher() {
+        guard watcher == nil, let scheduler else { return }
+        watcher = AIAccessSaveWatcher(db: database, notifier: notifier) { Task { @MainActor in scheduler.noteSaved() } }
+    }
+
+    private func drop() {
+        watcher?.stop(); watcher = nil; scheduler = nil; model = nil
     }
 
     /// A device that uses its own key stays on it until AI access is turned off. If iCloud sync's key is here by then, the
     /// own key is let go, so the next turn-on uses the sync key. Without it the own key stays: a new one would be a new account.
     private func turnedOff() {
-        let sync = CloudSyncStore(database: database)
-        if (try? sync.backend()) == .cloudkit, let account = (try? sync.keyState().accountId) ?? nil, ((try? seeds.seed(accountId: account)) ?? nil) != nil {
-            try? ownKey.remove()
-        }
-        watcher?.stop(); watcher = nil; scheduler = nil; model = nil
+        if syncKeyIsHere { try? ownKey.remove() }
+        drop()
         Task { await prepare() }
     }
 
@@ -98,8 +133,11 @@ final class AIAccessHost {
         }
     }
 
-    /// Launch, foreground or background refresh. A build without the feature does nothing; neither does a device without the key.
+    /// Launch, foreground or background refresh. A build without the feature does nothing; neither does a Mac with AI access
+    /// off (no key, no model, no watcher, no request) or one without the key.
     @discardableResult func trigger(_ reason: AIAccessScheduler.Trigger) async -> Bool {
+        guard AIAccessAvailability.isAvailable(infoDictionary: infoDictionary) else { return false }
+        guard model?.isOn ?? AIAccessSettingsModel.storedIsOn(db: database) else { return false }
         await prepare(refresh: false)
         return await scheduler?.trigger(reason) ?? false
     }
@@ -129,6 +167,7 @@ enum AIAccessControl {
     static let enterKey = "ai-access-enter-key"
     static let keyField = "ai-access-key-field"
     static let useKey = "ai-access-use-key"
+    static let useStoredKey = "ai-access-use-stored-key"
 }
 
 enum AIAccessLinks {
@@ -211,6 +250,14 @@ struct AIAccessSettingsSections: View {
         }
         if let note = model.checkNote { Text(note).font(.callout).foregroundStyle(.secondary) }
         if !model.isEntitled {
+            if model.canUseStoredKey {
+                Button("Use my subscription on this Mac") { Task { await model.useStoredKey() } }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier(AIAccessControl.useStoredKey)
+                Text("It moves here from where you used it before. To use it on several Macs, turn on iCloud sync.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if let problem = model.keyProblem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            }
             Button("Enter subscription key") { pastedKey = ""; enteringKey = true }
                 .accessibilityIdentifier(AIAccessControl.enterKey)
             if !model.canManageSubscription {

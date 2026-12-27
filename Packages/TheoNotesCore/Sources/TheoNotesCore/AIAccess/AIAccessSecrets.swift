@@ -33,7 +33,15 @@ public struct AIAccessKeychainItem: AIAccessSecretStore {
         self.service = service; self.synchronizable = synchronizable; self.accessGroup = accessGroup
     }
 
-    public static func deviceKey() -> AIAccessKeychainItem { .init(service: deviceKeyService, synchronizable: false) }
+    public static func deviceKey() -> AIAccessKeychainItem {
+        #if DEBUG
+        // A debug build can act as a second Mac of the same person: another suffix is another own key, so another account.
+        if let suffix = ProcessInfo.processInfo.environment["THEONOTES_AI_ACCESS_DEVICE_KEY_SUFFIX"], !suffix.isEmpty {
+            return .init(service: deviceKeyService + "." + suffix, synchronizable: false)
+        }
+        #endif
+        return .init(service: deviceKeyService, synchronizable: false)
+    }
     public static func subscriptionKey() -> AIAccessKeychainItem { .init(service: subscriptionKeyService, synchronizable: true) }
 
     private var query: [CFString: Any] {
@@ -73,9 +81,10 @@ public final class AIAccessMemorySecret: AIAccessSecretStore, @unchecked Sendabl
     public func remove() throws { lock.withLock { value = nil } }
 }
 
-/// Where the keys of AI access come from. A device with its own key stays on it, also when iCloud sync is turned on later,
-/// until AI access is turned off and on again. Otherwise the sync key is used; while sync is on but its key has not arrived
-/// nothing is made. Without sync the device makes its own random key once and keeps it in the Keychain of this Mac.
+/// Where the keys of AI access come from. The sync key is used when it is there, unless AI access is on with a key of this
+/// device: that device stays on its own key, also when iCloud sync is turned on later, until AI access is turned off and on
+/// again. With AI access off an own key is of no use once the sync key is there, and is let go. While sync is on but its key
+/// has not arrived nothing is made. Without sync the device makes its own random key once, in this Mac's Keychain.
 public enum AIAccessKeySource {
     public enum Resolution: Sendable {
         case keys(AIAccessKeys, own: Bool)
@@ -85,14 +94,19 @@ public enum AIAccessKeySource {
     }
 
     public static func resolve(syncOn: Bool, accountId: String?, syncSeed: (String) throws -> Data?, own: any AIAccessSecretStore,
+                               featureOn: Bool = true,
                                random: () -> Data = { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }) -> Resolution {
         func keys(_ data: Data?) -> AIAccessKeys? { data.flatMap { $0.count == 32 ? AIAccessKeys(seed: SymmetricKey(data: $0)) : nil } }
         let stored: Data?
         do { stored = try own.read() } catch { return .unavailable }
-        if let found = keys(stored) { return .keys(found, own: true) }
+        let sync = syncOn ? AIAccessSeedSource.keys(accountId: accountId, seed: syncSeed) : nil
+        if let found = keys(stored) {
+            if !featureOn, let sync { try? own.remove(); return .keys(sync, own: false) }
+            return .keys(found, own: true)
+        }
         if syncOn {
-            guard let found = AIAccessSeedSource.keys(accountId: accountId, seed: syncSeed) else { return .waitingForSync }
-            return .keys(found, own: false)
+            guard let sync else { return .waitingForSync }
+            return .keys(sync, own: false)
         }
         let seed = random()
         do { try own.add(seed) } catch AIAccessSecretError.exists {

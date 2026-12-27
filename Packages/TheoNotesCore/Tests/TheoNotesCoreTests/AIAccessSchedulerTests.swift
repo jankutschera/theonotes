@@ -5,7 +5,11 @@ import Foundation
 import Testing
 @testable import TheoNotesCore
 
-func settle() async { for _ in 0..<60 { await Task.yield() } }
+func settle() async {
+    for _ in 0..<60 { await Task.yield() }
+    // Under load the task a test waits for may not have run yet; yielding alone does not wait for another thread.
+    try? await Task.sleep(nanoseconds: 5_000_000)
+}
 
 /// Time that only moves when a test says so; `sleep` waits for it.
 final class VirtualClock: @unchecked Sendable {
@@ -22,6 +26,8 @@ final class VirtualClock: @unchecked Sendable {
 
     /// Moves time forward in steps, so a timer that re-arms itself sees every deadline.
     func advance(_ interval: TimeInterval) async {
+        // Time moved before the waiting task registered its sleep would leave that sleep waiting for a time nobody reaches.
+        for _ in 0..<500 where lock.withLock({ waiters.isEmpty }) { try? await Task.sleep(nanoseconds: 2_000_000) }
         let target = lock.withLock { seconds + interval }
         while true {
             let next: [CheckedContinuation<Void, Never>] = lock.withLock {
