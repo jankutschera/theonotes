@@ -259,7 +259,7 @@ public final class AIAccessSettingsModel {
         if !active { grants = (try? await service.grants()) ?? []; return }
         do {
             guard let row = try await service.scope() else { try markOff(); return }
-            try adopt(row)
+            try await adoptAndRepair(row)
             try await loadSize()
             grants = try await service.grants()
         } catch { await fail(error) }
@@ -277,6 +277,20 @@ public final class AIAccessSettingsModel {
         scope = try AIAccessSeal.openScope(iv: row.iv, ct: row.ct, key: keys.copyKey(epoch: row.epoch), account: keys.accountId)
     }
 
+    /// A key change that stopped after the service raised the epoch leaves the scope sealed under the old key and the copy
+    /// deleted. Seeing that, seals the scope again under the current epoch (the copy follows with the next run).
+    private func adoptAndRepair(_ row: AIAccessScopeRow) async throws {
+        try adopt(row)
+        let current = try await service.versions().epoch
+        guard current > row.epoch else { return }
+        epoch = current
+        try settings.set(.aiAccessEpoch, to: current)
+        switch try await reconciler(epoch: current).changeScope(scope, basedOn: row.version) {
+        case .saved(let v): scopeVersion = v
+        case .conflict(let latest, let v): scope = latest; scopeVersion = v; conflict = latest
+        }
+    }
+
     private func loadSize() async throws {
         let v = try await service.versions()
         copyNotes = v.notes.count; copyBytes = v.bytes
@@ -290,7 +304,7 @@ public final class AIAccessSettingsModel {
         busy = true; defer { busy = false }
         do {
             if let row = try await service.scope() {
-                try adopt(row)
+                try await adoptAndRepair(row)
             } else {
                 let e = try await service.versions().epoch
                 let fresh = AIAccessScope(allNotes: false, onlyTags: [], excludeTags: [])
@@ -351,7 +365,7 @@ public final class AIAccessSettingsModel {
 
     private func reload() async throws {
         guard let row = try await service.scope() else { try markOff(); return }
-        try adopt(row)
+        try await adoptAndRepair(row)
         try await loadSize()
     }
 

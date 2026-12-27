@@ -426,6 +426,25 @@ private final class ModelBundleToken {}
         #expect(rig.model.scope.excludeTags == ["secret"])
     }
 
+    @Test func aKeyChangeWhoseScopeRewriteFailedIsFinishedWhenTheSettingsOpenAgain() async throws {
+        let rig = try await connected()
+        await rig.model.saveScope(AIAccessScope(allNotes: false, onlyTags: ["ai"], excludeTags: []))
+        await rig.service.failNextScopePut()
+        await rig.model.changeKey()
+        let stale = try #require(await rig.service.server.scopeRow)
+        let serverEpoch = try await rig.service.versions().epoch
+        #expect(stale.epoch < serverEpoch)
+        await rig.model.refresh()
+        let row = try #require(await rig.service.server.scopeRow)
+        #expect(row.epoch == serverEpoch)
+        let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)
+        let opened = try AIAccessSeal.openScope(iv: row.iv, ct: row.ct, key: keys.copyKey(epoch: row.epoch), account: keys.accountId)
+        #expect(opened.onlyTags == ["ai"])
+        #expect(rig.model.epoch == serverEpoch)
+        await rig.model.reconcileCopy()
+        #expect(rig.model.epoch == serverEpoch)
+    }
+
     @Test func aRunThatSkipsBecauseTheKeyChangedElsewhereReloadsTheEpoch() async throws {
         let rig = try await connected()
         let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)
