@@ -308,6 +308,8 @@ struct AutomationSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { model.refresh() }
+        // The AI access section is empty until the host has a model, and an empty view runs no task of its own.
+        .task { await aiAccess?.prepare(refresh: false) }
     }
 
     // MARK: Command-line tool

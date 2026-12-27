@@ -81,7 +81,8 @@ final class AIAccessHost {
                 return
             }
         }
-        switch resolve() {
+        let resolution = resolve()
+        switch resolution {
         case .waitingForSync:
             waiting = "Waiting for iCloud sync to bring the key of your other devices. This can take a minute."
             return
@@ -472,7 +473,10 @@ struct AIAccessApprovalView: View {
             }
         }
         .padding(24)
-        .frame(maxWidth: 480, alignment: .leading)
+        // A fixed width and a height that follows the text: the window is sized from this, and text wrapped to more
+        // lines than the height allows was cut with "…" on a Retina display.
+        .frame(width: 380, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var review: some View {
