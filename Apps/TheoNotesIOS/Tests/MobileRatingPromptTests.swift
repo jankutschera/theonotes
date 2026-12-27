@@ -5,6 +5,11 @@ import Foundation
 import Testing
 @testable import BaerchenIOS
 
+private final class CountingDefaults: UserDefaults {
+    private(set) var writes = 0
+    override func set(_ value: Any?, forKey defaultName: String) { writes += 1; super.set(value, forKey: defaultName) }
+}
+
 @Suite(.serialized) @MainActor struct MobileRatingPromptTests {
     private var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
     private func day(_ offset: Int) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + Double(offset) * 86_400) }
@@ -50,6 +55,20 @@ import Testing
         prompt.recordEdit(now: day(0))
         prompt.recordEdit(now: day(0))
         #expect(prompt.editCount == before + 2)
+    }
+
+    @Test func manyEditsOnOneDayWriteOnceAndANewDayWritesAgain() {
+        let defaults = CountingDefaults(suiteName: "MobileRatingPrompt-\(UUID().uuidString)")!
+        let prompt = MobileRatingPrompt(defaults: defaults, calendar: calendar, enabled: true)
+        for minute in 0..<50 { prompt.recordEdit(now: day(0).addingTimeInterval(Double(minute) * 60)) }
+        #expect(defaults.writes == 1)
+        #expect(prompt.editCount == 50)
+        prompt.recordEdit(now: day(1))
+        #expect(defaults.writes == 2)
+        // A relaunch reads what was stored.
+        let relaunched = MobileRatingPrompt(defaults: defaults, calendar: calendar, enabled: true)
+        relaunched.recordEdit(now: day(1))
+        #expect(defaults.writes == 2)
     }
 
     @Test func uiTestAndScreenshotLaunchesAreDisabled() {

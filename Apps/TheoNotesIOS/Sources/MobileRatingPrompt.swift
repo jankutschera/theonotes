@@ -14,6 +14,7 @@ import UIKit
     private let defaults: UserDefaults
     private let calendar: Calendar
     private let enabled: Bool
+    private var cached: RatingPromptState?
     /// An edit since the person last left a note; the prompt is considered only at that moment.
     private(set) var editedSinceLeaving = false
     /// Counts every edit, so a caller can tell that typing went on while it waited.
@@ -62,11 +63,18 @@ import UIKit
         return true
     }
 
+    /// Read from the defaults once; every later call uses the copy in memory.
     private func load() -> RatingPromptState {
-        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(RatingPromptState.self, from: $0) } ?? RatingPromptState()
+        if let cached { return cached }
+        let state = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(RatingPromptState.self, from: $0) } ?? RatingPromptState()
+        cached = state
+        return state
     }
 
+    /// Writes only a real change: the state moves at most once a day, a write per keystroke would wake observers while typing.
     private func save(_ state: RatingPromptState) {
+        guard state != cached else { return }
+        cached = state
         if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: Self.key) }
     }
 }
