@@ -465,6 +465,20 @@ private final class ModelBundleToken {}
         #expect(rig.model.epoch == serverEpoch)
     }
 
+    @Test func aDraftBasedOnAnOlderScopeDoesNotOverwriteWhatAnotherDeviceSavedWithAKeyChange() async throws {
+        let rig = try await connected()
+        let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)
+        let version = try #require(await rig.service.server.scopeRow).version
+        let e = await rig.service.server.bumpEpoch()
+        let stricter = AIAccessScope(allNotes: false, onlyTags: ["ai"], excludeTags: ["secret"])
+        _ = try await AIAccessReconciler(db: rig.device.db, keys: keys, epoch: e, transport: rig.service).changeScope(stricter, basedOn: version)
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        let row = try #require(await rig.service.server.scopeRow)
+        let opened = try AIAccessSeal.openScope(iv: row.iv, ct: row.ct, key: keys.copyKey(epoch: row.epoch), account: keys.accountId)
+        #expect(opened == stricter)
+        #expect(rig.model.conflict == stricter)
+    }
+
     @Test func aRunThatSkipsBecauseTheKeyChangedElsewhereReloadsTheEpoch() async throws {
         let rig = try await connected()
         let keys = AIAccessKeys(seed: AIAccessKeysTests.seed)

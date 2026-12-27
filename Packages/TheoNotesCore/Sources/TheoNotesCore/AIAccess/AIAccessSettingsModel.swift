@@ -373,8 +373,11 @@ public final class AIAccessSettingsModel {
         guard isOn else { return }
         busy = true; defer { busy = false }
         var saved = false
+        // The draft was made on this version: a retry after the epoch was reloaded keeps it, so a scope another device saved
+        // meanwhile shows as a conflict and is not overwritten.
+        let base = scopeVersion
         await recovering {
-            switch try await self.reconciler(epoch: self.epoch).changeScope(new, basedOn: self.scopeVersion) {
+            switch try await self.reconciler(epoch: self.epoch).changeScope(new, basedOn: base) {
             case .saved(let version):
                 self.scope = new; self.scopeVersion = version; self.conflict = nil; self.tooLarge = false; self.message = nil
                 saved = true
