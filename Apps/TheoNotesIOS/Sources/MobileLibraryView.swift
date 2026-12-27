@@ -1180,13 +1180,15 @@ struct MobileLibraryView: View {
     }
 
     /// After the person leaves a note they edited (back to the list, or to another note on iPad): Apple's own prompt,
-    /// only when nothing else is open, no error shows and the keyboard is down. Apple decides whether it appears.
+    /// only when nothing else is open, no error shows and the software keyboard is down. Apple decides whether it appears.
     private func offerRatingPrompt() {
         guard MobileRatingPrompt.shared.editedSinceLeaving else { return }
+        let prompt = MobileRatingPrompt.shared, editsSeen = prompt.editCount
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
+            // Typing during the wait, or any keyboard up (editor or search field), is not calm.
             let calm = sceneRegistered && phase == .active && !modalPresented && !library.appLocked && !editorOwnsKeyboard &&
-                !library.libraryOperationBusy && library.errorMessage == nil
+                !library.libraryOperationBusy && library.errorMessage == nil && !prompt.keyboardVisible && prompt.editCount == editsSeen
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             if MobileRatingPrompt.shared.takeDue(calm: calm, version: version) { requestReview() }
         }

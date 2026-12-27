@@ -3,6 +3,7 @@
 
 import Foundation
 import TheoNotesCore
+import UIKit
 
 /// Keeps `RatingPromptState` in this device's UserDefaults (never synced, never sent). Only the person's own typing
 /// counts: notes that arrive through iCloud or an import never reach `recordEdit`.
@@ -15,11 +16,23 @@ import TheoNotesCore
     private let enabled: Bool
     /// An edit since the person last left a note; the prompt is considered only at that moment.
     private(set) var editedSinceLeaving = false
+    /// Counts every edit, so a caller can tell that typing went on while it waited.
+    private(set) var editCount = 0
+    /// The software keyboard is up (any field: editor, search, a sheet).
+    private(set) var keyboardVisible = false
 
     init(defaults: UserDefaults = .standard, calendar: Calendar = .current, enabled: Bool = MobileRatingPrompt.enabledInThisLaunch()) {
         self.defaults = defaults
         self.calendar = calendar
         self.enabled = enabled
+        guard enabled else { return }
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyboardVisible = true }
+        }
+        center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keyboardVisible = false }
+        }
     }
 
     /// Off in UI tests and screenshot runs.
@@ -35,6 +48,7 @@ import TheoNotesCore
         state.recordEdit(at: now, calendar: calendar)
         save(state)
         editedSinceLeaving = true
+        editCount += 1
     }
 
     /// True once, when the system prompt should be requested now; the ask is stored first so it cannot repeat.

@@ -44,6 +44,14 @@ import Testing
         #expect(!prompt.takeDue(calm: true, version: "1.5.0", now: day(7)))
     }
 
+    @Test func everyEditIsCountedSoTypingDuringTheWaitCanBeSeen() {
+        let prompt = prompt()
+        let before = prompt.editCount
+        prompt.recordEdit(now: day(0))
+        prompt.recordEdit(now: day(0))
+        #expect(prompt.editCount == before + 2)
+    }
+
     @Test func uiTestAndScreenshotLaunchesAreDisabled() {
         #expect(!MobileRatingPrompt.enabledInThisLaunch(arguments: ["--ui-testing"], environment: [:]))
         #expect(!MobileRatingPrompt.enabledInThisLaunch(arguments: ["--multiwindow-ui-testing"], environment: [:]))
