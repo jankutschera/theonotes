@@ -100,6 +100,7 @@ struct TagEditSheet: View {
         .buttonStyle(.plain)
         .help(symbol ?? "Default")
         .accessibilityLabel(symbol ?? "Default icon")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func save() {
