@@ -183,6 +183,7 @@ struct MobileTemplatePicker: View {
         Button { selection = template.id; inspect() } label: {
             HStack { Text(template.title.isEmpty ? "Untitled" : template.title); Spacer(); if selection == template.id { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) } }
         }.tint(.primary)
+            .accessibilityAddTraits(selection == template.id ? .isSelected : [])
     }
     private func inspect() {
         needsTitle = false

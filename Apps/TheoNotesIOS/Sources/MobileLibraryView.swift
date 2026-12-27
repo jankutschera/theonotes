@@ -2426,7 +2426,7 @@ struct MobileLibraryView: View {
             if !tag.children.isEmpty {
                 let open = expandedTags.contains(tag.id)
                 Button {
-                    withAnimation { if open { expandedTags.remove(tag.id) } else { expandedTags.insert(tag.id) } }
+                    withAnimation(reduceMotion ? nil : .default) { if open { expandedTags.remove(tag.id) } else { expandedTags.insert(tag.id) } }
                 } label: {
                     Image(systemName: open ? "chevron.down" : "chevron.right").font(.footnote.weight(.semibold))
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
