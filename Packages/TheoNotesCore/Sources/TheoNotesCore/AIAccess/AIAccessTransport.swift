@@ -22,8 +22,12 @@ public enum AIAccessTransportError: Error, Equatable, Sendable {
     /// The service does not know the key yet; try again later.
     case licenceUnknown
     case licenceRevoked
-    /// The key is already in use on as many accounts as it allows.
+    /// The key was moved to another account too often.
     case licenceMoveLimit
+    /// The key belongs to a subscription that has ended (410 `licence_ended`).
+    case licenceEnded
+    /// The account already has a subscription that runs longer (409 `licence_not_newer`); `until` is when it ends.
+    case licenceNotNewer(until: Date?)
     case noScope
     /// The scope was changed by another device; carries the row now stored.
     case versionConflict(current: AIAccessScopeRow)

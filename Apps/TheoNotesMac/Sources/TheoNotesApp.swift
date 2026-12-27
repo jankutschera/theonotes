@@ -187,6 +187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
             let url = URL(string: text)
         else { return }
+        // theonotes://ai-approve: only a build that offers AI access looks at it; any other build hands it on as before.
+        if AIAccessAvailability.approvalCode(from: url, infoDictionary: Bundle.main.infoDictionary) != nil, let host = app?.environment.aiAccess,
+           host.receive(url) {
+            AIAccessWindow.show(host: host)
+            return
+        }
         xCallbackInbox.receive(url)
     }
 
@@ -233,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             DispatchQueue.main.async { Thread.sleep(forTimeInterval: DiagnosticsDebugHooks.hangSeconds) }
         }
         app?.environment.startSync()
+        if AIAccessAvailability.isAvailable() { Task { await app?.environment.aiAccess.trigger(.launch) } }
         app?.environment.startIntelligence()
         app?.environment.folderSync.start()
         app?.environment.startDailyBackups() // M8 Task 15: the daily database snapshot
@@ -244,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             MainActor.assumeIsolated {
                 self?.catchUpReminders()
                 self?.app?.environment.applicationDidBecomeActive()
+                if AIAccessAvailability.isAvailable() { Task { await self?.app?.environment.aiAccess.trigger(.foreground) } }
             }
         }
         CopyAsMenuPlacement.install() // M8 Task 14: Edit ▸ Copy As right after Copy

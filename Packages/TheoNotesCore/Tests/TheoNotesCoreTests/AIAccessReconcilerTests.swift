@@ -268,4 +268,24 @@ actor OnceFlag {
 
 extension FakeAIAccessServer {
     var deleteCountValue: Int { deleteCount }
+
+    /// A tag of several words, typed the way the settings field splits it, keeps its notes out of the copy (also in other
+    /// letter case and as the parent of a nested tag), and a tag with one of its words is not excluded.
+    @Test func anExcludedTagOfSeveralWordsKeepsItsNotesOutOfTheUploadedCopy() async throws {
+        let server = FakeAIAccessServer()
+        let mac = try AIAccessDevice(server: server)
+        let secret = try mac.note("# Secret\nbody #my private#")
+        let nested = try mac.note("# Nested\nbody #my private/deep thought#")
+        let loud = try mac.note("# Loud\nbody #My PRIVATE#")
+        let single = try mac.note("# Single\nbody #my")
+        let other = try mac.note("# Other\nbody #private")
+        let plain = try mac.note("# Plain\nbody")
+        let typed = AIAccessSettingsModel.tags(from: "my private")
+        #expect(typed == ["my private"])
+        _ = try await mac.reconciler.changeScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: typed), basedOn: 0)
+        _ = try await mac.reconciler.run()
+        let uploaded = Set(await server.listVersions().notes.keys)
+        #expect(uploaded == [single.id, other.id, plain.id])
+        #expect(!uploaded.contains(secret.id) && !uploaded.contains(nested.id) && !uploaded.contains(loud.id))
+    }
 }

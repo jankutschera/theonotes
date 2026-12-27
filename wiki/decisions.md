@@ -38,11 +38,15 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 - Sparkle 2 instead of an own installer. Feed and disk image are both signed, and only `Release` builds update themselves (e959f422, PR 9).
 - `release-notes/<version>.md` is the one source for a version's notes (`docs/ARCHITECTURE.md`, "Updates of the Mac app").
 
-## AI access from anywhere (core)
+## AI access from anywhere
 
 - One shared scope per account, not per device, so two devices cannot delete each other's copy. A device that cannot read the scope does nothing. Source: `AIAccessReconciler.swift`, PR 65.
 - The key K never reaches the service before the person has typed the number shown in the app into the browser that started the connection; `finish` is the only request that carries it. Source: `docs/ai-access-protocol.md`.
 - A note created from an inbox item has an id and dates derived from the item: sync compares whole payloads, so two devices that write the same note with their own clocks would produce a conflict copy. Source: `AIAccessInbox.swift`, `AIAccessInboxTests`.
+- The feature ships hidden: a build switch, not a runtime check, decides whether anyone sees it, so a release from main can happen before it goes on sale. The device asks the service for the subscription (`GET /v1/licence`); no payment path exists in the app. Source: `AIAccessAvailability.swift`, `project.yml`, PR for the screens.
+- The AI copy is never made from a library that is behind its own sync: with iCloud sync on the run waits for a completed pull (Review Focus of the plan: an old device must not upload an old version over a newer one); with the private-server sync it does nothing, because that pull is not observed. Source: `AIAccessScheduler.swift`, `AIAccessSchedulerTests`.
+- The first version is Mac only: no iPhone, iPad or Watch target compiles AI access (no settings, link handling, upload or background task). Shared code stays in the core package. The finished iPhone screens are kept off main on a branch. Source: `scripts/check-no-ai-access-outside-mac.py`.
+- The key change waits up to about 150 seconds for notes AI apps wrote; the screen shows progress and Cancel, and cancelling changes nothing. Source: `AIAccessSettingsModel.changeKey`.
 - Local tables `ai_copy_known` (v22) and `ai_inbox_applied` (v23) are device-local and not synced. An inbox item's note change and its `ai_inbox_applied` marker commit in one `NoteStore.write` transaction (`AIAccessInbox.applyOne`), so a stop cannot leave a change without its marker; the append reads, merges and writes inside that transaction.
 
 ## Project
@@ -53,3 +57,7 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 | Clean room: only interface facts are taken from other notes apps | Nothing in the app may come from another app itself | `CONTRIBUTING.md`, "Clean-room rules" |
 | Outside contributions need a signed CLA | Apple's store terms do not fit third-party code under the GPL alone | `CONTRIBUTING.md`, `CLA.md` |
 | Dependencies are pinned exactly and must be compatible with GPL-3.0 | Rule for every new dependency | `AGENTS.md`, `docs/legal/licence-compatibility.md` |
+- A tag typed in the sharing field may have several words, so only commas, semicolons and line breaks separate tags; splitting at spaces would have excluded "my" and "private" instead of "my private". Source: `AIAccessSettingsModel.tags(from:)`, `AIAccessReconcilerTests`.
+- A Mac without iCloud sync makes its own key when the settings are first opened, never at launch; a device with AI access on stays on its own key when sync is turned on later, until AI access is turned off and on again; with AI access off the sync key wins and an unused own key is removed (otherwise each Mac would end in its own account).
+- A stored subscription key is bound to an account only by a button: Macs of one person without iCloud sync share the key item but not the account, and an automatic bind would move the subscription back and forth. Source: `AIAccessKeySource`, `docs/crypto-labels.md`.
+- A key change on another device (`epoch_mismatch`) makes the screen reload scope and epoch itself and try once more; only a second failure shows a message. Source: `AIAccessSettingsModel.recovering`.

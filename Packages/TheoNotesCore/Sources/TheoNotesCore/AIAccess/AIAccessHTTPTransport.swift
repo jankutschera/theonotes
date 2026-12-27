@@ -12,6 +12,10 @@ public struct AIAccessApproval: Equatable, Sendable {
     /// Unix seconds.
     public var started: Int
     public var number: String
+
+    public init(client: String, redirectHost: String, started: Int, number: String) {
+        self.client = client; self.redirectHost = redirectHost; self.started = started; self.number = number
+    }
 }
 
 public enum AIAccessApprovalState: String, Equatable, Sendable {
@@ -41,6 +45,10 @@ public struct AIAccessGrant: Equatable, Sendable, Decodable {
     public var created: Int
     /// Unix seconds, nil until the connection was used.
     public var lastUsed: Int?
+
+    public init(id: String, client: String, created: Int, lastUsed: Int?) {
+        self.id = id; self.client = client; self.created = created; self.lastUsed = lastUsed
+    }
 }
 
 public struct AIAccessInboxItem: Equatable, Sendable {
@@ -147,6 +155,8 @@ public final class AIAccessHTTPTransport: AIAccessTransport, Sendable {
         case (404, "licence_unknown"): return .licenceUnknown
         case (410, "licence_revoked"): return .licenceRevoked
         case (409, "licence_move_limit"): return .licenceMoveLimit
+        case (410, "licence_ended"): return .licenceEnded
+        case (409, "licence_not_newer"): return .licenceNotNewer(until: (body["until"] as? String).flatMap(Self.iso))
         case (409, "version_conflict"):
             if let current = (body["current"] as? [String: Any]).flatMap(Self.row) { return .versionConflict(current: current) }
             return .rejected(code: code)
