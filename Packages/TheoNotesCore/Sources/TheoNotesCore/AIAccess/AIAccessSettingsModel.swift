@@ -349,12 +349,17 @@ public final class AIAccessSettingsModel {
         runAfterPull = Task { [weak self] in
             for _ in 0..<12 {
                 guard let self, self.isOn, !Task.isCancelled else { break }
-                if await self.gate.waitForCompletedPull(since: since, timeout: AIAccessScheduler.pullTimeout) {
+                // Sync switched off meanwhile: no pull will come and none is needed. Another kind of sync does not run at all.
+                let status = await self.gate.status()
+                if status == .unsupported { break }
+                let pulled = status == .off ? true : await self.gate.waitForCompletedPull(since: since, timeout: AIAccessScheduler.pullTimeout)
+                if pulled {
                     await self.applyInbox()
                     await self.reconcileCopy()
                     if self.message == Self.waitingForICloudText { self.message = nil }
                     break
                 }
+                // A wait that ended because the person switched sync off is seen at the top of the next round.
                 try? await self.pause(60)
             }
             self?.runAfterPull = nil

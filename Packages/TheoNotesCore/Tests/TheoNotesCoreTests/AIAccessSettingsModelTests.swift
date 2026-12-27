@@ -131,13 +131,17 @@ struct ModelRig {
 /// iCloud sync where the short waits of a settings action give up (no recent pull); a long wait ends when the test says a pull came.
 actor LatePullGate: AIAccessSyncGate {
     private let pull = Gate()
-    func status() async -> AIAccessSyncStatus { .iCloud }
+    private var current = AIAccessSyncStatus.iCloud
+    private var pulled = false
+    func status() async -> AIAccessSyncStatus { current }
     func waitForCompletedPull(since: Date, timeout: TimeInterval) async -> Bool {
         if timeout <= 60 { return false }
         await pull.wait()
-        return true
+        return pulled
     }
-    func pullCompleted() async { await pull.open() }
+    func pullCompleted() async { pulled = true; await pull.open() }
+    /// The person switches iCloud sync off: no pull will come, and the long wait ends without one.
+    func switchSyncOff() async { current = .off; await pull.open() }
 }
 
 private final class ModelBundleToken {}
@@ -169,6 +173,19 @@ private final class ModelBundleToken {}
         let ids = Set(await rig.service.server.listVersions().notes.keys)
         #expect(ids == [early.id])
         #expect(!ids.contains(late.id))
+    }
+
+    @Test func aPendingRunGoesAheadWhenTheSyncIsSwitchedOffMeanwhile() async throws {
+        let gate = LatePullGate()
+        let rig = try ModelRig(gate: gate)
+        await rig.model.refresh()
+        let early = try rig.device.note("# Early\nbody")
+        await rig.model.turnOn()
+        await rig.model.saveScope(AIAccessScope(allNotes: true, onlyTags: [], excludeTags: []))
+        #expect(await rig.service.server.listVersions().notes.isEmpty)
+        await gate.switchSyncOff()
+        for _ in 0..<400 where await rig.service.server.listVersions().notes.isEmpty { try? await Task.sleep(nanoseconds: 5_000_000) }
+        #expect(Set(await rig.service.server.listVersions().notes.keys) == [early.id])
     }
 
     // MARK: Hidden until launch and without a subscription
