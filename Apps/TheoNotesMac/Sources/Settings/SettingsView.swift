@@ -180,8 +180,11 @@ struct SettingsView: View {
                 }
             }
         }
-        .frame(width: 500)
+        .frame(width: Self.width(tabs: SettingsTab.order(syncSetup: environment.syncSetupAvailable, icloud: environment.cloudSyncAvailable).count))
     }
+
+    /// Wide enough that every tab fits the toolbar: one that does not fit moves into the » menu, where macOS greys it out.
+    static func width(tabs: Int) -> CGFloat { max(500, CGFloat(tabs) * 90) }
 }
 
 /// The content of one Settings tab.
