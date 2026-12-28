@@ -899,6 +899,13 @@ final class LockedFlags: @unchecked Sendable {
         #expect(text == CloudSyncStrings.genericProblem)
     }
 
+    @Test func aForgottenNotePasswordHasAWayOnThatNamesTheResetButton() {
+        #expect(CloudSyncStrings.forgotPasswordTitle == "Forgot your password?")
+        #expect(CloudSyncStrings.forgotPasswordHelp.split(separator: ".").count == 2, "two sentences")
+        #expect(CloudSyncStrings.forgotPasswordHelp.contains("Reset Note Password"))
+        #expect(CloudSyncStrings.all.contains(CloudSyncStrings.forgotPasswordHelp), "scanned like every other string")
+    }
+
     @Test func noWordOfTheTabOrItsSheetsUsesABannedWord() throws {
         for text in CloudSyncStrings.all {
             let lower = text.lowercased()

@@ -2,6 +2,14 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## iCloud sync looked stuck when the note password was forgotten (PR pending)
+
+- **Symptom:** turning on iCloud sync says "Enter your note password to start syncing" and the screen offered no way on.
+- **Cause:** `CloudSyncCoordinator.firstRun` asks for the password while the library has a password envelope. The way out already existed (delete the locked notes, empty Trash, reset the password) but the screen did not point to it.
+- **Check:** `CloudForgottenPasswordTests` (fake iCloud, two temporary libraries): after that reset a device turns sync on without a password prompt and no plain note of either device is lost. This held when the other device holds its own locked note, when it deleted its locked note for good first, and when the device was bound before. The other device's locked note stays locked there, or lands in its Trash (still locked) when the resetting device had deleted it. The device takes over the other device's password, so the password has to be reset there too if it is lost.
+- **Second cause (found with a replay):** a device that had synced before, whose locked note was edited elsewhere since, then deleted that note and its password: it has no password envelope, so the edited locked note waited for unlock forever (`CloudApplier+Notes.swift`). A waiting item keeps `CloudFirstRun.canEnable` false, so uploads stayed off and every other note stayed unsynced, and `CloudSyncCoordinator` reported "note password needed" with nothing to enter. Now such an item no longer blocks the first sync while the library has no password and the state is not reported as a password prompt; the locked note stays waiting in iCloud, unchanged and unopened. Test: `CloudForgottenPasswordTests`.
+- **Fix:** the "Note password needed" section on Mac and iPhone/iPad gets "Forgot your password?" with two sentences and a link to the existing reset screen (`CloudSyncSettingsView.swift`, `MobileCloudSyncSettings.swift`, strings in `CloudSyncStrings.swift`, `MobileCloudSyncStrings.swift`). No change to encryption or to what is deleted.
+
 ## Checking a large blob held it all in memory (PR 63)
 
 - **Symptom:** `testPerfPeakMemoryGrowthStaysUnder64MBForTheLargestBlob` failed in the perf pass every time: the process footprint grew by 255 MiB for the largest blob (251 MiB) against a limit of 64 MiB.

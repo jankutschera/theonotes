@@ -12,6 +12,7 @@ struct CloudSyncSettingsView: View {
 
     @State private var recoveryWords = ""
     @State private var notePassword = ""
+    @AppStorage(SettingsTab.storageKey) private var settingsTab = SettingsTab.general
     @State private var confirmingDelete = false
     @State private var confirmingRemoveKey = false
     @State private var confirmingMove = false
@@ -219,6 +220,11 @@ struct CloudSyncSettingsView: View {
                     Task { await controller.submitNotePassword(password) }
                 }
                 .disabled(notePassword.isEmpty || controller.isWorking)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CloudSyncStrings.forgotPasswordTitle).font(.headline)
+                    Text(CloudSyncStrings.forgotPasswordHelp).font(.footnote).foregroundStyle(.secondary)
+                    Button(CloudSyncStrings.forgotPasswordButton) { settingsTab = .privacy }
+                }
             } header: { Text(CloudSyncStrings.headline(for: .needsNotePassword)) }
         }
         if controller.canUploadAgain {

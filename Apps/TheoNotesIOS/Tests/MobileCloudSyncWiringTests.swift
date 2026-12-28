@@ -118,6 +118,13 @@ import UIKit
 
     // MARK: wording
 
+    @Test func aForgottenNotePasswordHasAWayOnThatNamesTheResetScreen() {
+        #expect(MobileCloudSyncStrings.forgotPasswordTitle == "Forgot your password?")
+        #expect(MobileCloudSyncStrings.forgotPasswordHelp.split(separator: ".").count == 2, "two sentences")
+        #expect(MobileCloudSyncStrings.forgotPasswordHelp.contains("Delete Notes Password"))
+        #expect(MobileCloudSyncStrings.all.contains(MobileCloudSyncStrings.forgotPasswordHelp), "scanned like every other string")
+    }
+
     @Test func noWordOfThePageOrItsSheetsUsesABannedWord() throws {
         for text in MobileCloudSyncStrings.all {
             let lower = text.lowercased()
