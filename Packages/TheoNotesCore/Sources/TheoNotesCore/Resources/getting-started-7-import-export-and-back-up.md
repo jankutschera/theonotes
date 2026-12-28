@@ -14,7 +14,7 @@ On the Mac, choose **File ▸ Import Notes…** and pick files or folders: Markd
 - **Evernote…** takes the export files (.enex) that Evernote writes
 - **Notion…** takes the zip file from Notion's workspace export, or the folder you unpacked it into
 
-On iPhone and iPad, tap Library Options, then **Import Notes**, and pick files: Markdown, text, HTML or TextBundle. Importing from other apps is a Mac feature.
+On iPhone and iPad, tap Library Options, then **Import Notes**, and pick files: Markdown, text, HTML or TextBundle. **Import From** has Bear, Apple Notes Export, Evernote, Notion, Obsidian Vault, Drafts and Day One. They take the files each app exports. Reading the Notes app or a Bear library directly is a Mac feature.
 
 The import window shows what it found. Titles, dates and tags come along where the other app has them.
 

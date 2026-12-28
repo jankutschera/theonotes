@@ -70,6 +70,60 @@ import UIKit
         #expect(!MobileImportSource.obsidian.offersFirstLineTitle && MobileImportSource.drafts.offersFirstLineTitle)
     }
 
+    /// The shared sample exports the core importer tests use (`Fixtures/import`).
+    private func sample(_ path: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/import").appendingPathComponent(path)
+    }
+
+    @Test func theNewSourcesOfferTheirOwnFilesAndSayWhichFileToChoose() {
+        let allSources: [MobileImportSource] = [.notes, .bear, .appleNotesExport, .evernote, .notion, .obsidian, .drafts, .dayOne]
+        #expect(allSources.dropFirst().allSatisfy { $0.message != nil && $0.title.hasPrefix("Import From ") })
+        let bear = Set(MobileImportSource.bear.allowedTypes.compactMap(\.preferredFilenameExtension))
+        #expect(bear.isSuperset(of: ["bear2bk", "textpack"]) && MobileImportSource.bear.message?.contains("backup") == true)
+        #expect(MobileImportSource.appleNotesExport.allowedTypes.contains(.folder) && MobileImportSource.appleNotesExport.allowedTypes.contains(.zip))
+        #expect(MobileImportSource.evernote.allowedTypes.compactMap(\.preferredFilenameExtension) == ["enex"])
+        #expect(MobileImportSource.notion.allowedTypes == [.zip, .folder])
+        #expect(!MobileImportSource.appleNotesExport.offersFirstLineTitle && !MobileImportSource.appleNotesExport.offersNumberedTags)
+        #expect(MobileImportSource.bear.offersFirstLineTitle && MobileImportSource.notion.offersNumberedTags)
+    }
+
+    @Test func aBearBackupBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([sample("sample.bear2bk")], source: .bear)
+        #expect(report.created >= 1 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("First backed up note") })
+    }
+
+    @Test func anEvernoteExportBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([sample("evernote/Travel.enex")], source: .evernote)
+        #expect(report.created == 2 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("Packing list") })
+    }
+
+    @Test func aNotionExportFolderBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([sample("notion/markdown-export")], source: .notion)
+        #expect(report.created >= 1 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("Standup agenda") })
+    }
+
+    @Test func anAppleNotesExportKeepsItsFoldersAsTags() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let export = library.paths.root.appendingPathComponent("Export", isDirectory: true)
+        try FileManager.default.createDirectory(at: export.appendingPathComponent("Recipes"), withIntermediateDirectories: true)
+        try Data("# Pancakes\n\nFlour and milk.\n".utf8).write(to: export.appendingPathComponent("Recipes/Pancakes.md"))
+        let report = try await library.importNotes([export], source: .appleNotesExport)
+        #expect(report.created == 1 && report.errors.isEmpty)
+        let note = try #require(try library.store.allNotes().first)
+        #expect(note.text.contains("Flour and milk") && note.text.lowercased().contains("#apple-notes/"))
+    }
+
     @Test func anObsidianVaultKeepsFoldersAsTagsAndLinks() async throws {
         let library = try makeLibrary()
         defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
