@@ -21,7 +21,7 @@ import Testing
         await service.setEnabled(true)
         await service.waitForSync()
         let related = await service.relatedItems(
-            to: "something about planets and outer space", in: .notes, sort: .modifiedDescending, excluding: [],
+            to: "something about planets and outer space", in: .notes, sort: .modifiedDescending, excluding: ["exact"],
             now: .now, calendar: .current)
         #expect(Set(related.map(\.id)) == [saturn.id, mars.id])
     }

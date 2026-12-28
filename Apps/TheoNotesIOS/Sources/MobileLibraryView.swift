@@ -2543,6 +2543,17 @@ struct MobileLibraryView: View {
     }
 
     private var noteList: AnyView { AnyView(noteListContent) }
+
+    /// The empty message only shows over an empty list: not while results are on their way, and not
+    /// while undo, recovery or next-up rows sit in the same list (the message would cover them).
+    private var showsEmptyState: Bool {
+        sceneObservation.items.isEmpty && !sceneObservation.isSearchPending && sceneObservation.relatedItems.isEmpty
+            && library.recoveryMessage == nil && !library.missingJournalRecoveryUnresolved && library.quarantineOffer.isEmpty
+            && library.recoveredVariantNotices.isEmpty && library.recoveredJournalNotices.isEmpty
+            && library.tagUndo == nil && library.todoUndo == nil && library.mergeUndo == nil
+            && !(sceneNavigation.scope == .notes && sceneNavigation.query.isEmpty && sceneNavigation.workspace == nil && !selecting
+                 && library.nextUp != nil)
+    }
     private var noteListContent: some View {
         List(selection: $sceneNavigation.selectedID) {
             if sceneNavigation.scope == .inbox && !sceneObservation.items.isEmpty {
@@ -2636,14 +2647,14 @@ struct MobileLibraryView: View {
         // The floating search and bottom-bar pill never covers the last row.
         .contentMargins(.bottom, Self.floatingBarClearance, for: .scrollContent)
         .overlay {
-            if sceneObservation.items.isEmpty {
+            if showsEmptyState {
                 if sceneNavigation.query.isEmpty && sceneNavigation.scope == .inbox {
                     ContentUnavailableView("Inbox is empty", systemImage: "tray", description: Text("Notes without a type appear here."))
                         .allowsHitTesting(false)
                 } else {
-                    ContentUnavailableView(sceneNavigation.query.isEmpty ? "No notes yet" : "No matching notes",
+                    ContentUnavailableView(sceneNavigation.query.isEmpty ? "No notes yet" : "No notes found",
                         systemImage: sceneNavigation.query.isEmpty ? "square.and.pencil" : "magnifyingglass",
-                        description: Text(sceneNavigation.query.isEmpty ? "Capture a thought with a new note." : "Try another word, tag, or search operator."))
+                        description: Text(sceneNavigation.query.isEmpty ? "Capture a thought with a new note." : "Try another word, or clear the search."))
                         .allowsHitTesting(false)
                 }
             }

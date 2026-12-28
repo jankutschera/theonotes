@@ -105,13 +105,14 @@ public actor SemanticService {
     // MARK: related notes
 
     /// The notes of `scope` closest in meaning to the free-text part of `query`, best first, minus
-    /// `excluding` (the exact matches). Empty when the feature is off, the index is empty, or the
-    /// query has no words (only operators).
+    /// `excluding` (the exact matches). Empty when the feature is off, the index is empty, the
+    /// query has no words (only operators), or there is no exact match (`excluding` is empty): a
+    /// search that finds nothing shows no notes. The command line and MCP server query the index directly.
     public func relatedItems(
         to query: String, in scope: SidebarScope, workspace: Workspace? = nil, sort: NoteSort, excluding: Set<String>,
         now: Date, calendar: Calendar, locale: Locale = .current, limit: Int = SemanticService.relatedLimit
     ) async -> [NoteListItem] {
-        guard let index else { return [] }
+        guard let index, !excluding.isEmpty else { return [] }
         let words = SemanticService.freeText(of: query, locale: locale)
         guard !words.isEmpty else { return [] }
         let embedder = embedder
