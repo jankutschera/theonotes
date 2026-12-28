@@ -65,6 +65,12 @@ A second reviewer found two serious faults in the first version. Both read "coul
 - **Source:** the review and the author's reply in the comments of pull request 46; rules in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.md); tests in `Packages/TheoNotesCore/Tests/TheoNotesCoreTests/FolderSyncSafetyTests.swift` and `FolderSyncTests.swift`.
 - **Not verified in that PR:** the live file-event filter, online-only (iCloud, Dropbox) files, two real Macs, the screen.
 
+## Settings tabs iCloud, Privacy and Advanced could not be clicked (1.4.0, PR 74)
+
+- **Cause:** `SettingsView` was fixed at 500 points wide. Folder Sync (PR 46) made the public build 9 tabs; only 6 fit, so iCloud, Privacy and Advanced landed in the toolbar's » overflow menu, where macOS shows them greyed out (`menuFormRepresentation.isEnabled == false`, no action). The 1.3.0 public build had 8 tabs at the same width; from the tab widths measured below, Advanced probably already overflowed there (not checked on a 1.3.0 build).
+- **Fix:** `SettingsView.width(tabs:)` gives 90 points per tab, at least 500 (810 for the public build, 900 with Sync). A tab is 55 to 75 points wide in the toolbar.
+- **Check:** a plain hosted window has no tab toolbar (only the app's `Settings` scene gets one, and unit tests run without a library model), so `scripts/check-settings-tabs.sh <App.app> <tab count>` launches a built app with a temporary `--data-dir`, opens Settings through the menu and reads the toolbar through the Accessibility API. Before the fix at 500: `FAIL: 6 tabs found, 10 expected` (Debug build with Sync). After: `OK: all 10 tabs are visible`. It needs a screen and Accessibility access, so it is not part of `scripts/test-all.sh`; run it when a tab is added.
+
 ## Sketches took a full page of empty space (ce1a9c74, PR 43)
 
 - **Cause:** a sketch is stored as a picture of the whole canvas, and the editor and exports used it as is.
