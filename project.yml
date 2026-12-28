@@ -472,6 +472,14 @@ targets:
       - path: Fixtures/sketch
         type: folder
         buildPhase: resources
+      # Import sources used by MobileWave4IOSTests; found through the bundle so the tests also run on a device.
+      - path: Fixtures/import/sample.bear2bk
+        buildPhase: resources
+      - path: Fixtures/import/evernote/Travel.enex
+        buildPhase: resources
+      - path: Fixtures/import/notion/markdown-export
+        type: folder
+        buildPhase: resources
       - path: Apps/TheoNotesIOSShare/ShareViewController.swift
       - path: Apps/TheoNotesIOSShare/ShareSheetModel.swift
       - path: Apps/TheoNotesIOSShare/ShareRequestBuilder.swift

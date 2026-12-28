@@ -18,6 +18,8 @@ import UIKit
     }
 }
 
+private final class MobileWave4Fixtures: NSObject {}
+
 @Suite(.serialized) @MainActor struct MobileWave4IOSTests {
     // MARK: App icon (C7)
 
@@ -70,10 +72,9 @@ import UIKit
         #expect(!MobileImportSource.obsidian.offersFirstLineTitle && MobileImportSource.drafts.offersFirstLineTitle)
     }
 
-    /// The shared sample exports the core importer tests use (`Fixtures/import`).
-    private func sample(_ path: String) -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/import").appendingPathComponent(path)
+    /// The shared sample exports the core importer tests use (`Fixtures/import`), bundled with the tests.
+    private func sample(_ name: String) throws -> URL {
+        try #require(Bundle(for: MobileWave4Fixtures.self).url(forResource: name, withExtension: nil), "\(name) is not in the test bundle")
     }
 
     @Test func theNewSourcesOfferTheirOwnFilesAndSayWhichFileToChoose() {
@@ -91,7 +92,7 @@ import UIKit
     @Test func aBearBackupBecomesNotes() async throws {
         let library = try makeLibrary()
         defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
-        let report = try await library.importNotes([sample("sample.bear2bk")], source: .bear)
+        let report = try await library.importNotes([try sample("sample.bear2bk")], source: .bear)
         #expect(report.created >= 1 && report.errors.isEmpty)
         #expect(try library.store.allNotes().contains { $0.text.contains("First backed up note") })
     }
@@ -99,7 +100,7 @@ import UIKit
     @Test func anEvernoteExportBecomesNotes() async throws {
         let library = try makeLibrary()
         defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
-        let report = try await library.importNotes([sample("evernote/Travel.enex")], source: .evernote)
+        let report = try await library.importNotes([try sample("Travel.enex")], source: .evernote)
         #expect(report.created == 2 && report.errors.isEmpty)
         #expect(try library.store.allNotes().contains { $0.text.contains("Packing list") })
     }
@@ -107,7 +108,7 @@ import UIKit
     @Test func aNotionExportFolderBecomesNotes() async throws {
         let library = try makeLibrary()
         defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
-        let report = try await library.importNotes([sample("notion/markdown-export")], source: .notion)
+        let report = try await library.importNotes([try sample("markdown-export")], source: .notion)
         #expect(report.created >= 1 && report.errors.isEmpty)
         #expect(try library.store.allNotes().contains { $0.text.contains("Standup agenda") })
     }
