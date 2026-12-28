@@ -2,6 +2,7 @@
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
 import AppKit
+import SwiftUI
 import TheoNotesCore
 import Foundation
 import GRDB
@@ -904,6 +905,40 @@ final class LockedFlags: @unchecked Sendable {
         #expect(CloudSyncStrings.forgotPasswordHelp.split(separator: ".").count == 2, "two sentences")
         #expect(CloudSyncStrings.forgotPasswordHelp.contains("Reset Note Password"))
         #expect(CloudSyncStrings.all.contains(CloudSyncStrings.forgotPasswordHelp), "scanned like every other string")
+    }
+
+    /// Renders the password step offscreen (light and dark) when `THEONOTES_SCREENSHOT_DIR` names a folder; always checks it builds.
+    @Test func theForgottenPasswordStepRendersInLightAndDark() async throws {
+        try await with { d in
+            let secret = try d.note("# Secret\nbody\n")
+            try NotePrivacy(store: d.environment.store).setPassword("correct horse").lock(noteId: secret.id)
+            await d.controller.turnOn()
+            #expect(d.controller.needsNotePasswordInput)
+            for dark in [false, true] {
+                let hosting = NSHostingView(rootView: CloudSyncSettingsView(controller: d.controller).frame(width: 520, height: 560))
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                window.contentView = hosting
+                hosting.layoutSubtreeIfNeeded()
+                if let dir = ProcessInfo.processInfo.environment["THEONOTES_SCREENSHOT_DIR"], let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
+                    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                    let size = NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+                    let flat = NSImage(size: size)
+                    flat.lockFocus()
+                    var background = NSColor.white
+                    window.appearance?.performAsCurrentDrawingAppearance { background = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .white }
+                    background.setFill(); NSRect(origin: .zero, size: size).fill()
+                    NSImage(cgImage: rep.cgImage!, size: size).draw(in: NSRect(origin: .zero, size: size))
+                    flat.unlockFocus()
+                    if let tiff = flat.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("forgot-password-mac-\(dark ? "dark" : "light").png"))
+                    }
+                }
+                window.close()
+            }
+            await d.controller.shutdown()
+        }
     }
 
     @Test func noWordOfTheTabOrItsSheetsUsesABannedWord() throws {
