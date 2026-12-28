@@ -39,6 +39,7 @@ A rebuildable cache, separate from the notes database, so no schema change and n
 
 - Exact search first, unchanged. The query text is embedded off the main actor, compared with a dot product (Accelerate) against every vector of the language, and the best notes above a similarity floor that are not already exact matches and are inside the current scope are shown as "Related by meaning" (at most 10).
 - Only free-text queries qualify: a query that is only operators (`#tag`, `@title`, date filters) gets no related section.
+- Related notes follow at least one exact match. A search with no exact match shows the empty message and no notes (iPhone, iPad and Mac); the app does not ask the index in that case. While a new search runs, the list shows neither the old notes nor the empty message. The command line and MCP server are unchanged and still list related notes on request.
 - CLI: `theonotes search <query> --semantic` appends related notes after the exact matches when the index exists, else it fails with a clear message. MCP `search_notes` takes `semantic: true` likewise.
 
 ## Performance on a large library

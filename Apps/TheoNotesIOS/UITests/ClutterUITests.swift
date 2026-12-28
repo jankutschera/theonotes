@@ -174,7 +174,7 @@ import XCTest
         let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
         XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 30), .completed, "⌘F must focus the search field")
         field.typeText("zzzz-no-match")
-        XCTAssertTrue(app.staticTexts["No matching notes"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["No notes found"].firstMatch.waitForExistence(timeout: 30))
         shot("Search field", app)
     }
 

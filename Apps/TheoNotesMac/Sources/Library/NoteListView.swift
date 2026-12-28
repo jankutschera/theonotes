@@ -165,11 +165,11 @@ struct NoteListView: View {
         .overlay {
             if model.items.isEmpty, !model.search.isAwaitingNewResults {
                 ContentUnavailableView {
-                    Label(model.search.isActive ? "No Results" : "No Notes",
+                    Label(model.search.isActive ? "No notes found" : "No Notes",
                           systemImage: model.search.isActive ? "magnifyingglass" : model.scope.systemImage)
                         .foregroundStyle(palette.text)
                 } description: {
-                    Text(model.scope.displayName)
+                    Text(model.search.isActive ? "Try another word, or clear the search." : model.scope.displayName)
                         .foregroundStyle(palette.secondaryText)
                 }
             }
