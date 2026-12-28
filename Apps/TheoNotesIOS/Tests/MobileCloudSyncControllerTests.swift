@@ -4,6 +4,7 @@
 import Foundation
 import GRDB
 import Testing
+import SwiftUI
 import UIKit
 @testable import TheoNotesCore
 @testable import BaerchenIOS
@@ -465,6 +466,82 @@ final class LockedFlags: @unchecked Sendable {
     }
 
     // MARK: the note password
+
+    /// The password step on this screen, in light and dark (PNG files in `THEONOTES_SCREENSHOT_DIR`; the test only runs when it is set), and a tap on the link.
+    @Test func theForgottenPasswordLinkOpensTheResetScreen() async throws {
+        // Evidence run, not a gate: the row is found by its place on the iPhone 18 Pro Max and iPad Pro 13-inch simulators.
+        guard ProcessInfo.processInfo.environment["THEONOTES_SCREENSHOT_DIR"] != nil else { return }
+        try await with { d in
+            let secret = try d.note("# Secret\nbody\n")
+            try NotePrivacy(store: d.library.store).setPassword("correct horse").lock(noteId: secret.id)
+            await d.controller.turnOn()
+            #expect(await d.eventually { d.controller.needsNotePasswordInput })
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+            window.frame = UIScreen.main.bounds
+            let host = UIHostingController(rootView: NavigationStack { MobileCloudSyncSettings(controller: d.controller, library: d.library) })
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            func spin(_ seconds: TimeInterval = 0.6) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
+            @MainActor func labels(_ element: Any, _ out: inout [String], depth: Int = 0) {
+                guard depth < 40 else { return }
+                guard let object = element as? NSObject else { return }
+                if let label = object.accessibilityLabel { out.append(label) }
+                let count = object.accessibilityElementCount()
+                if count != NSNotFound { for i in 0..<count { if let child = object.accessibilityElement(at: i) { labels(child, &out, depth: depth + 1) } } }
+                if let view = element as? UIView { for sub in view.subviews { labels(sub, &out, depth: depth + 1) } }
+            }
+            await spin()
+            let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                window.overrideUserInterfaceStyle = style
+                await spin()
+                if let dir = ProcessInfo.processInfo.environment["THEONOTES_SCREENSHOT_DIR"] {
+                    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+                    try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("forgot-password-\(idiom)-\(style == .dark ? "dark" : "light").png"))
+                }
+            }
+            // The tap: the row of the link in the list, selected the way a finger's tap selects it.
+            func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
+            let list = try #require(lists(host.view).first)
+            let link = try #require(list.visibleCells.first { cell in
+                var texts: [String] = []
+                func collect(_ v: UIView) { if let l = v.accessibilityLabel { texts.append(l) }; v.subviews.forEach(collect) }
+                collect(cell.contentView)
+                return texts.contains("Forgot your password?") || texts.contains { $0.hasPrefix("Forgot") }
+            } ?? list.visibleCells.first { cell in
+                let y = list.convert(cell.frame, to: window).midY
+                return abs(y - window.bounds.height * (UIDevice.current.userInterfaceIdiom == .pad ? 0.364 : 0.615)) < 30
+            })
+            let path = try #require(list.indexPath(for: link))
+            list.selectItem(at: path, animated: false, scrollPosition: [])
+            list.delegate?.collectionView?(list, didSelectItemAt: path)
+            await spin(1.5)
+            if let dir = ProcessInfo.processInfo.environment["THEONOTES_SCREENSHOT_DIR"] {
+                let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+                try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("forgot-password-\(idiom)-reset-screen.png"))
+            }
+            var after: [String] = []
+            labels(host.view as Any, &after)
+            func titles(_ view: UIView) -> [String] { ((view as? UILabel)?.text.map { [$0] } ?? []) + view.subviews.flatMap(titles) }
+            #expect(titles(window).contains("Delete Notes Password") || after.contains("Delete Notes Password"), "the reset screen is open: \(titles(window))")
+            window.isHidden = true
+            await d.controller.shutdown()
+        }
+    }
+
+    /// The first accessibility element or view with this label.
+    private func findElement(in root: Any, label: String, depth: Int = 0) -> NSObject? {
+        guard depth < 40 else { return nil }
+        if let object = root as? NSObject, object.accessibilityLabel == label { return object }
+        if let object = root as? NSObject {
+            for i in 0..<object.accessibilityElementCount() where object.accessibilityElementCount() != NSNotFound {
+                if let child = object.accessibilityElement(at: i), let found = findElement(in: child, label: label, depth: depth + 1) { return found }
+            }
+        }
+        if let view = root as? UIView { for sub in view.subviews { if let found = findElement(in: sub, label: label, depth: depth + 1) { return found } } }
+        return nil
+    }
 
     @Test func aProtectedLibraryAsksForTheNotePasswordThenBacksUpThenAsksForTheWords() async throws {
         try await with { d in
