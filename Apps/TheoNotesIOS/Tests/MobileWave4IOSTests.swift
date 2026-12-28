@@ -18,6 +18,8 @@ import UIKit
     }
 }
 
+private final class MobileWave4Fixtures: NSObject {}
+
 @Suite(.serialized) @MainActor struct MobileWave4IOSTests {
     // MARK: App icon (C7)
 
@@ -68,6 +70,59 @@ import UIKit
         #expect(MobileImportSource.dayOne.allowedTypes == [.zip, .folder])
         #expect(MobileImportSource.notes.allowedTypes == [.item])
         #expect(!MobileImportSource.obsidian.offersFirstLineTitle && MobileImportSource.drafts.offersFirstLineTitle)
+    }
+
+    /// The shared sample exports the core importer tests use (`Fixtures/import`), bundled with the tests.
+    private func sample(_ name: String) throws -> URL {
+        try #require(Bundle(for: MobileWave4Fixtures.self).url(forResource: name, withExtension: nil), "\(name) is not in the test bundle")
+    }
+
+    @Test func theNewSourcesOfferTheirOwnFilesAndSayWhichFileToChoose() {
+        let allSources: [MobileImportSource] = [.notes, .bear, .appleNotesExport, .evernote, .notion, .obsidian, .drafts, .dayOne]
+        #expect(allSources.dropFirst().allSatisfy { $0.message != nil && $0.title.hasPrefix("Import From ") })
+        // Bear and Evernote offer any file: their extensions are not declared by the app, so a typed filter could grey out a valid file.
+        #expect(MobileImportSource.bear.allowedTypes == [.item] && MobileImportSource.evernote.allowedTypes == [.item])
+        #expect(MobileImportSource.bear.message?.contains("backup") == true && MobileImportSource.bear.message?.contains("TextBundle") == true)
+        #expect(MobileImportSource.appleNotesExport.allowedTypes == [.zip, .folder])
+        #expect(MobileImportSource.notion.allowedTypes == [.zip, .folder])
+        #expect(!MobileImportSource.appleNotesExport.offersFirstLineTitle && !MobileImportSource.appleNotesExport.offersNumberedTags)
+        #expect(MobileImportSource.bear.offersFirstLineTitle && MobileImportSource.notion.offersNumberedTags)
+    }
+
+    @Test func aBearBackupBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([try sample("sample.bear2bk")], source: .bear)
+        #expect(report.created >= 1 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("First backed up note") })
+    }
+
+    @Test func anEvernoteExportBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([try sample("Travel.enex")], source: .evernote)
+        #expect(report.created == 2 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("Packing list") })
+    }
+
+    @Test func aNotionExportFolderBecomesNotes() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let report = try await library.importNotes([try sample("markdown-export")], source: .notion)
+        #expect(report.created >= 1 && report.errors.isEmpty)
+        #expect(try library.store.allNotes().contains { $0.text.contains("Standup agenda") })
+    }
+
+    @Test func anAppleNotesExportKeepsItsFoldersAsTags() async throws {
+        let library = try makeLibrary()
+        defer { try? library.close(); try? FileManager.default.removeItem(at: library.paths.root) }
+        let export = library.paths.root.appendingPathComponent("Export", isDirectory: true)
+        try FileManager.default.createDirectory(at: export.appendingPathComponent("Recipes"), withIntermediateDirectories: true)
+        try Data("# Pancakes\n\nFlour and milk.\n".utf8).write(to: export.appendingPathComponent("Recipes/Pancakes.md"))
+        let report = try await library.importNotes([export], source: .appleNotesExport)
+        #expect(report.created == 1 && report.errors.isEmpty)
+        let note = try #require(try library.store.allNotes().first)
+        #expect(note.text.contains("Flour and milk") && note.text.lowercased().contains("#apple-notes/"))
     }
 
     @Test func anObsidianVaultKeepsFoldersAsTagsAndLinks() async throws {

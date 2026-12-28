@@ -2415,6 +2415,10 @@ struct MobileLibraryView: View {
                     Button("Sketch Drafts", systemImage: "arrow.counterclockwise") { Task { await refreshSketchRecovery(force: true) } }
                     Button("Import Notes", systemImage: "square.and.arrow.down") { startImport(.notes) }.disabled(importBusy)
                     Menu("Import From", systemImage: "arrow.down.doc") {
+                        Button("Bear") { startImport(.bear) }
+                        Button("Apple Notes Export") { startImport(.appleNotesExport) }
+                        Button("Evernote") { startImport(.evernote) }
+                        Button("Notion") { startImport(.notion) }
                         Button("Obsidian Vault") { startImport(.obsidian) }
                         Button("Drafts") { startImport(.drafts) }
                         Button("Day One") { startImport(.dayOne) }

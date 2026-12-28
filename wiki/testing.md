@@ -46,3 +46,5 @@ AI access screens and the screen reader (2026-12-27, `AIAccessViews.swift`): che
 ## Settings tabs fit the window
 
 `scripts/check-settings-tabs.sh <App.app> <tab count>` opens Settings in a built app (temporary `--data-dir`, Accessibility API) and fails when a tab is missing from the toolbar or lies outside the window. Public build: 9 tabs; Sync build: 10. Reason and numbers: [bugs-and-fixes.md](bugs-and-fixes.md).
+
+- Import From pickers on iPhone and iPad: `ImportPickerUITests` (opt-in, `TEST_RUNNER_BAERCHEN_LOCAL_FILES_IMPORT=1`) opens the Bear and Evernote pickers on a simulator with `ImportSample.bear2bk` and `ImportTravel.enex` copied into Files ▸ On My iPhone (the `group.com.apple.FileProvider.LocalStorage` app group, `File Provider Storage`) and checks the file is enabled and the options step opens. 2026-12-28: both pass on the iPhone simulator (PR 77).

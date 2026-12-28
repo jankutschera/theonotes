@@ -50,6 +50,10 @@ The rules are in [obsidian-folder-sync.md](../docs/roadmap/obsidian-folder-sync.
 - The key change waits up to about 150 seconds for notes AI apps wrote; the screen shows progress and Cancel, and cancelling changes nothing. Source: `AIAccessSettingsModel.changeKey`.
 - Local tables `ai_copy_known` (v22) and `ai_inbox_applied` (v23) are device-local and not synced. An inbox item's note change and its `ai_inbox_applied` marker commit in one `NoteStore.write` transaction (`AIAccessInbox.applyOne`), so a stop cannot leave a change without its marker; the append reads, merges and writes inside that transaction.
 
+## Import sources on iPhone and iPad
+
+The iOS Library Options ▸ Import From menu lists every source that can work from a file, in the Mac's order and words: Bear, Apple Notes Export, Evernote, Notion, Obsidian Vault, Drafts, Day One. The first four reuse core importers (`FileImporter` for Bear backups, Evernote and Notion; `AppleNotesExportImporter`); nothing new was written. The Mac's **Apple Notes…** (Apple Events) and **Pull from Bear** (`bearcli`) are left out: iOS apps cannot read another app's data or run a command line tool. The Bear entry takes a `.bear2bk` backup or exported TextBundle/TextPack/`.bearnote`/Markdown. Bear and Evernote offer any file in the picker: the app declares neither extension, so a typed filter might grey out the right file (to be confirmed in the simulator); a file type the importer does not read is reported (a Markdown or text file is imported as a note). Source: `MobileImportOptionsSheet.swift`, `MobileLibrary.importNotes`, tests in `MobileWave4IOSTests.swift`.
+
 ## Project
 
 | Decision | Why | Source |

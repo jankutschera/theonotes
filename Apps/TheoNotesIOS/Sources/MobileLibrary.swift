@@ -976,9 +976,11 @@ final class MobileLibrary {
         try await beginLibraryOperationAfterDraining()
         defer { endLibraryOperation() }
         let importer = FileImporter(store: store, paths: paths)
+        let appleNotes = AppleNotesExportImporter(store: store, paths: paths)
         return try await Task.detached(priority: .userInitiated) {
             switch source {
-            case .notes: try importer.importItems(urls, options: options, progress: progress)
+            case .notes, .bear, .evernote, .notion: try importer.importItems(urls, options: options, progress: progress)
+            case .appleNotesExport: try appleNotes.importItems(urls, options: options, progress: progress)
             case .obsidian: try importer.importObsidianVaults(urls, options: options, progress: progress)
             case .drafts: try importer.importDrafts(urls, options: options, progress: progress)
             case .dayOne: try importer.importDayOne(urls, options: options, progress: progress)
