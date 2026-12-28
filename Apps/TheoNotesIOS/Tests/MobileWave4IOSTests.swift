@@ -82,7 +82,7 @@ import UIKit
         // Bear and Evernote offer any file: their extensions are not declared by the app, so a typed filter could grey out a valid file.
         #expect(MobileImportSource.bear.allowedTypes == [.item] && MobileImportSource.evernote.allowedTypes == [.item])
         #expect(MobileImportSource.bear.message?.contains("backup") == true && MobileImportSource.bear.message?.contains("TextBundle") == true)
-        #expect(MobileImportSource.appleNotesExport.allowedTypes.contains(.folder) && MobileImportSource.appleNotesExport.allowedTypes.contains(.zip))
+        #expect(MobileImportSource.appleNotesExport.allowedTypes == [.zip, .folder])
         #expect(MobileImportSource.notion.allowedTypes == [.zip, .folder])
         #expect(!MobileImportSource.appleNotesExport.offersFirstLineTitle && !MobileImportSource.appleNotesExport.offersNumberedTags)
         #expect(MobileImportSource.bear.offersFirstLineTitle && MobileImportSource.notion.offersNumberedTags)

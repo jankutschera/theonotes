@@ -18,7 +18,8 @@ enum MobileImportSource: Equatable {
         // Bear's and Evernote's extensions are not declared by this app, so a typed filter could grey out the right file
         // (a dynamic type, or another app's type when that app is installed). Any file is offered; the hint names the right one, and a file type the importer does not read is reported.
         case .bear, .evernote: [.item]
-        case .appleNotesExport: [.zip, .folder] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+        // No lone .md: the picker would grant that file only, not the Attachments folder beside it.
+        case .appleNotesExport: [.zip, .folder]
         case .notion: [.zip, .folder]
         case .obsidian: [.zip, .folder]
         case .drafts: ["draftsExport", "json"].compactMap { UTType(filenameExtension: $0) }
