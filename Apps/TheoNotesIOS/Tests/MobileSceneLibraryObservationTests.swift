@@ -72,6 +72,28 @@ import TheoNotesCore
         #expect(model.items.isEmpty && model.searchTerms.isEmpty && model.snapshot.items.isEmpty)
     }
 
+    @Test func resultsArePendingWhileASearchRunsSoTheListShowsNoEmptyMessage() async throws {
+        let (paths, db, _) = try fixture()
+        defer { try? db.pool.close(); try? FileManager.default.removeItem(at: paths.root) }
+        let held = HeldSceneSearch(), nav = MobileSceneNavigation()
+        let model = MobileSceneLibraryObservation(navigation: nav, database: db, isCurrent: { true }, debounce: .zero,
+            searchOperation: { request, _ in await held.run(request) })
+        defer { model.stop(); held.finishAll() }
+        model.start()
+        nav.query = "alpha"; model.synchronize()
+        try await waitUntil { held.requests.count == 1 }
+        #expect(model.items.isEmpty && model.isSearchPending)
+        held.finish(0, title: "alpha note")
+        try await waitUntil { model.items.first?.title == "alpha note" }
+        #expect(!model.isSearchPending)
+        nav.query = "beta"; model.synchronize()
+        try await waitUntil { held.requests.count == 2 }
+        #expect(model.items.isEmpty && model.isSearchPending)
+        held.finishAll()
+        try await waitUntil { !model.isSearchPending }
+        #expect(model.items.isEmpty)
+    }
+
     @Test func repeatedSynchronizeDoesNotDuplicateAnUnchangedSearch() async throws {
         let (paths, db, _) = try fixture()
         defer { try? db.pool.close(); try? FileManager.default.removeItem(at: paths.root) }

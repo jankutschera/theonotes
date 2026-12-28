@@ -153,20 +153,36 @@ struct TopicEmbedder: SemanticEmbedder {
         await service.waitForSync()
         // Operators are not meaning: `#foo` is dropped, `cat` is searched.
         let related = await service.relatedItems(
-            to: "cat #foo", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+            to: "cat #foo", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(related.map(\.id) == [cat.id])
         let exact = await service.relatedItems(
             to: "cat", in: .notes, sort: .modifiedDescending, excluding: [cat.id], now: .now, calendar: .current)
         #expect(exact.isEmpty)
         let operatorsOnly = await service.relatedItems(
-            to: "#foo @today", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+            to: "#foo @today", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(operatorsOnly.isEmpty)
         #expect(FileManager.default.fileExists(atPath: tmp.paths.semanticIndex.path))
         await service.setEnabled(false)
         #expect(!FileManager.default.fileExists(atPath: tmp.paths.semanticIndex.path))
         let off = await service.relatedItems(
-            to: "cat", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+            to: "cat", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(off.isEmpty)
+    }
+
+    @Test func noRelatedNotesWhenTheSearchHasNoExactMatch() async throws {
+        let cat = try store.create(text: "# Cat\nbody")
+        let other = try store.create(text: "# Cat two\nbody")
+        let service = SemanticService(library: db, paths: tmp.paths, embedder: embedder, quietPeriod: .milliseconds(50))
+        await service.setEnabled(true)
+        await service.waitForSync()
+        // No exact match (nothing excluded): related notes would be unrelated notes under an empty state.
+        let none = await service.relatedItems(
+            to: "cat", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+        #expect(none.isEmpty)
+        // With one exact match the same query lists the other related note.
+        let some = await service.relatedItems(
+            to: "cat", in: .notes, sort: .modifiedDescending, excluding: [cat.id], now: .now, calendar: .current)
+        #expect(some.map(\.id) == [other.id])
     }
 
     @Test func serviceCatchesUpAfterTheLibraryChanges() async throws {
@@ -178,7 +194,7 @@ struct TopicEmbedder: SemanticEmbedder {
         for _ in 0..<100 where await service.syncCount == before { try await Task.sleep(for: .milliseconds(50)) }
         await service.waitForSync()
         let related = await service.relatedItems(
-            to: "invoice", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+            to: "invoice", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(related.map(\.id) == [note.id])
         await service.stop()
     }
@@ -197,7 +213,7 @@ struct TopicEmbedder: SemanticEmbedder {
         for _ in 0..<100 where await service.syncCount == before { try await Task.sleep(for: .milliseconds(50)) }
         await service.waitForSync()
         let related = await service.relatedItems(
-            to: "invoice", in: .notes, sort: .modifiedDescending, excluding: [], now: .now, calendar: .current)
+            to: "invoice", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(related.map(\.id) == [note.id])
         await service.stop()
     }

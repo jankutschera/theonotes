@@ -73,6 +73,8 @@ import TheoNotesCore
     /// Notes related in meaning to the search, shown after `items`; empty without a search.
     var relatedItems: [NoteListItem] { canExpose && visibleContext == context ? storedRelated : [] }
     var searchTerms: [String] { canExpose && visibleContext == context ? storedTerms : [] }
+    /// A new query or scope has no results yet: `items` is empty only because they are on their way.
+    var isSearchPending: Bool { canExpose && visibleContext != context }
     var snapshot: LibrarySnapshot {
         canExpose && observedContext == snapshotContext ? storedSnapshot : LibrarySnapshot()
     }

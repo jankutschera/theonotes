@@ -27,6 +27,14 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Still open:** the time per character after the fix was not measured, and most of the SwiftUI toolbar cost remains.
 - **Source:** [the investigation](../docs/investigations/2026-12-21-typing-lag.md). Its first sections predate the test run; where they differ, "Verdict", "Night run, 2026-12-24" and "Fix" are current.
 
+## A search without a match listed unrelated notes under "No matching notes" (PR 75)
+
+- **Symptom:** on iPhone and iPad (1.4.0) a word found in no note showed weakly related notes from "Related by meaning" with the empty message laid over them, unreadable.
+- **Cause:** the iPhone and iPad list showed the empty message when the exact results were empty, while the related section still filled the list (the similarity floor is 0.2, so many words reach some notes). The Mac list merges related notes into its items, so it showed them without any message.
+- **Fix:** `SemanticService.relatedItems` returns nothing when no exact match is excluded (`SemanticService.swift`), once for both apps. The command line and MCP server query the index directly and are unchanged. The iPhone and iPad empty message is hidden while a search is pending (`MobileSceneLibraryObservation.isSearchPending`) and while undo or recovery rows sit in the same list (`showsEmptyState` in `MobileLibraryView.swift`). Text: "No notes found", "Try another word, or clear the search."
+- **Tests:** `noRelatedNotesWhenTheSearchHasNoExactMatch`, `resultsArePendingWhileASearchRunsSoTheListShowsNoEmptyMessage`.
+- **Pattern:** an overlay laid over a list covers every row of that list; show it only when nothing else is in the list.
+
 ## Notes written by the command line or MCP missing from related search (fa0dcf4e, PR 52)
 
 - **Cause:** `SemanticService` observed only its own database connection, so other processes' writes were indexed at the next launch.
