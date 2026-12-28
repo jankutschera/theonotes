@@ -15,9 +15,10 @@ enum MobileImportSource: Equatable {
     var allowedTypes: [UTType] {
         switch self {
         case .notes: [.item]
-        case .bear: ["bear2bk", "bearnote", "bear", "textpack", "md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+        // Bear's and Evernote's extensions are not declared by this app, so a typed filter could grey out the right file
+        // (a dynamic type, or another app's type when that app is installed). Any file is offered; the hint names the right one, and a file type the importer does not read is reported.
+        case .bear, .evernote: [.item]
         case .appleNotesExport: [.zip, .folder] + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
-        case .evernote: ["enex"].compactMap { UTType(filenameExtension: $0) }
         case .notion: [.zip, .folder]
         case .obsidian: [.zip, .folder]
         case .drafts: ["draftsExport", "json"].compactMap { UTType(filenameExtension: $0) }
@@ -43,8 +44,8 @@ enum MobileImportSource: Equatable {
     var message: String? {
         switch self {
         case .notes: nil
-        case .bear: "A Bear backup (.bear2bk), or notes you exported from Bear as TextPack, .bearnote or Markdown files."
-        case .appleNotesExport: "The folder (or its zip) that holds the Markdown files you exported from Apple Notes with Share ▸ Export as Markdown. Files the notes link, such as PDFs and images, come along."
+        case .bear: "A Bear backup (.bear2bk), or notes exported from Bear as TextBundle, TextPack, .bearnote or Markdown."
+        case .appleNotesExport: "The folder (or its zip) that holds the Markdown files you exported from the Notes app. Files the notes link, such as PDFs and images, come along."
         case .evernote: "The export files (.enex) that Evernote wrote. A notebook, or the notes you selected, make one file each."
         case .notion: "The zip file Notion made when you exported your workspace, or the folder you unpacked it into."
         case .obsidian: "Folders become tags and links between notes keep working."
@@ -53,7 +54,7 @@ enum MobileImportSource: Equatable {
         }
     }
 
-    /// Obsidian notes are titled by their file name, so the first-line switch would do nothing.
+    /// Obsidian notes and Apple Notes exports are titled by their file names, so the first-line switch would do nothing.
     var offersFirstLineTitle: Bool { self != .obsidian && self != .appleNotesExport }
 
     /// Apple Notes exports keep the numbered words as they are; the Mac sheet hides this switch too.
