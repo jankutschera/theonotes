@@ -246,6 +246,8 @@ struct MobileCloudSyncSettings: View {
                     Task { await controller.submitNotePassword(password) }
                 }
                 .disabled(notePassword.isEmpty || controller.isWorking)
+                NavigationLink(MobileCloudSyncStrings.forgotPasswordTitle) { MobilePasswordReset(library: library) }
+                Text(MobileCloudSyncStrings.forgotPasswordHelp).font(.footnote).foregroundStyle(.secondary)
             } header: { Text(MobileCloudSyncStrings.headline(for: .needsNotePassword)) }
         }
         if controller.canUploadAgain {

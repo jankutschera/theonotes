@@ -32,7 +32,7 @@ public enum CloudFirstRun {
     public static func canEnable(store: CloudSyncStore) throws -> Bool {
         try store.database.pool.read { db in
             try Bool.fetchOne(db, sql: """
-                SELECT NOT EXISTS(SELECT 1 FROM ck_remote r WHERE NOT EXISTS(
+                SELECT NOT EXISTS(SELECT 1 FROM ck_remote r WHERE (r.waitingFor IS NOT 'unlock' OR EXISTS(SELECT 1 FROM crypto_envelope)) AND NOT EXISTS(
                     SELECT 1 FROM ck_quarantine q WHERE q.entityType=r.entityType AND q.entityId=r.entityId AND q.ignoredByUser=0))
                 """) ?? false
         }

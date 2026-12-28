@@ -614,7 +614,7 @@ public actor CloudSyncCoordinator {
             try await step("firstRun.afterDownload")
             guard try CloudFirstRun.canEnable(store: store) else {
                 retry = .after(5)           // the first sync goes on by itself when what it waits for is there
-                return report.waitingForUnlock > 0 ? .needsNotePassword : .syncing
+                return try report.waitingForUnlock > 0 && library.hasNotePassword ? .needsNotePassword : .syncing
             }
             // Through the editors' commit coordination, as an apply: open editors are drained first, and an editor whose note the
             // first-bind guard removes is closed by the host. A journal with uncommitted text keeps the guard off.
@@ -723,7 +723,7 @@ public actor CloudSyncCoordinator {
         }
         retry = report.moreWork ? .after(0) : .none
         if report.moreWork { requestCycle() }
-        if report.waitingForUnlock > 0, notePassword == nil { return .needsNotePassword }
+        if report.waitingForUnlock > 0, notePassword == nil, try library.hasNotePassword { return .needsNotePassword }
         return try steadyState()
     }
 

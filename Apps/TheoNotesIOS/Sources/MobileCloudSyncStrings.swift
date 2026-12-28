@@ -200,6 +200,8 @@ enum MobileCloudSyncStrings {
     static let notePasswordField = "Note password"
     static let notePasswordButton = "Continue"
     static let notePasswordWrong = "That is not the note password. Nothing was synced."
+    static let forgotPasswordTitle = "Forgot your password?"
+    static let forgotPasswordHelp = "A locked note cannot be opened without its password, so locked notes have to go before the password can. Delete your locked notes, empty Trash, then choose Delete Notes Password."
 
     static let uploadAgain = "Upload again"
     static let uploadAgainDetail = "Makes a new copy of the notes on this device in your iCloud. Notes that other devices changed in the meantime are merged, not replaced."
@@ -291,7 +293,7 @@ enum MobileCloudSyncStrings {
             privateServerDetail, libraryNeverSyncs, notInThisBuild, keychainWaitTitle, keychainWaitDetail, stopSyncing, stopSyncingDetail,
             deleteCopy, deleteCopyTitle, deleteCopyButton, deleteCopyMessage, deleteCopyDone, advanced, removeKey, removeKeyTitle,
             removeKeyButton, removeKeyDone, lostSetupRaceDismiss, sheetWordAccessibility(position: 1, word: "word"),
-            useRecoveryWords, useRecoveryWordsDetail, useRecoveryWordsField, useRecoveryWordsButton, recoveryWordsWrong, notePasswordPrompt,
+            useRecoveryWords, useRecoveryWordsDetail, useRecoveryWordsField, useRecoveryWordsButton, recoveryWordsWrong, notePasswordPrompt, forgotPasswordTitle, forgotPasswordHelp,
             notePasswordField, notePasswordButton, notePasswordWrong, uploadAgain, uploadAgainDetail, uploadThemAgain, uploadThemAgainDetail,
             openSettings, syncNow, recoverySection, recoverySavedLine, recoveryNotSavedLine, createRecoveryWords, replaceRecoveryWords,
             replaceRecoveryDetail, recoveryReplaced, recoveryChangedElsewhere, lostSetupRaceTitle, lostSetupRace, turnSyncOffFirst, sheetTitle,
