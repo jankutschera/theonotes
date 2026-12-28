@@ -67,7 +67,7 @@ import XCTest
         shot("Library Options", app)
         let from = app.buttons["Import From"].firstMatch
         XCTAssertTrue(from.waitForExistence(timeout: 30)); from.tap()
-        for name in ["Obsidian Vault", "Drafts", "Day One"] { XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), name) }
+        for name in ["Bear", "Apple Notes Export", "Evernote", "Notion", "Obsidian Vault", "Drafts", "Day One"] { XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), name) }
         shot("Import From", app)
     }
 
