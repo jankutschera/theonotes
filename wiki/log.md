@@ -39,3 +39,5 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-27 | changed | testing.md | AI access screens checked for screen readers through the live accessibility tree; warnings announced, Escape, key field name, code label, warning contrast | `AIAccessViews.swift`, `AIAccessScreensTests.swift`
 - 2026-12-27 | changed | decisions.md | iPhone and iPad rating prompt: when it may ask, what is stored, what never counts | `RatingPromptPolicy.swift`, `MobileRatingPrompt.swift`, `MobileLibraryView.swift`
 - 2026-12-28 | changed | bugs-and-fixes.md | forgotten note password no longer leaves iCloud sync stuck: help link on the password screen, tests for the reset-then-enable order | `CloudForgottenPasswordTests.swift`, `CloudSyncSettingsView.swift`, `MobileCloudSyncSettings.swift`
+||||||| a748f07f
+- 2026-12-28 | changed | bugs-and-fixes.md, testing.md | Settings window now wide enough for every tab (iCloud, Privacy, Advanced were greyed out in the » menu in 1.4.0); version 1.4.1 (14) | PR 74, `SettingsView.swift`, `scripts/check-settings-tabs.sh`
