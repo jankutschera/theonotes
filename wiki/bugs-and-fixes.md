@@ -2,7 +2,7 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
-## iCloud sync looked stuck when the note password was forgotten (PR pending)
+## iCloud sync looked stuck when the note password was forgotten (PR 76)
 
 - **Symptom:** turning on iCloud sync says "Enter your note password to start syncing" and the screen offered no way on.
 - **Cause:** `CloudSyncCoordinator.firstRun` asks for the password while the library has a password envelope. The way out already existed (delete the locked notes, empty Trash, reset the password) but the screen did not point to it.
