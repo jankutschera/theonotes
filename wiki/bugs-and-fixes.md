@@ -26,6 +26,13 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Cause:** on purpose, not by accident. The test belongs to the private one-time rename (the `stage2-rename.py` script, also private); `scripts/oss/manifest.json` excludes both from the public export, and `scripts/name-guard.py` lists them as its own files. The call stayed in `test-all.sh`. The name check itself is still covered by `test_name_guard.py` and `name-guard.py --check`. Every other file the script calls exists.
 - **Fix:** the call is removed. How to run the script: [testing.md](testing.md).
 
+## `search-in` spent most of its time in one find call per hit (2026-12-29)
+
+- **Symptom.** `testPerfSearchInJSON500KB` (200 ms gate) measured 486 to 803 ms in the debug build. The release command line needed about 270 ms (process included) on the same 500 KB note, still over the gate; `--count` alone took 215 ms.
+- **Cause.** `NoteFind.occurrences` called `text.range(of:options:range:)` once per hit; the note has 7,898 hits. A temporary timing in the release build showed the find loop at 600 ms on a loaded Mac, against 20 to 90 ms for parsing the 2,000 headings, under 15 ms for the snippets and under 2 ms for the section lookups. Whether the cost is the per-call bridging of the whole text to `NSString` is the likely reason, not proven separately.
+- **Fix.** The text is bridged to `NSString` once and the loop calls `NSString.range(of:options:range:)` (`Packages/TheoNotesCore/Sources/TheoNotesAutomation/Sections/NoteFind.swift`). The output is byte-identical (md5 of the JSON before and after). In release, same moment and load 220 to 340: 516 to 522 ms before, 189 to 250 ms after. Guard: `NoteSectionsTests.manyOccurrencesAfterWideCharactersKeepTheirByteOffsets`; this test also passes on the old code, it guards the UTF-16 to byte mapping.
+- **Not a regression.** `list --fields all`, `outline` and `search-in` over their gates in debug at the first public commit `5abfa174` (658, 232, 486 ms) and at `v1.4.0` (805, 326, 804 ms) as well, so those debug gates never fitted this Mac. In a release build `list --fields all --format json` took about 235 ms (gate 500) and `outline` about 86 ms (gate 200). Numbers and how to measure: [testing.md](testing.md).
+
 ## Typing lag in the Mac editor (1688b117, PR 57)
 
 - **Symptom:** typed characters kept appearing for many seconds after fast input.
