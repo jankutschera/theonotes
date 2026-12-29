@@ -223,4 +223,13 @@ import Testing
         #expect(find("x", "😀x", within: 1..<5) == [4..<5])
         #expect(find("", "abc") == [])
     }
+
+    @Test func manyOccurrencesAfterWideCharactersKeepTheirByteOffsets() {
+        // Each unit is 😀 (4 bytes, 2 UTF-16 units), é (2 bytes) and 日 (3 bytes) before the hit.
+        let unit = "😀é日x"
+        let text = String(repeating: unit, count: 500)
+        let found = NoteFind.occurrences(of: "X", in: text, within: nil, ignoreCase: true, word: false)
+        let width = unit.utf8.count
+        #expect(found == (0..<500).map { ($0 * width + width - 1)..<($0 * width + width) })
+    }
 }

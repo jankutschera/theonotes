@@ -27,8 +27,14 @@ enum NoteFind {
         if needle.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) { options.insert(.literal) }
         var result: [Range<Int>] = []
         var boundaries = WordBoundaries(text: text)
+        // Bridged once, not once per `text.range(of:)` call: 2 to 2.7 times faster on 7,898 hits
+        // (500 KB). The per-call bridge of the whole text is the likely reason, not proven.
+        let nsText = text as NSString
         var start = lower
-        while start < upper, result.count < (limit ?? .max), let found = text.range(of: needle, options: options, range: start..<upper) {
+        while start < upper, result.count < (limit ?? .max) {
+            let hit = nsText.range(of: needle, options: options, range: NSRange(start..<upper, in: text))
+            guard hit.location != NSNotFound else { break }
+            let found = String.Index(utf16Offset: hit.location, in: text)..<String.Index(utf16Offset: hit.location + hit.length, in: text)
             let aligned =
                 found.lowerBound.samePosition(in: text.unicodeScalars) != nil
                 && found.upperBound.samePosition(in: text.unicodeScalars) != nil

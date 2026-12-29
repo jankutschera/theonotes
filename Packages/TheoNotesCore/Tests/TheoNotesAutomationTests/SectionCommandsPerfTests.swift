@@ -44,7 +44,7 @@ import Testing
         return (best, last)
     }
 
-    @Test func testPerfOutlineJSON500KB() throws {
+    @Test(PerfGate.onlyInReleasePerfPass) func testPerfOutlineJSON500KB() throws {
         let lib = try Self.largeNote()
         let run = best(lib, ["outline", try lib.firstId(), "--format", "json"])
         print(String(format: "[perf] baerchen outline --format json, 500 KB / 2,000 headings: %.1f ms", run.ms))
@@ -53,7 +53,7 @@ import Testing
         #expect(run.ms < 200)
     }
 
-    @Test func testPerfSearchInJSON500KB() throws {
+    @Test(PerfGate.onlyInReleasePerfPass) func testPerfSearchInJSON500KB() throws {
         let lib = try Self.largeNote()
         let run = best(lib, ["search-in", try lib.firstId(), "--string", "lorem", "--format", "json"])
         print(String(format: "[perf] baerchen search-in --string lorem --format json, 500 KB: %.1f ms", run.ms))
