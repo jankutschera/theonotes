@@ -53,7 +53,7 @@ import Testing
         runCLI(["baerchen", "--data-dir", lib.paths.root.path] + args)
     }
 
-    @Test func testPerfListAllFieldsJSON10k() throws {
+    @Test(PerfGate.onlyInReleasePerfPass) func testPerfListAllFieldsJSON10k() throws {
         let lib = try Self.tenThousandNotes()
         let run = best(lib, ["list", "--fields", "all", "--format", "json"])
         print(String(format: "[perf] baerchen list --fields all --format json, 10k notes: %.1f ms", run.ms))

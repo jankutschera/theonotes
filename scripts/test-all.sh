@@ -47,3 +47,6 @@ xcodebuild -project TheoNotes.xcodeproj -scheme TheoNotes -configuration Debug \
 python3 -I scripts/gen-acknowledgements.py --check
 # Perf pass (R29): every `.perf` test (named `testPerf…`), strict and one at a time.
 BAERCHEN_PERF=1 swift test --package-path Packages/TheoNotesCore --no-parallel --filter '/testPerf'
+# CLI timing gates (list, outline, search-in): measured in a release build, as users get one; the debug pass above skips them.
+BAERCHEN_PERF=1 swift test -c release -Xswiftc -enable-testing --package-path Packages/TheoNotesCore --no-parallel \
+  --filter 'ReadCommandsPerfTests/testPerfListAllFieldsJSON10k|SectionCommandsPerfTests/testPerfOutlineJSON500KB|SectionCommandsPerfTests/testPerfSearchInJSON500KB'

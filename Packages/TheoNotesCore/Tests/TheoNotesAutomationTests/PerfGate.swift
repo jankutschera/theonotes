@@ -15,4 +15,19 @@ enum PerfGate {
 
     static let onlyInPerfPass: ConditionTrait = .enabled(
         if: isEnabled, "timing gate: runs in the serial perf pass (BAERCHEN_PERF=1, scripts/test-all.sh)")
+
+    /// The CLI timing gates (`list`, `outline`, `search-in`) measure a release build, as users get one:
+    /// in a debug build they ran 2 to 3 times slower and failed already at v1.4.0. They are skipped in
+    /// debug with this message and run in the release step of `scripts/test-all.sh`.
+    static let onlyInReleasePerfPass: ConditionTrait = .enabled(
+        if: isEnabled && isReleaseBuild,
+        "CLI timing gate: measured in the release step of the perf pass (scripts/test-all.sh), not in a debug build")
+
+    static let isReleaseBuild: Bool = {
+        #if DEBUG
+        false
+        #else
+        true
+        #endif
+    }()
 }

@@ -27,8 +27,8 @@ enum NoteFind {
         if needle.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) { options.insert(.literal) }
         var result: [Range<Int>] = []
         var boundaries = WordBoundaries(text: text)
-        // Bridged once: `text.range(of:)` bridges the whole text on every call, which made a search
-        // with thousands of hits take as long as the rest of the command together.
+        // Bridged once, not once per `text.range(of:)` call: 2 to 2.7 times faster on 7,898 hits
+        // (500 KB). The per-call bridge of the whole text is the likely reason, not proven.
         let nsText = text as NSString
         var start = lower
         while start < upper, result.count < (limit ?? .max) {

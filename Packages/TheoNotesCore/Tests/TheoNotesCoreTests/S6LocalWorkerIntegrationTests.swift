@@ -15,17 +15,19 @@ private final class S6LoopbackProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        // The loader is only used by this one task, which `stopLoading` cancels.
+        nonisolated(unsafe) let loader = self
         let task = Task {
             do {
-                guard let target = request.url, target.scheme == "https",
+                guard let target = loader.request.url, target.scheme == "https",
                       ["sync.s6.invalid", "s6local.r2.cloudflarestorage.com"].contains(target.host ?? ""),
                       let portText = ProcessInfo.processInfo.environment["THEO_S6_PORT"],
                       let port = Int(portText), (1024...65535).contains(port)
                 else { throw URLError(.unsupportedURL) }
-                var forwarded = request
+                var forwarded = loader.request
                 forwarded.url = URL(string: "http://127.0.0.1:\(port)/bridge")!
                 forwarded.setValue(target.absoluteString, forHTTPHeaderField: "X-S6-Target")
-                if forwarded.httpBody == nil, let stream = request.httpBodyStream {
+                if forwarded.httpBody == nil, let stream = loader.request.httpBodyStream {
                     stream.open(); defer { stream.close() }
                     var body = Data(), buffer = [UInt8](repeating: 0, count: 16_384)
                     while stream.hasBytesAvailable {
@@ -47,11 +49,11 @@ private final class S6LoopbackProtocol: URLProtocol, @unchecked Sendable {
                 let headers = response.allHeaderFields.reduce(into: [String: String]()) { fields, item in
                     fields[String(describing: item.key)] = String(describing: item.value)
                 }
-                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: target, statusCode: response.statusCode,
+                loader.client?.urlProtocol(loader, didReceive: HTTPURLResponse(url: target, statusCode: response.statusCode,
                     httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: bytes)
-                client?.urlProtocolDidFinishLoading(self)
-            } catch { client?.urlProtocol(self, didFailWithError: error) }
+                loader.client?.urlProtocol(loader, didLoad: bytes)
+                loader.client?.urlProtocolDidFinishLoading(loader)
+            } catch { loader.client?.urlProtocol(loader, didFailWithError: error) }
         }
         work.withLock { $0 = task }
     }
