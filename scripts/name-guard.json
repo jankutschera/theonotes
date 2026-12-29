@@ -324,6 +324,8 @@
   {"path": "web/editor/package.json", "match": "baerchen-editor", "reason": "internal temp-file, thread or test-fixture prefix; never shown", "until": "never"},
   {"path": "web/editor/playwright.config.ts", "match": "BAERCHEN_E2E_PORT", "reason": "internal environment variable of tests, tooling or the legacy data-dir/MCP override; not shown in help", "until": "never"},
   {"path": "web/editor/playwright.config.ts", "match": "process.env.BAERCHEN_E2E_PORT", "reason": "internal environment variable of tests, tooling or the legacy data-dir/MCP override; not shown in help", "until": "never"},
+  {"path": "scripts/test-all.sh", "match": "BAERCHEN_E2E_PORT", "reason": "the script sets the same internal test variable that web/editor/playwright.config.ts reads, to pick a free port", "until": "never"},
+  {"path": "wiki/testing.md", "match": "BAERCHEN_E2E_PORT", "reason": "names the internal test variable so contributors can set it; same variable as web/editor/playwright.config.ts", "until": "never"},
   {"path": "web/editor/src/bridge/hosts.ts", "match": "window.__baerchen.receive", "reason": "internal editor bridge or export-page identifier (JS global, asset scheme, DOM event, clipboard type); never shown", "until": "never"},
   {"path": "web/editor/src/editor/features/attachments.ts", "match": "baerchen-attachment", "reason": "internal editor bridge or export-page identifier (JS global, asset scheme, DOM event, clipboard type); never shown", "until": "never"},
   {"path": "web/editor/src/editor/features/callouts.ts", "match": "baerchen-callout-menu", "reason": "internal editor bridge or export-page identifier (JS global, asset scheme, DOM event, clipboard type); never shown", "until": "never"},

@@ -10,7 +10,7 @@ final class ImportPickerUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         #if targetEnvironment(simulator)
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["BAERCHEN_LOCAL_FILES_IMPORT"] == "1",
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["THEONOTES_LOCAL_FILES_IMPORT"] == "1",
                           "Enable only on a disposable simulator with the sample files staged in Files.")
         #else
         throw XCTSkip("Local Files fixtures are restricted to disposable simulators.")
