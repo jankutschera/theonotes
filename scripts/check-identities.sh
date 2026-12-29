@@ -60,8 +60,13 @@ setting() { # <configuration> <target> <key>   (SETTING_OVERRIDES: extra KEY=VAL
   # shellcheck disable=SC2086
   # The output is read to the end before it is searched: quitting awk early closes the pipe and xcodebuild then
   # exits 74, which `set -o pipefail` turns into a random stop of this script.
-  local settings
-  settings="$(xcodebuild -project "$project" -target "$2" -configuration "$1" -showBuildSettings ${SETTING_OVERRIDES:-} 2>/dev/null || true)"
+  # A failed run reads back as an empty value and a false FAIL, so it is retried; a run that fails three times says so.
+  local settings="" attempt
+  for attempt in 1 2 3; do
+    settings="$(xcodebuild -project "$project" -target "$2" -configuration "$1" -showBuildSettings ${SETTING_OVERRIDES:-} 2>/dev/null)" && break
+    settings=""
+  done
+  [ -n "$settings" ] || echo "FAIL  xcodebuild -showBuildSettings failed three times for $1 $2" >&2
   printf '%s\n' "$settings" | awk -v key="$3" '{ k=$1 } k==key && $2=="=" && !done { sub(/^[^=]*= ?/, ""); print; done=1 }'
 }
 expect() { # <configuration> <target> <key> <expected>
