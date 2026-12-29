@@ -131,7 +131,7 @@ struct TopicEmbedder: SemanticEmbedder {
         #expect(dot(dog, cat) > dot(dog, tax))
     }
 
-    @Test func rankingTwentyThousandNotesIsFast() {
+    @Test(.tags(.perf), PerfGate.onlyInPerfPass) func testPerfRankingTwentyThousandNotes() {
         let dimension = 512
         var matrix = SemanticIndex.Matrix(dimension: dimension)
         for i in 0..<20_000 {
@@ -141,6 +141,7 @@ struct TopicEmbedder: SemanticEmbedder {
         let query = SemanticMath.normalized((0..<dimension).map { _ in Float.random(in: -1...1) })!
         let clock = ContinuousClock()
         let elapsed = clock.measure { _ = SemanticIndex.rank(query, in: matrix, floor: 0.2, excluding: []) }
+        print("[perf] semantic rank, 20,000 notes x 512 dimensions: \(elapsed)")
         #expect(elapsed < .milliseconds(250))
     }
 
