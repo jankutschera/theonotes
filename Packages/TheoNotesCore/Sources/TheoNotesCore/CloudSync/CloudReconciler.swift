@@ -207,7 +207,7 @@ public struct CloudReconciler: Sendable {
                 guard let pair = try CloudSyncStore.pair(db, ref) else { return true }
                 return !(pair.inc == sibling.lineage && pair.ver > sibling.ver)
             },
-            lockEnvelopeWaiting: try store.allRemote().contains { $0.entity.entityType == "keyBundle" && $0.waitingFor == .unlock },
+            lockEnvelopeWaiting: try store.hasKeyBundleWaitingForUnlock(),
             independent: independent,
             consumeSiblings: { db, siblings in
                 for (id, sibling) in siblings {
