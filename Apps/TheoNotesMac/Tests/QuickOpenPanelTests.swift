@@ -395,8 +395,40 @@ import Testing
         while !QuickOpenController.fieldHasFocus(in: panel), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(QuickOpenController.fieldHasFocus(in: panel))
+        #expect(QuickOpenController.fieldHasFocus(in: panel), "\(Self.focusState(of: panel, controller))")
         controller.dismiss(restoringFocus: false)
+    }
+
+    /// Why a focus check failed: what the panel, the app and the field looked like.
+    private static func focusState(of panel: NSPanel, _ controller: QuickOpenController) -> String {
+        func hasField(_ view: NSView?) -> Bool {
+            guard let view else { return false }
+            if let field = view as? NSTextField, field.isEditable { return true }
+            return view.subviews.contains { hasField($0) }
+        }
+        return "shown \(controller.isShown), visible \(panel.isVisible), key \(panel.isKeyWindow), app active \(NSApp.isActive), "
+            + "field in panel \(hasField(panel.contentView)), first responder \(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none")"
+    }
+
+    /// A person can press ⌘O while the main thread is busy (a large library, a sync): the field still takes focus once
+    /// SwiftUI has put it into the panel, however late that is (before: the single retry ran too early and nothing asked again).
+    @Test func theFieldTakesFocusWhenTheMainThreadIsBusyRightAfterShow() async throws {
+        var failures: [String] = []
+        for round in 0..<12 {
+            let env = try Env()
+            let controller = QuickOpenController()
+            controller.show(try env.model(), over: nil)
+            let busyUntil = Date().addingTimeInterval(0.3)
+            while Date() < busyUntil {}
+            let panel = try #require(controller.panel)
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !QuickOpenController.fieldHasFocus(in: panel), ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            if !QuickOpenController.fieldHasFocus(in: panel) { failures.append("round \(round): \(Self.focusState(of: panel, controller))") }
+            controller.dismiss(restoringFocus: false)
+        }
+        #expect(failures.isEmpty, "the field never took focus in \(failures.count) of 12 rounds: \(failures.prefix(2))")
     }
 
     @Test func isShownFollowsThePanelsVisibility() throws {

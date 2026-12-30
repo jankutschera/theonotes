@@ -110,6 +110,7 @@ final class QuickOpenController {
     /// does nothing.
     private var generation = 0
     private var pendingAnnouncement: DispatchWorkItem?
+    private var fieldWaiter: NSObjectProtocol?
 
     /// The panel is on screen (it also hides when the app deactivates).
     var isShown: Bool { model != nil && panel?.isVisible == true }
@@ -162,18 +163,32 @@ final class QuickOpenController {
         focusField()
     }
 
-    /// Puts keyboard focus into the field (also ⌘O while the panel is shown). Again on the next
-    /// run-loop turn: SwiftUI may only then have put the field into the window.
+    /// Puts keyboard focus into the field (also ⌘O while the panel is shown). SwiftUI puts the field into the panel only
+    /// after its own layout, which can be turns later when the main thread is busy: until the field holds focus, ask
+    /// again after every update of the panel (one retry on the next turn came too early and nothing asked again).
     func focusField() {
         guard let panel, model != nil else { return }
         panel.makeKeyAndOrderFront(nil)
-        if let field = Self.textField(in: panel.contentView) { panel.makeFirstResponder(field) }
+        stopWaitingForField()
+        if takeFocus(in: panel) { return }
         let shown = generation
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.generation == shown, let panel = self.panel, panel.isVisible,
-                  !Self.fieldHasFocus(in: panel), let field = Self.textField(in: panel.contentView) else { return }
-            panel.makeFirstResponder(field)
+        fieldWaiter = NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == shown, let panel = self.panel, panel.isVisible else { return }
+                if self.takeFocus(in: panel) { self.stopWaitingForField() }
+            }
         }
+    }
+
+    /// True once the field is the panel's first responder.
+    private func takeFocus(in panel: QuickOpenPanel) -> Bool {
+        if !Self.fieldHasFocus(in: panel), let field = Self.textField(in: panel.contentView) { panel.makeFirstResponder(field) }
+        return Self.fieldHasFocus(in: panel)
+    }
+
+    private func stopWaitingForField() {
+        if let fieldWaiter { NotificationCenter.default.removeObserver(fieldWaiter) }
+        fieldWaiter = nil
     }
 
     func dismiss(restoringFocus: Bool) {
@@ -181,6 +196,7 @@ final class QuickOpenController {
         isDismissing = true
         defer { isDismissing = false }
         generation += 1
+        stopWaitingForField()
         model = nil
         pendingAnnouncement?.cancel()
         pendingAnnouncement = nil

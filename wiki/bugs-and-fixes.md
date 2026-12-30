@@ -2,6 +2,14 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## Quick Open sometimes did not put the cursor in its field (2026-12-30)
+
+- **Symptom:** `QuickOpenPanelTests.theFieldTakesFocus` timed out (10 s) twice in full local runs and once on the GitHub runner, and passed alone. Not load alone: the panel was visible, key and the app active, and the text field existed, yet the panel itself was the first responder, so typed letters had nowhere to go.
+- **Cause (product):** `QuickOpenController.focusField` asked for focus once at once and once more on the next run-loop turn. SwiftUI puts the field into the panel only after its own layout, which can come later than that turn, and then nothing asked again; `.onAppear { fieldFocused = true }` did not always cover it. A person pressing ⌘O (the only way in) can hit it when the main thread is busy.
+- **Reproduced** with a temporary stress test (show, wait up to 3 s, 40 rounds, debug, load 80 to 100): plain 4 failures, main thread blocked 0.3 s right after show 19, app hidden 2. Another window taking key closes the panel by design (every round "failed", not a bug).
+- **Fix:** `focusField` asks again after every update of the panel (`NSWindow.didUpdateNotification`) until the field holds focus, and stops when it does or when the panel closes. The test failure message now says what the panel, app and field looked like.
+- **Check:** `QuickOpenPanelTests.theFieldTakesFocusWhenTheMainThreadIsBusyRightAfterShow` (12 rounds, 0.3 s busy main thread each): red before (20 s, rounds that never got focus), green after.
+
 ## Pulling a large library from iCloud took time quadratic in the number of notes (2026-12-30)
 
 - **Symptom:** the 5,000-note sync test (`CloudKitCiphertextOnlyTests`) took 781 s and 786 s in two perf passes at different load, pull 756 s against push 20 s. Pull time per note grew with library size: 500 notes 6.4 s, 1,000 notes 19.8 s, 2,000 notes 73.5 s (push 1.7, 3.7, 7.2 s, linear). The same body on v1.4.0 at 1,000 notes: pull 25.0 s, so it is not new (the line dates from the first public commit).
