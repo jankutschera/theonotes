@@ -16,6 +16,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 cat > "$work/fake.sh" <<'FAKE'
 #!/usr/bin/env bash
 filter="$2"
+cat > /dev/null   # a test command may read its stdin; the helper must not let it eat the list of failed tests
 echo "$filter" >> "$FAKE_CALLS"
 alone=0; case "$filter" in *'\(\)') alone=1 ;; esac
 case "$FAKE:$alone" in
@@ -44,7 +45,7 @@ step="$root/scripts/timing-step.sh"
 # run <mode>: sets code, $work/out, $work/calls, $work/notes
 run() {
   : > "$work/calls"; : > "$work/notes"
-  FAKE="$1" FAKE_CALLS="$work/calls" TIMING_NOTES="$work/notes" bash "$step" '/testPerf' -- bash "$work/fake.sh" > "$work/out" 2>&1
+  FAKE="$1" FAKE_CALLS="$work/calls" TIMING_NOTES="$work/notes" bash "$step" '/testPerf' -- bash "$work/fake.sh" < /dev/null > "$work/out" 2>&1
   code=$?
 }
 

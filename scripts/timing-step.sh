@@ -27,7 +27,8 @@ fi
 status=0
 while read -r name seconds _; do
   echo "timing-step: $name failed under load ($seconds s); rerunning it alone"
-  if "$@" --filter "/${name}\\(\\)" 2>&1 | tee "$log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then
+  # No stdin for the rerun: it would otherwise read the here-string below and swallow the remaining failed tests.
+  if "$@" --filter "/${name}\\(\\)" < /dev/null 2>&1 | tee "$log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then
     alone="$(plain < "$log" | sed -nE "s/^.*Test ${name}\(\) passed after ([0-9.]+) seconds.*\$/\1/p" | tail -1)"
     [ -n "$alone" ] || { echo "timing-step: the rerun of $name did not report that it passed" >&2; status=1; continue; }
     line="$name: failed after $seconds s under load, passed alone in $alone s"
