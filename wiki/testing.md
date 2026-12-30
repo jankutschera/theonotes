@@ -21,6 +21,15 @@ Which library opens without `--data-dir` depends on the build's identity, which 
 - The **`theonotes` command line** and the MCP server have no bundle id, so they count as production: without `--data-dir` or `THEONOTES_DATA_DIR` they open the real library, whichever app they were built from. Only a test run refuses it (`AutomationLibrary.swift` calls `AppPaths.resolve`). Always pass the data directory.
 - Pointing `--data-dir` at the real library is refused for every identity (`isTheRealLibrary`).
 
+### Starting a signed build for a check
+
+A production build with `--data-dir` opens only that library, but it shares its bundle id with the installed app: the notification store and the preferences. At launch `MacNotificationScheduler.sweepAndReadBack` removes every pending `reminder:` notification that the open library does not know, so a temporary library would delete the pending reminders of the installed app (found by reading the code for 1.4.3, not tried). Start it only under a `sandbox-exec` profile that
+
+- denies `mach-lookup` for `com.apple.usernoted*`, `com.apple.user*notif*` and `com.apple.cfprefsd*`,
+- denies reading and writing the real library folder and the app group container, and writing `~/Library/Preferences`.
+
+Prove the profile first with a small program that looks the services up with and without it. Done this way for 1.4.3: the app started from its disk image, opened only the temporary library, showed a note made with the bundled command line, and left the preferences file unchanged.
+
 ## Tests never touch a real library
 
 `Packages/TheoNotesCore/Sources/TheoNotesCore/AppPaths.swift` refuses two things before it looks at, moves or creates anything:

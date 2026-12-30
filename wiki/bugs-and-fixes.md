@@ -125,6 +125,7 @@ A second reviewer found two serious faults in the first version. Both read "coul
 ## Open issues
 
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
+- A signed build started with `--data-dir` would remove the installed app's pending reminders, because both share one notification store (read in `MacNotificationScheduler.sweepAndReadBack`, not tried). How to start one safely: [testing.md](testing.md).
 - Review findings that were put off: [codex-backlog.md](../docs/roadmap/codex-backlog.md).
 
 ## Stale docs
