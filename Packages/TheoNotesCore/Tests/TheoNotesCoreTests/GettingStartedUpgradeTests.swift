@@ -117,6 +117,21 @@ import Testing
         #expect(try empty.everyNote().isEmpty)
     }
 
+    @Test func updatingALibraryWithReleasedTextsAddsNoSecondCopyAndKeepsItsText() throws {
+        let library = try GettingStartedNotesTests.Library()
+        defer { library.cleanup() }
+        let released = try GettingStartedNotes.secondShippedNotes()
+        try library.store.write { db in
+            for note in released { _ = try NoteStore.insert(id: note.id, text: note.text, now: note.stamp, in: db) }
+        }
+        #expect(try GettingStartedNotes.seedNewLibrary(in: library.store, isNewLibrary: false).isEmpty)
+        #expect(try GettingStartedNotes.upgradeFirstShipped(in: library.store, paths: library.paths).isEmpty)
+        #expect(try library.everyNote().count == 12)
+        let importNote = GettingStartedNotes.ids[6]
+        #expect(try library.store.note(id: importNote)?.text == released[6].text)
+        #expect(try GettingStartedNotes.restoreMissing(in: library.store).added.isEmpty)
+    }
+
     @Test func theMarkerIsSet() throws {
         let library = try Self.firstReleaseLibrary(); defer { library.cleanup() }
         try GettingStartedNotes.upgradeFirstShipped(in: library.store, paths: library.paths)

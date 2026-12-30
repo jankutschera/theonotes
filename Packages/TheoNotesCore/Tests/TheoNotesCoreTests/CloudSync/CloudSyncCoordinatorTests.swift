@@ -193,22 +193,25 @@ import Testing
         let payloadDigest = SHA256.hash(data: all).map { String(format: "%02x", $0) }.joined()
         #expect(payloadDigest == "48ea8b9d3dfaf423d01bdd0a7b9ec06ef6db34803724a4efd664e56ae720d99d", "\(payloadDigest)")
         #expect(CloudStarterBase.firstShippedPayloads.count == 12)
-        // The bundled set (v2, shipped with 1.1) is pinned too: it becomes a shipped version the moment 1.1 is out (review r1 S2).
-        // Re-pinned in place for the scenario texts: no build with the earlier v2 texts ever shipped.
-        #expect(digest(try GettingStartedNotes.notes().map(\.text)) == "c90dc5b9449a3a70d5826ad75bd933e4a29426ee0e51d72a9dfedae8599b0882",
-                "a bundled starter text changed: copy the current files to Resources/starter-v2-*.md and add them to CloudStarterBase.shippedPayloads (STARTER-R1, R2) BEFORE changing a text, then update this digest")
-        // v2 is frozen as Resources/starter-v2-*.md: byte for byte what is bundled today, until a v3 is intentionally added
+        // The bundled set is pinned too: it becomes a shipped version the moment it is released. It is v2 with a new note 7.
+        #expect(digest(try GettingStartedNotes.notes().map(\.text)) == "b6afa32099b84c4a0125e670bc9ade4f9f09217d81c24ce0b91320e9dcfbfe01",
+                "a bundled starter text changed: freeze the released texts as one more set (Resources/starter-v3-*.md) and add it to CloudStarterBase.shippedPayloads BEFORE changing a text again, then update this digest")
+        // v2 (shipped with 1.1) is frozen as Resources/starter-v2-*.md
         let second = try GettingStartedNotes.secondShippedNotes()
         #expect(second.count == 12)
         #expect(digest(second.map(\.text)) == "c90dc5b9449a3a70d5826ad75bd933e4a29426ee0e51d72a9dfedae8599b0882", "the frozen v2 starter texts changed")
-        #expect(second.map(\.text) == (try GettingStartedNotes.notes().map(\.text)), "a bundled text moved away from the frozen v2: add a v3 set first")
+        let changed = zip(second, try GettingStartedNotes.notes()).filter { $0.text != $1.text }.map(\.0.slug)
+        #expect(changed == ["import-export-and-back-up"], "only note 7 differs from the frozen v2")
         var v2all = Data()
         for id in GettingStartedNotes.ids { v2all.append(try #require(CloudStarterBase.secondShippedPayloads[id])); v2all.append(0) }
         let v2Payloads = SHA256.hash(data: v2all).map { String(format: "%02x", $0) }.joined()
         #expect(v2Payloads == "0263c5f136e46f3d3474d8fc76ba2cf33108326bd93ccf596c8fb8bc4b9366cd", "\(v2Payloads)")
-        for id in GettingStartedNotes.ids {  // v1, v2 (when different), nothing more: the bundled set equals v2
-            let list = try #require(CloudStarterBase.shippedPayloads[id])
-            #expect(list.first == CloudStarterBase.firstShippedPayloads[id] && list.last == CloudStarterBase.secondShippedPayloads[id] && list.count <= 2)
+        let bundled = try CloudStarterBase.payloads(of: GettingStartedNotes.notes())
+        for id in GettingStartedNotes.ids {  // v1, v2 when different, the bundled text when different: oldest first
+            var expected: [Data] = []
+            for payload in [CloudStarterBase.firstShippedPayloads[id], CloudStarterBase.secondShippedPayloads[id], bundled[id]].compactMap({ $0 })
+            where expected.last != payload { expected.append(payload) }
+            #expect(CloudStarterBase.shippedPayloads[id] == expected)
         }
         for note in frozen {
             let payload = try #require(CloudStarterBase.firstShippedPayloads[note.id])

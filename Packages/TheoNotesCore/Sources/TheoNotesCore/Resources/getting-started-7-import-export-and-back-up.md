@@ -8,13 +8,13 @@ You want to move in from another notes app, have the same notes on all your devi
 
 On the Mac, choose **File ▸ Import Notes…** and pick files or folders: Markdown, text, HTML, RTF, TextBundle and more. A folder of Markdown files, such as an Obsidian vault, comes in the same way. For notes from other apps, use **File ▸ Import From**:
 
-- **Import From ▸ Bear…** brings a library over from Bear
 - **Apple Notes…** reads the Notes app directly. macOS asks you for permission first
 - **Apple Notes Export…** takes the folder you saved from Notes with File ▸ Export as ▸ Markdown
 - **Evernote…** takes the export files (.enex) that Evernote writes
 - **Notion…** takes the zip file from Notion's workspace export, or the folder you unpacked it into
+- **Import From ▸ Bear…** brings a library over from Bear
 
-On iPhone and iPad, tap Library Options, then **Import Notes**, and pick files: Markdown, text, HTML or TextBundle. Importing from other apps is a Mac feature.
+On iPhone and iPad, tap Library Options, then **Import Notes**, and pick files: Markdown, text, HTML or TextBundle. For notes from other apps, tap **Import From**, then **Apple Notes Export**, **Evernote**, **Notion**, **Bear**, **Obsidian Vault**, **Drafts** or **Day One**, and pick the files or folder you have from that app.
 
 The import window shows what it found. Titles, dates and tags come along where the other app has them.
 
