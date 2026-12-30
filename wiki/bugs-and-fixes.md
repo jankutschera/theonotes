@@ -2,6 +2,13 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## Pulling a large library from iCloud took time quadratic in the number of notes (2026-12-30)
+
+- **Symptom:** the 5,000-note sync test (`CloudKitCiphertextOnlyTests`) took 781 s and 786 s in two perf passes at different load, pull 756 s against push 20 s. Pull time per note grew with library size: 500 notes 6.4 s, 1,000 notes 19.8 s, 2,000 notes 73.5 s (push 1.7, 3.7, 7.2 s, linear). The same body on v1.4.0 at 1,000 notes: pull 25.0 s, so it is not new (the line dates from the first public commit).
+- **Cause:** `CloudReconciler.applyOne` built `lockEnvelopeWaiting` with `store.allRemote().contains { … }`, which reads and decodes every stored remote version (`ck_remote`) once for every record applied. A 5 s `sample` of the running pull put 85 % of the samples under that call (`CloudSyncStore.allRemote`, `remoteVersion`, `decode`).
+- **Fix:** `CloudSyncStore.hasKeyBundleWaitingForUnlock()` asks the same question with one `SELECT EXISTS` and decodes nothing. Same answer, no change to what is stored or sent.
+- **Check:** `CloudSyncStoreTests.onlyAKeyBundleWaitingForUnlockCountsAsALockEnvelopeWaiting` (red before: no such method); the CloudSync suites pass; after the fix the pull of 1,000 notes takes 5.7 s and of 2,000 notes 11.5 s (linear), and the 5,000-note test passes in 102 s in total.
+
 ## iCloud sync looked stuck when the note password was forgotten (PR 76)
 
 - **Symptom:** turning on iCloud sync says "Enter your note password to start syncing" and the screen offered no way on.
