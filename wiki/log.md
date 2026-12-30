@@ -50,3 +50,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-29 | changed | testing.md | `check-identities.sh` retries a failed `xcodebuild -showBuildSettings` instead of reading an empty value; Quick Open focus test failed a second time under load, alone it passes in 0.19 s | `scripts/check-identities.sh`, `QuickOpenPanelTests.swift`
 - 2026-12-30 | changed | releasing.md | version 1.4.2 (15) for the Mac; the extension signing files the release run needs are named | release-notes/1.4.2.md, scripts/release-mac.sh
 - 2026-12-30 | changed | releasing.md, testing.md | how a release pull request is merged; the 5,000-note sync test failed once under load | PR 84
+- 2026-12-30 | changed | bugs-and-fixes.md | two AI access tests that failed in the release runs: a time-zone fixture and a save watcher that dropped a change made before its first read | `AIAccessSubscriptionTests.swift`, `AIAccessScheduler.swift`, `AIAccessSchedulerTests.swift`

@@ -8,8 +8,8 @@ import Testing
 @testable import TheoNotesCore
 
 @MainActor @Suite(.serialized) struct AIAccessSubscriptionTests {
-    static let until = Date(timeIntervalSince1970: 1_900_000_000)      // 17 March 2030
-    static let deleteOn = Date(timeIntervalSince1970: 1_902_000_000)   // 10 April 2030
+    static let until = Date(timeIntervalSince1970: 1_899_973_800)      // 17 March 2030, 10:30 UTC: the same calendar day from UTC-10 to UTC+13
+    static let deleteOn = Date(timeIntervalSince1970: 1_902_047_400)   // 10 April 2030, 10:30 UTC
 
     private func sub(_ state: AIAccessSubscription.State, until: Date? = AIAccessSubscriptionTests.until, delete: Date? = nil) -> AIAccessSubscription {
         AIAccessSubscription(state: state, until: until, deleteAfter: delete)
