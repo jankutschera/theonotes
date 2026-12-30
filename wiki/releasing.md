@@ -18,6 +18,10 @@ Source: `scripts/release-mac.sh` (header and last lines), `scripts/release/appca
 
 `scripts/release-ios.sh` archives the Release configuration, exports, validates with Apple and uploads a TestFlight build. It does **not** submit for review. `--no-upload` stops after validation. It needs the App Store Connect key variables named in its header. Apple refuses a build number it has already seen for that version: raise `CURRENT_PROJECT_VERSION` in `project.yml` before a second upload.
 
+## Merging the release pull request
+
+The required checks of `main` come from `ci.yml`, which does not run on a pull request, so a release pull request shows only CLA, CodeQL and Codex, and its owner merges it with `gh pr merge --squash --admin` (PR 74, PR 84).
+
 ## Proof
 
 - The live feed `https://download.theonotes.app/appcast.xml` shows the new version and build.
