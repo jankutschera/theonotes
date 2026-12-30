@@ -56,3 +56,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-30 | changed | testing.md | rule "a timing failure under load counts only if it also fails alone": rerun helper for the Swift timing steps, serial `perf:` pass for the editor timing gates, the three tests of the full run | `scripts/timing-step.sh`, `scripts/test-all.sh`, `web/editor/package.json`
 - 2026-12-30 | changed | testing.md | timing-step reruns get no stdin, so a test command cannot swallow the remaining failed tests | `scripts/timing-step.sh`, `scripts/tests/test_timing_step.sh`
 - 2026-12-30 | changed | decisions.md | getting-started note 7 names the iPhone and iPad import sources; v1/v2 stay frozen, known limit with released builds recorded | getting-started note 7, `CloudStarterVersionMatrixTests`
+- 2026-12-30 | changed | releasing.md | version 1.4.3 (16) for the Mac, iPhone and iPad | release-notes/1.4.3.md, project.yml

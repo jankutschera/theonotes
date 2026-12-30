@@ -3,7 +3,7 @@
 
 /// Mirrors `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml` (pinned by a test).
 public enum AutomationVersion {
-    public static let marketing = "1.4.2"
-    public static let build = "15"
-    public static let string = "1.4.2 (15)"
+    public static let marketing = "1.4.3"
+    public static let build = "16"
+    public static let string = "1.4.3 (16)"
 }
