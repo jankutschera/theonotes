@@ -197,15 +197,19 @@ public final class AIAccessSaveWatcher: @unchecked Sendable {
     private var token: ObservationToken?
 
     public init(db: AppDatabase, notifier: ChangeNotifier? = nil, changed: @escaping @Sendable () -> Void) {
-        let observation = ValueObservation.tracking { try String.fetchOne($0, sql: """
+        let fingerprint: @Sendable (Database) throws -> String = { try String.fetchOne($0, sql: """
             SELECT COUNT(*) || ':' || COALESCE(SUM(revision), 0) || ':' || COALESCE(MAX(modifiedAt), '') || ':' || COALESCE(SUM(isLocked), 0)
                 || ':' || COALESCE(SUM(deletedAt IS NOT NULL), 0) || ':' || COALESCE(SUM(location = 'trash'), 0) FROM note
             """) ?? "" }
-            .removeDuplicates()
-        let first = OSAllocatedUnfairLock(initialState: true)
-        cancellable = observation.start(in: db.pool, scheduling: .async(onQueue: .global(qos: .utility)), onError: { _ in }, onChange: { _ in
-            // The first value is the library as it is now, not a save.
-            if first.withLock({ let was = $0; $0 = false; return was }) { return }
+        // The library as it is now, read here and not in the observation: the observation reads on a background queue that
+        // may start late, and a lock, trash or delete made before its first read would be part of that read and look like
+        // the starting state.
+        let last = OSAllocatedUnfairLock<String?>(initialState: try? db.pool.read(fingerprint))
+        let observation = ValueObservation.tracking(fingerprint).removeDuplicates()
+        cancellable = observation.start(in: db.pool, scheduling: .async(onQueue: .global(qos: .utility)), onError: { _ in }, onChange: { value in
+            // With no starting state (the read failed) the first value stands in for it and is not a save.
+            let before = last.withLock { let was = $0; $0 = value; return was }
+            if before == nil || before == value { return }
             changed()
         })
         token = notifier?.observe(changed)

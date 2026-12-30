@@ -109,6 +109,11 @@ A second reviewer found two serious faults in the first version. Both read "coul
 - **Blocked thread pool (c2f904a0, PR 2):** a test waited on a semaphore inside `Task.detached` and starved the shared pool on a small runner. Use a plain `Thread` for work that blocks.
 - **Text recognition (55575b75):** Vision fails on GitHub's macOS virtual machines, so those tests are skipped where a probe image cannot be read.
 
+- **AI access tests, release runs v1.4.1 and v1.4.2 (2026-12-30):** two failed in "Swift tests" and passed on the author's Mac.
+  - `AIAccessSubscriptionTests.everyStateHasItsLine`: the line shows a date in the local calendar day, the fixture instant (9 April, 21:20 UTC) fell on another day in UTC (runner) than in the Mac's zone. Fixture moved to 10:30 UTC (the same day from UTC-10 to UTC+13); passes with `TZ=UTC`, `Pacific/Auckland`, `America/Los_Angeles`. The product is right: a person sees the day in their own zone, and the instant is the same.
+  - `AIAccessSaveWatcher` (`AIAccessScheduler.swift`) dropped its first value as "the library as it is now". That value is read on a background queue; a lock, trash or delete made before that read is part of it, so the change was never reported (found with a file-backed `DatabasePool` and a busy queue: old code never reported it, in 30 s). Now the library is read when the watcher is created and only a first value equal to that state is dropped (`aLockMadeBeforeTheWatchersFirstReadIsStillASave`). The fixed 300 ms "has started" sleep in the lock/trash/delete test is gone. The in-memory test library is a `DatabaseQueue`, which never shows this, only a pool does.
+  - `CloudInterruptionTests.anAccountChangeDuringTheFirstRunUploadsNothing…` failed in the v1.4.1 run only (`launch()` returned `.notRunning`, line 169, after `endAsIfTheProcessDied`); not the same kind of cause, not changed here.
+
 ## Open issues
 
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.

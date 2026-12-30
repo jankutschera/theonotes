@@ -264,16 +264,33 @@ actor FakeGate: AIAccessSyncGate {
         let device = try AIAccessDevice(server: FakeAIAccessServer())
         let locked = try device.note("Will be locked"), trashed = try device.note("Will be trashed"), gone = try device.note("Will be deleted")
         let counter = Counter()
+        // No wait for the watcher to "have started": a change made right after it was created is a save too.
         let watcher = AIAccessSaveWatcher(db: device.db) { counter.bump() }
-        try await Task.sleep(nanoseconds: 300_000_000)
-        #expect(counter.value == 0)
         var seen = 0
         for change in [{ try device.lock(locked.id) }, { try device.store.trash([trashed.id]) }, { try device.markDeleted(gone.id) }] as [() throws -> Void] {
             try change()
-            for _ in 0..<50 where counter.value == seen { try await Task.sleep(nanoseconds: 100_000_000) }
+            // 30 s: a runner that works through thousands of tests at once delivers late; a wrong answer ends the wait at once.
+            for _ in 0..<300 where counter.value == seen { try await Task.sleep(nanoseconds: 100_000_000) }
             #expect(counter.value > seen, "the change was seen")
             seen = counter.value
         }
+        watcher.stop()
+    }
+
+    /// The watcher starts its first read of the library on a background queue. A lock, trash or delete that lands before
+    /// that read is part of it, and a copy on the server that keeps the note must still hear about it. The queue is kept
+    /// busy for a moment here, as it is on a runner that works through thousands of tests at once.
+    @Test func aLockMadeBeforeTheWatchersFirstReadIsStillASave() async throws {
+        // A library file with a connection pool, as the app has it: the first read runs beside the writer.
+        let tmp = try TempPaths()
+        let db = try AppDatabase(path: tmp.paths.root.appendingPathComponent("library.sqlite"))
+        let locked = try NoteStore(db: db, notifier: nil, paths: tmp.paths).create(text: "Will be locked", now: Date(timeIntervalSince1970: 1_800_000_000))
+        for _ in 0..<200 { DispatchQueue.global(qos: .utility).async { Thread.sleep(forTimeInterval: 0.5) } }
+        let counter = Counter()
+        let watcher = AIAccessSaveWatcher(db: db) { counter.bump() }
+        try await db.pool.write { try $0.execute(sql: "UPDATE note SET isLocked = 1 WHERE id = ?", arguments: [locked.id]) }
+        for _ in 0..<300 where counter.value == 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(counter.value >= 1, "the lock was seen")
         watcher.stop()
     }
 
