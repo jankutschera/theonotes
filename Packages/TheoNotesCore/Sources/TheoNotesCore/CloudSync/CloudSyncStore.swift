@@ -487,6 +487,13 @@ public struct CloudSyncStore: Sendable {
     public func allRemote() throws -> [CloudRemoteVersion] {
         try database.pool.read { db in try Row.fetchAll(db, sql: "SELECT * FROM ck_remote ORDER BY recordName").map(Self.remoteVersion) }
     }
+    /// One row check instead of decoding every stored version, which the receiver asks once per applied record.
+    public func hasKeyBundleWaitingForUnlock() throws -> Bool {
+        try database.pool.read { db in
+            try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM ck_remote WHERE entityType='keyBundle' AND waitingFor=?)",
+                              arguments: [CloudRemoteVersion.Waiting.unlock.rawValue]) ?? false
+        }
+    }
     public func setWaiting(recordName: String, _ waiting: CloudRemoteVersion.Waiting?) throws {
         try database.pool.write { try $0.execute(sql: "UPDATE ck_remote SET waitingFor=? WHERE recordName=?", arguments: [waiting?.rawValue, recordName]) }
     }

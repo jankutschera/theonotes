@@ -326,6 +326,22 @@ import Testing
         #expect(try store.pair(for: other)?.ver == 4)
     }
 
+    @Test func onlyAKeyBundleWaitingForUnlockCountsAsALockEnvelopeWaiting() throws {
+        let bundle = CloudEntityRef(entityType: "keyBundle", entityId: "kb")
+        #expect(try store.hasKeyBundleWaitingForUnlock() == false)
+        try store.storeRemote(remote(ver: 2))                                       // a note
+        try store.setWaiting(recordName: note.recordName, .unlock)
+        #expect(try store.hasKeyBundleWaitingForUnlock() == false, "a note waiting for unlock is not a key bundle")
+        try store.storeRemote(remote(bundle, ver: 2))
+        #expect(try store.hasKeyBundleWaitingForUnlock() == false, "a key bundle that is not waiting")
+        try store.setWaiting(recordName: bundle.recordName, .dependency)
+        #expect(try store.hasKeyBundleWaitingForUnlock() == false, "a key bundle waiting for a dependency")
+        try store.setWaiting(recordName: bundle.recordName, .unlock)
+        #expect(try store.hasKeyBundleWaitingForUnlock() == true)
+        try store.setWaiting(recordName: bundle.recordName, nil)
+        #expect(try store.hasKeyBundleWaitingForUnlock() == false)
+    }
+
     @Test func recordApplyIsOneTransactionWithTheLibraryWrite() throws {
         struct Crash: Error {}
         try seedPair(note, ver: 3)
