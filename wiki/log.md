@@ -52,3 +52,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-30 | changed | releasing.md, testing.md | how a release pull request is merged; the 5,000-note sync test failed once under load | PR 84
 - 2026-12-30 | changed | bugs-and-fixes.md | two AI access tests that failed in the release runs: a time-zone fixture and a save watcher that dropped a change made before its first read | `AIAccessSubscriptionTests.swift`, `AIAccessScheduler.swift`, `AIAccessSchedulerTests.swift`
 - 2026-12-30 | changed | bugs-and-fixes.md, testing.md | iCloud pull cost grew with the square of the library size; cause, fix and numbers; 5,000-note test entry corrected | `CloudReconciler.swift`, `CloudSyncStore.swift`, `CloudSyncStoreTests.swift`
+- 2026-12-30 | changed | bugs-and-fixes.md, testing.md | Quick Open focus race: cause, reproduction numbers, fix; flaky-test entry replaced | `QuickOpenPanel.swift`, `QuickOpenPanelTests.swift`
