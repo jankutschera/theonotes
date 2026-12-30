@@ -41,6 +41,20 @@ enum StarterFixtures {
         }
     }
 
+    /// A library made by the 1.1 to 1.4 releases: the frozen second texts (`Resources/starter-v2-*.md`). Such a build knows the first and
+    /// second sets only, so it is given exactly those as merge bases.
+    static func seedSecondShipped(_ device: CoordDevice) async throws {
+        await device.coordinator.useStarterVersions(CloudStarterBase.firstShippedPayloads.reduce(into: [:]) { versions, first in
+            versions[first.key] = [first.value, CloudStarterBase.secondShippedPayloads[first.key]].compactMap { $0 }
+        })
+        let originals = try GettingStartedNotes.secondShippedNotes()
+        try device.noteStore.write { db in
+            for note in originals { _ = try NoteStore.insert(id: note.id, text: note.text, now: note.stamp, in: db) }
+            try db.execute(sql: "INSERT INTO setting (key, value) VALUES (?, 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                           arguments: [SettingKey<Bool>.gettingStartedSeeded.name])
+        }
+    }
+
     static var ids: [String] { GettingStartedNotes.ids }
 
     /// Notes of the starter set that exist, by id, in the places Notes and Archive.

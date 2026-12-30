@@ -90,9 +90,10 @@ import Testing
             let list = try #require(CloudStarterBase.shippedPayloads[id])
             #expect(list.first == CloudStarterBase.firstShippedPayloads[id])
             #expect(Set(list).count == list.count)
-            // a text that differs from the frozen one is a second version; one that never changed stays a single version
-            let changed = try GettingStartedNotes.notes().first { $0.id == id }?.text != GettingStartedNotes.firstShippedNotes().first { $0.id == id }?.text
-            #expect(list.count == (changed ? 2 : 1))
+            // every distinct text adds one version; a text that never changed stays a single version
+            let texts = try [GettingStartedNotes.firstShippedNotes(), GettingStartedNotes.secondShippedNotes(), GettingStartedNotes.notes()]
+                .map { set in try #require(set.first { $0.id == id }).text }
+            #expect(list.count == Set(texts).count)
         }
     }
 }

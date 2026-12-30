@@ -62,6 +62,109 @@ import Testing
         }
     }
 
+    // MARK: note 7 (import) against a released 1.4 build, which knows the v1 and v2 texts only
+
+    static let importNote = StarterFixtures.ids[6]
+    static let ownLine = "\nMy own line.\n"
+
+    static func importTexts() throws -> (released: String, current: String) {
+        let released = try #require(GettingStartedNotes.secondShippedNotes().first { $0.id == importNote }).text
+        let current = try #require(GettingStartedNotes.notes().first { $0.id == importNote }).text
+        #expect(released != current, "note 7 has a new text")
+        return (released, current)
+    }
+
+    /// Device 0 runs the released build, device 1 this build. `first` switches sync on first and finishes before the other starts.
+    static func releasedAndNew(first: Int, before: (CoordDevice, CoordDevice) throws -> Void = { _, _ in }) async throws -> CoordWorld {
+        let world = try CoordWorld.make(2)
+        try await StarterFixtures.seedSecondShipped(world.devices[0])
+        try StarterFixtures.seed(world.devices[1])
+        try before(world.devices[0], world.devices[1])
+        try await world.devices[first].enable()
+        try await world.converge([world.devices[first]])
+        try await world.devices[1 - first].enable()
+        try await world.converge()
+        for _ in 0..<3 { for device in world.devices { try await device.coordinator.syncNow() } }
+        return world
+    }
+
+    static func expectOneImportNote(_ world: CoordWorld, text: String, _ context: String) throws {
+        for device in world.devices {
+            #expect(try device.note(importNote)?.text == text, "\(context) on \(device.name)")
+            #expect(try device.count("note") == 12 && device.conflictCopies() == 0, "\(context) on \(device.name)")
+        }
+    }
+
+    @Test func aReleasedBuildAndThisBuildEndWithOneImportNote() async throws {
+        let (_, current) = try Self.importTexts()
+        for first in [0, 1] {
+            let world = try await Self.releasedAndNew(first: first); defer { world.cleanup() }
+            try Self.expectOneImportNote(world, text: current, "first=\(first)")
+            #expect(await world.cloud.versionCount(of: "e.note.\(Self.importNote)") <= 2, "no upload ping-pong")
+        }
+    }
+
+    @Test func anImportNoteEditedInTheReleasedBuildStaysEdited() async throws {
+        let (released, _) = try Self.importTexts()
+        // The released device syncs first: the ordinary order for a person who already uses the app.
+        let world = try await Self.releasedAndNew(first: 0, before: { old, _ in try old.edit(Self.importNote, released + Self.ownLine) })
+        defer { world.cleanup() }
+        try Self.expectOneImportNote(world, text: released + Self.ownLine, "edited before sync")
+    }
+
+    @Test func anImportNoteEditedAfterSyncStaysEditedOnBoth() async throws {
+        let (_, current) = try Self.importTexts()
+        for editor in [0, 1] {
+            let world = try await Self.releasedAndNew(first: 0); defer { world.cleanup() }
+            try world.devices[editor].edit(Self.importNote, current + Self.ownLine)
+            try await world.converge()
+            try Self.expectOneImportNote(world, text: current + Self.ownLine, "editor=\(editor)")
+        }
+    }
+
+    @Test func anImportNoteEditedInThisBuildBeforeSyncStaysEdited() async throws {
+        let (_, current) = try Self.importTexts()
+        for first in [0, 1] {
+            let world = try await Self.releasedAndNew(first: first, before: { _, new in try new.edit(Self.importNote, current + Self.ownLine) })
+            defer { world.cleanup() }
+            try Self.expectOneImportNote(world, text: current + Self.ownLine, "first=\(first)")
+        }
+    }
+
+    @Test func aDeletedImportNoteStaysDeleted() async throws {
+        _ = try Self.importTexts()
+        // (who deletes, who syncs first). The released build deleting before it ever synced, after this build uploaded the new
+        // text, is the known limit pinned below.
+        for (deleter, first) in [(0, 0), (1, 0), (1, 1)] {
+            let world = try await Self.releasedAndNew(first: first, before: { old, new in
+                try (deleter == 0 ? old : new).hardDelete(Self.importNote)
+            })
+            defer { world.cleanup() }
+            for device in world.devices {
+                let note = try device.note(Self.importNote)
+                #expect(note == nil || note?.location == .trash, "deleter=\(deleter) first=\(first) on \(device.name)")
+                #expect(try device.conflictCopies() == 0)
+            }
+        }
+    }
+
+    /// Known limit, decided by the released build's own merge: it does not know the new text, so when it changed note 7 before its
+    /// first sync and finds the new text already uploaded, both sides look edited. An edit is kept beside the new text (two notes,
+    /// nothing lost); a permanently deleted note comes back.
+    @Test func theLimitWhenAReleasedBuildChangedNoteSevenAndSyncsAfterThisBuild() async throws {
+        let (released, current) = try Self.importTexts()
+        let edited = try await Self.releasedAndNew(first: 1, before: { old, _ in try old.edit(Self.importNote, released + Self.ownLine) })
+        defer { edited.cleanup() }
+        for device in edited.devices {
+            let texts = try device.notes().map(\.text)
+            #expect(texts.contains(released + Self.ownLine) && texts.contains(current), "both kept on \(device.name)")
+            #expect(try device.count("note") == 13)
+        }
+        let deleted = try await Self.releasedAndNew(first: 1, before: { old, _ in try old.hardDelete(Self.importNote) })
+        defer { deleted.cleanup() }
+        try Self.expectOneImportNote(deleted, text: current, "the deleted note returns")
+    }
+
     @Test func thisReleaseAgainstThisReleaseIsIdentical() async throws {
         let world = try CoordWorld.make(2); defer { world.cleanup() }
         for device in world.devices { try StarterFixtures.seed(device) }

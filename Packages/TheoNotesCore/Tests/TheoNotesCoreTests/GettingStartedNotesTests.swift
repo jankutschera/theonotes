@@ -322,14 +322,26 @@ import Testing
         #expect(welcomeTargets == Set(Self.expectedTitles[1..<9]))
     }
 
+    @Test func aNewLibraryNamesEveryImportSourceOfIPhoneAndIPad() throws {
+        let library = try Library()
+        defer { library.cleanup() }
+        try GettingStartedNotes.seedNewLibrary(in: library.store, isNewLibrary: true)
+        let text = try #require(try library.store.note(id: GettingStartedNotes.ids[6])).text
+        let phone = try #require(text.split(separator: "\n").first { $0.hasPrefix("On iPhone and iPad") })
+        // The entries of the iOS Import From menu (`MobileLibraryView`). Bear is not named first.
+        #expect(phone.contains("**Import From**, then **Apple Notes Export**, **Evernote**, **Notion**, **Bear**, **Obsidian Vault**, **Drafts** or **Day One**"))
+        #expect(!text.contains("Mac feature"))
+    }
+
     @Test func textsPassTheCopyRules() throws {
         let notes = try GettingStartedNotes.notes()
         let condition = try Regex(#"(?i)\b(adhd|adhs)\b"#)
         for note in notes {
             #expect(note.text.firstMatch(of: condition) == nil, "\(note.title) names a condition")
-            // The only place that may name the other app is the import compatibility line.
+            // The only places that may name the other app are the two import source lists, never first.
             for line in note.text.split(separator: "\n", omittingEmptySubsequences: false) where line.localizedCaseInsensitiveContains("bear") {
-                #expect(note.title == "Import, export and back up" && line.contains("Import From ▸ Bear…"), "\(note.title): \(line)")
+                #expect(note.title == "Import, export and back up" && (line.contains("Import From ▸ Bear…") || line.contains("**Notion**, **Bear**")),
+                        "\(note.title): \(line)")
             }
             // Sync is explained in one place, and the Claude note says that its writes reach iPhone and iPad.
             if !["Import, export and back up", "Use Theo Notes with Claude"].contains(note.title) {
@@ -341,7 +353,7 @@ import Testing
         let capture = try #require(notes.first { $0.title == "Capture & Next Up" })
         #expect(capture.text.contains("Capture & Next Up") && capture.text.contains("Next Up"))
         let bearLines = notes.flatMap { $0.text.split(separator: "\n").filter { $0.localizedCaseInsensitiveContains("bear") } }
-        #expect(bearLines.count == 1)
+        #expect(bearLines.count == 2)
     }
 
     @Test func theResourcesAreExactlyTheCatalog() throws {
