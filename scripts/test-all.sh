@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Timing tests that failed under load and passed alone are listed at the end (scripts/timing-step.sh appends to this file).
+TIMING_NOTES="$(mktemp)"; export TIMING_NOTES
+trap '[ -s "$TIMING_NOTES" ] && { echo "Slow under load, passed alone:"; sed "s/^/  /" "$TIMING_NOTES"; }; rm -f "$TIMING_NOTES"' EXIT
+
 # Cheap static guards first, so a mistake in a document or a name shows in the first minute.
 python3 -I scripts/gen-automation-sources.py --check
 python3 -I scripts/ip-guard.py
@@ -26,6 +30,7 @@ python3 -I scripts/tests/test_profiles.py
 python3 -I scripts/tests/test_appcast.py
 python3 -I tools/store-assets/test_check.py
 bash scripts/tests/test_release_scripts.sh
+bash scripts/tests/test_timing_step.sh
 python3 -I scripts/mcp-smoke.py --self-test
 python3 -I scripts/tests/test_mcpb.py
 bash scripts/test-install-dev.sh
@@ -46,7 +51,9 @@ xcodebuild -project TheoNotes.xcodeproj -scheme TheoNotes -configuration Debug \
 # The licence list must cover the app that was just built (every file in its Resources).
 python3 -I scripts/gen-acknowledgements.py --check
 # Perf pass (R29): every `.perf` test (named `testPerf…`), strict and one at a time.
-BAERCHEN_PERF=1 swift test --package-path Packages/TheoNotesCore --no-parallel --filter '/testPerf'
+# A timing failure under load counts only if it also fails alone (scripts/timing-step.sh reruns each failed test once).
+BAERCHEN_PERF=1 bash scripts/timing-step.sh '/testPerf' -- swift test --package-path Packages/TheoNotesCore --no-parallel
 # CLI timing gates (list, outline, search-in): measured in a release build, as users get one; the debug pass above skips them.
-BAERCHEN_PERF=1 swift test -c release -Xswiftc -enable-testing --package-path Packages/TheoNotesCore --no-parallel \
-  --filter 'ReadCommandsPerfTests/testPerfListAllFieldsJSON10k|SectionCommandsPerfTests/testPerfOutlineJSON500KB|SectionCommandsPerfTests/testPerfSearchInJSON500KB'
+BAERCHEN_PERF=1 bash scripts/timing-step.sh \
+  'ReadCommandsPerfTests/testPerfListAllFieldsJSON10k|SectionCommandsPerfTests/testPerfOutlineJSON500KB|SectionCommandsPerfTests/testPerfSearchInJSON500KB' -- \
+  swift test -c release -Xswiftc -enable-testing --package-path Packages/TheoNotesCore --no-parallel

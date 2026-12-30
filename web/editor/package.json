@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run --project unit && vitest run --project bundle",
+    "test": "vitest run --project unit -t '^(?!.*perf:)' && vitest run --project unit --no-file-parallelism -t 'perf:' && vitest run --project bundle",
     "e2e": "playwright test --pass-with-no-tests",
     "typecheck": "tsc --noEmit"
   },
