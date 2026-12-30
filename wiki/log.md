@@ -57,3 +57,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-30 | changed | testing.md | timing-step reruns get no stdin, so a test command cannot swallow the remaining failed tests | `scripts/timing-step.sh`, `scripts/tests/test_timing_step.sh`
 - 2026-12-30 | changed | decisions.md | getting-started note 7 names the iPhone and iPad import sources; v1/v2 stay frozen, known limit with released builds recorded | getting-started note 7, `CloudStarterVersionMatrixTests`
 - 2026-12-30 | changed | releasing.md | version 1.4.3 (16) for the Mac, iPhone and iPad | release-notes/1.4.3.md, project.yml
+- 2026-12-31 | changed | releasing.md, testing.md, bugs-and-fixes.md | the expected dry-run failure, a new disk image that was not reachable at once, and why a signed build needs a sandbox profile for a launch check (it would delete the installed app's pending reminders) | `MacNotificationScheduler.swift`, `scripts/release-mac.sh`, PR 91
