@@ -114,7 +114,7 @@ import Testing
 
     // MARK: size
 
-    @Test("libraryOfFiveThousandNotesPushesAndPullsInBatchesWithinTime", .tags(.perf), PerfGate.onlyInPerfPass)
+    @Test(.tags(.perf), PerfGate.onlyInPerfPass)
     func testPerfLibraryOfFiveThousandNotesPushesAndPullsInBatchesWithinTime() async throws {
         let world = try await PublisherWorld.make(2); defer { world.cleanup() }
         let a = world.devices[0], b = world.devices[1]

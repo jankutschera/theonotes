@@ -138,7 +138,10 @@ describe("Bear marks", () => {
     expect(hidden("==🔴a b== x")).toContainEqual({ from: 2, to: 4, color: "red" });
     // When the closer pairs with a later opener, the first emoji stays visible text.
     expect(hidden("==🔴a ==b== x").some((r) => r.color)).toBe(false);
-    // Many unclosed openers on one line stay linear.
+  });
+
+  // Timing gate: runs alone in the serial `perf:` pass of `pnpm test`.
+  test("perf: many unclosed openers on one line stay linear", () => {
     const many = "==🔴x ".repeat(20_000);
     const start = performance.now();
     expect(hidden(many, 0)).toEqual([]);

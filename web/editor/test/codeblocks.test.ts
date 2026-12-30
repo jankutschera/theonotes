@@ -327,7 +327,7 @@ describe("incremental highlighting (review I3, I4)", () => {
 
   // Typing never parses code (the plugin maps the tokens and re-highlights HIGHLIGHT_DELAY_MS after
   // the last edit); the deferred re-highlight re-parses incrementally from the block's last tree.
-  test("typing in a 29k-char block: keystroke path and deferred re-highlight cost (JS, Python, Swift)", async () => {
+  test("perf: typing in a 29k-char block: keystroke path and deferred re-highlight cost (JS, Python, Swift)", async () => {
     // Budgets in ms (Node). The 10th percentile of the deferred re-highlight (a pause in typing, not a keystroke) and
     // the keystroke median are what the code costs; higher percentiles are the machine's load and GC, so only logged.
     const deferredBudget: Record<string, number> = { js: 10, python: 4, swift: 8 };
