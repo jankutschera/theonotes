@@ -26,7 +26,8 @@ enum InlineStripper {
         guard lo < hi else { return "" }
         let blocked = blockedPositions(s, range: range, mask: scan.mask, tags: tags)
         let removed = emphasisDelimiters(s, range: range, blocked: blocked)
-        var out = String.UnicodeScalarView()
+        var out: [UInt8] = []
+        out.reserveCapacity(hi - lo)
         var p = lo
         var k = 0
         var t = 0
@@ -39,28 +40,28 @@ enum InlineStripper {
                 continue
             }
             if mode != .title && t < tags.count && tags[t].range.lowerBound == p {
-                if mode == .search { out.append(contentsOf: tags[t].name.unicodeScalars) }
+                if mode == .search { out.append(contentsOf: tags[t].name.utf8) }
                 p = tags[t].range.upperBound
                 t += 1
                 continue
             }
             if !removed[p - lo] {
-                out.append(tableRow && s[p] == "|" ? " " : s[p])
+                Chars.append(tableRow && s[p] == "|" ? " " : s[p], to: &out)
             }
             p += 1
         }
-        return String(out)
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// Appends the visible text of a span and returns the position after it.
     private static func emit(
         _ span: InlineSpan, _ s: [Unicode.Scalar], upTo hi: Int, mode: Mode,
-        into out: inout String.UnicodeScalarView
+        into out: inout [UInt8]
     ) -> Int {
         let r = span.range
         func append(_ range: Range<Int>) {
             let clamped = range.clamped(to: r.lowerBound..<hi)
-            out.append(contentsOf: s[clamped])
+            for c in s[clamped] { Chars.append(c, to: &out) }
         }
         switch span.kind {
         case .escape:
@@ -74,7 +75,7 @@ enum InlineStripper {
         case .linkClose:
             break
         case .wikiLink(let display):
-            out.append(contentsOf: display.unicodeScalars)
+            out.append(contentsOf: display.utf8)
         case .linkOpen(let dropUntil, let isFile):
             if mode == .title && isFile { return r.upperBound }
             return dropUntil ?? r.upperBound

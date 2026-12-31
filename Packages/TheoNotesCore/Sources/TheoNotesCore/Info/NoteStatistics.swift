@@ -36,9 +36,14 @@ public struct NoteStatistics: Equatable, Sendable {
     /// Statistics of `text` (a whole note or a selection of one).
     public static func of(_ text: String) -> NoteStatistics {
         var result = NoteStatistics.zero
-        for line in NoteParser.searchBody(for: text).split(separator: "\n") {
+        let body = NoteParser.searchBody(for: text)
+        // Splitting by `Character` runs grapheme breaking over the whole text. It only differs from a
+        // byte split when there is a CR (CR LF is one `Character`), and ASCII without CR is 1 byte each.
+        let hasCR = body.utf8.contains(0x0D)
+        let lines = hasCR ? body.split(separator: "\n") : body.utf8.split(separator: 0x0A).map { Substring($0) }
+        for line in lines {
             result.paragraphs += 1
-            result.characters += line.count
+            result.characters += !hasCR && line.utf8.allSatisfy { $0 < 0x80 } ? line.utf8.count : line.count
             result.words += words(in: line)
         }
         return result
@@ -54,14 +59,14 @@ public struct NoteStatistics: Equatable, Sendable {
             hasWordChar = false
         }
         for c in text.unicodeScalars {
-            if c.properties.isWhitespace {
+            if Chars.isSpace(c) {
                 endRun()
             } else if isSpacelessScript(c) {
                 endRun()
                 count += 1
             } else {
                 inWord = true
-                if c.properties.isAlphabetic || c.properties.numericType != nil { hasWordChar = true }
+                if !hasWordChar { hasWordChar = Chars.isAlnum(c) }
             }
         }
         endRun()
