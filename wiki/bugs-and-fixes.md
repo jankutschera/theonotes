@@ -10,6 +10,14 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Tests:** `CloudFirstSyncStepTests`, `CloudFirstSyncProgressTests` (Mac), `MobileCloudFirstSyncProgressTests` (iPhone and iPad).
 - **Timings (fake cloud, debug build, busy machine, no network):** 2,000 notes took 62 s on 1.4.1 and 16 s after PR 87; backup 0.1 s in both.
 - **What a new device shows meanwhile:** its twelve starter notes plus what has arrived. The starters are removed when the download has finished (`CloudSyncStore.dropUnpublishedStarters`). Stopping half way keeps what arrived, and the next launch goes on without a second backup.
+## Note statistics parsed slowly (2026-12-31)
+
+- **Symptom:** a small harness over the app's parser took 37 s for 20,000 synthetic notes (222 MB), against about 2.5 s for native scanners that do less.
+- **Cause:** mostly `NoteStatistics.of`, which the harness used for word counts and which only the Info panel calls (`InfoPanelModel`, `EditorExtrasCommands`, `MobilePanels`); import and folder sync never do. It alone ran 336 billion instructions, `NoteParser.metadata` 57 and `SearchText.fold` 50. Its waste: a Unicode property table lookup for every scalar, `String`s built one scalar at a time (`Chars`, `InlineStripper`), and grapheme breaking to split and count lines.
+- **Not a problem:** the import path. `metadata` takes about 0.2 ms per note (4 s for the 20,000) and did not change.
+- **Fix:** ASCII and a spelled-out `White_Space` list before the property tables, strings collected as UTF-8 and decoded once, lines split and counted by bytes unless there is a CR or non-ASCII text.
+- **Measured** (20,000 notes, instructions retired): statistics 336 to 145 billion, search body 181 to 98, `metadata` 57 to 55, the whole harness 396 to 189 (36.6 s to 17.1 s user time).
+- **Tests:** `NoteParserOutputPinTests` pins the output of `metadata`, `searchBody` and `NoteStatistics` for 4,000 seeded notes, checks `Chars.isSpace` against Unicode for every scalar, and has a perf test. Output over the 20,000 notes was identical before and after.
 
 ## The selected note row on iPad was hard to read (2026-12-31)
 
