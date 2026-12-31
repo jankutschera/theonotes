@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
 
+import AppKit
 import SwiftUI
 
 /// The line at the top of the main window when a newer version of the app wrote the library. It has
@@ -43,19 +44,19 @@ struct NewerVersionNotice: View {
     }
 }
 
-extension View {
-    /// Stacked above the content, not laid over it: a top safe area inset does not move the columns
-    /// of a split view, so the line covered the sidebar and the search field. `shown` is fixed for
-    /// a launch, so the content keeps its identity.
-    @ViewBuilder
-    func newerVersionNotice(_ shown: Bool, updates: UpdatesController?) -> some View {
-        if shown {
-            VStack(spacing: 0) {
-                NewerVersionNotice(updates: updates)
-                self
-            }
-        } else {
-            self
-        }
+extension NSWindow {
+    static let newerVersionNoticeID = NSUserInterfaceItemIdentifier("newerVersionNotice")
+
+    /// Shows the line as part of the title bar, under the toolbar, so AppKit moves every column of
+    /// the split view down itself. Laid over or stacked on the split view it broke their layout.
+    func showNewerVersionNotice(updates: UpdatesController?, appearance: AppearanceController) {
+        guard !titlebarAccessoryViewControllers.contains(where: { $0.identifier == Self.newerVersionNoticeID }) else { return }
+        let bar = NSTitlebarAccessoryViewController()
+        bar.identifier = Self.newerVersionNoticeID
+        bar.layoutAttribute = .bottom
+        let line = NSHostingView(rootView: NewerVersionNotice(updates: updates).shellPalette(from: appearance))
+        line.frame.size = line.fittingSize
+        bar.view = line
+        addTitlebarAccessoryViewController(bar)
     }
 }

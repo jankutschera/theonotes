@@ -22,6 +22,24 @@ import Testing
         #expect(try AppEnvironment(paths: AppPaths(root: root)).database.isFromNewerVersion)
     }
 
+    @Test func theWindowGetsOneLineUnderItsToolbar() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("theo-newer-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let environment = try AppEnvironment(paths: AppPaths(root: root))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        window.showNewerVersionNotice(updates: nil, appearance: environment.appearance)
+        window.showNewerVersionNotice(updates: nil, appearance: environment.appearance)
+
+        let bars = window.titlebarAccessoryViewControllers
+        #expect(bars.count == 1)
+        #expect(bars.first?.layoutAttribute == .bottom)
+        #expect((bars.first?.view.frame.height ?? 0) > 20)
+    }
+
     /// The words are for a person who knows nothing of databases.
     @Test func theLineUsesNoTechnicalWords() {
         for word in ["library", "database", "migrat", "schema", "version number"] {

@@ -423,8 +423,13 @@ struct MainWindowHost: View {
         AppLockGate(lock: app?.environment.appLock) {
             Group {
                 if let state {
-                    MainWindow(state: state, updates: updates)
-                        .background(WindowAccessor { state.attach(window: $0) })
+                    MainWindow(state: state)
+                        .background(WindowAccessor { window in
+                            state.attach(window: window)
+                            if let environment = app?.environment, environment.database.isFromNewerVersion {
+                                window.showNewerVersionNotice(updates: updates, appearance: environment.appearance)
+                            }
+                        })
                 } else if let startupError {
                     Text("Theo Notes could not open its library: \(String(describing: startupError))")
                         .padding()

@@ -511,7 +511,6 @@ private struct WorkspaceTracking: ViewModifier {
 /// Sidebar | note list | editor (spec §4.1).
 struct MainWindow: View {
     @Bindable var state: MainWindowState
-    var updates: UpdatesController?
     @FocusState private var pane: Pane?
 
     private var windowCommandState: WindowCommandState {
@@ -595,7 +594,6 @@ struct MainWindow: View {
         .modifier(ImportPresentation(importer: state.importer))
         .modifier(ExportPresentation(exporter: state.exporter))
         .modifier(BackupPresentation(backup: state.backup))
-        .newerVersionNotice(state.model.environment.database.isFromNewerVersion, updates: updates)
         // Outermost: the palette of the resolved theme for every pane, popover and sheet below.
         .shellPalette(from: state.model.environment.appearance)
     }
