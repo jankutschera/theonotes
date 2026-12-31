@@ -6,10 +6,14 @@ import GRDB
 
 public final class AppDatabase: Sendable {
     public let pool: any DatabaseWriter
+    /// The library carries migrations this build does not know: a newer version wrote it. The app
+    /// opens it all the same and says so; the CLI and MCP server refuse (`openExisting`).
+    public let isFromNewerVersion: Bool
 
     public init(path: URL) throws {
         pool = try DatabasePool(path: path.path, configuration: Self.configuration())
         try Migrations.migrator.migrate(pool)
+        isFromNewerVersion = try pool.read { try Migrations.migrator.hasBeenSuperseded($0) }
         Self.repairSnapshotHistory(in: pool)
         XCallbackReceipts.removeExpired(in: pool)
     }
@@ -48,10 +52,12 @@ public final class AppDatabase: Sendable {
 
     private init(opened pool: DatabasePool) {
         self.pool = pool
+        isFromNewerVersion = false  // openExisting refused a newer one before this
     }
 
     private init(queue: DatabaseQueue) throws {
         pool = queue
+        isFromNewerVersion = false
         try Migrations.migrator.migrate(queue)
     }
 

@@ -413,6 +413,7 @@ struct WeakNoteWindow {
 struct MainWindowHost: View {
     let app: AppModel?
     let startupError: (any Error)?
+    var updates: UpdatesController?
 
     @State private var state: MainWindowState?
     @Environment(\.openWindow) private var openWindow
@@ -422,7 +423,7 @@ struct MainWindowHost: View {
         AppLockGate(lock: app?.environment.appLock) {
             Group {
                 if let state {
-                    MainWindow(state: state)
+                    MainWindow(state: state, updates: updates)
                         .background(WindowAccessor { state.attach(window: $0) })
                 } else if let startupError {
                     Text("Theo Notes could not open its library: \(String(describing: startupError))")
