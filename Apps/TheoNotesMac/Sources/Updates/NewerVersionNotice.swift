@@ -24,7 +24,7 @@ struct NewerVersionNotice: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let updates, updates.isAvailable {
-                Button("Check for Updates") { updates.checkForUpdates() }
+                Button(UpdateCommands.title) { updates.checkForUpdates() }
                     .disabled(!updates.canCheckForUpdates)
                     .fixedSize()
             }
