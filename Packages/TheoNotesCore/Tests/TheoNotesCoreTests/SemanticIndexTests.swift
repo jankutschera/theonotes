@@ -17,6 +17,21 @@ struct TopicEmbedder: SemanticEmbedder {
     }
 }
 
+/// Takes its time over one note and says whether it started and finished.
+final class SlowEmbedder: SemanticEmbedder, @unchecked Sendable {
+    private let lock = NSLock()
+    private var states = (started: false, finished: false)
+    var started: Bool { lock.withLock { states.started } }
+    var finished: Bool { lock.withLock { states.finished } }
+    var identifier: String { "slow" }
+    func embed(_ text: String, language: String?) -> SemanticVector? {
+        lock.withLock { states.started = true }
+        Thread.sleep(forTimeInterval: 0.3)
+        lock.withLock { states.finished = true }
+        return nil
+    }
+}
+
 @Suite struct SemanticIndexTests {
     let db: AppDatabase
     let store: NoteStore
@@ -168,6 +183,27 @@ struct TopicEmbedder: SemanticEmbedder {
         let off = await service.relatedItems(
             to: "cat", in: .notes, sort: .modifiedDescending, excluding: ["exact"], now: .now, calendar: .current)
         #expect(off.isEmpty)
+    }
+
+    @Test func aShutDownServiceStaysOffAndKeepsItsIndexFile() async throws {
+        let service = SemanticService(library: db, paths: tmp.paths, embedder: embedder, quietPeriod: .milliseconds(50))
+        await service.setEnabled(true)
+        await service.shutdown()
+        await service.setEnabled(true)
+        #expect(await !service.isEnabled)
+        #expect(FileManager.default.fileExists(atPath: tmp.paths.semanticIndex.path))
+    }
+
+    /// `MobileLibrary.close()` queues a `stop()` that can run before the awaited `shutdown()`.
+    @Test func shutdownWaitsForASyncThatAnEarlierStopCancelled() async throws {
+        _ = try store.create(text: "# Cat\nbody")
+        let slow = SlowEmbedder()
+        let service = SemanticService(library: db, paths: tmp.paths, embedder: slow)
+        await service.setEnabled(true)
+        while !slow.started { try await Task.sleep(for: .milliseconds(5)) }
+        await service.stop()
+        await service.shutdown()
+        #expect(slow.finished)
     }
 
     @Test func noRelatedNotesWhenTheSearchHasNoExactMatch() async throws {

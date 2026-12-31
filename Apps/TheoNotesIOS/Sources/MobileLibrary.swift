@@ -1348,6 +1348,8 @@ final class MobileLibrary {
             try close()
         }
         completed = true
+        // After the close, so a close that fails keeps its index running.
+        await semantic.shutdown()
     }
 
     /// Explicit teardown for isolated libraries; close SQLite before removing its files.

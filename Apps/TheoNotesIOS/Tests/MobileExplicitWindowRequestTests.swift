@@ -61,6 +61,11 @@ import TheoNotesCore
         else { Issue.record("A later restored missing address must remain silent") }
         #expect(library.selectedID == nil)
         try await library.closeAfterStopping()
+        // The index start and stop run in their own tasks, in any order: a start after the stop must be refused.
+        await library.semantic.stop()
+        await library.semantic.setEnabled(true)
+        let indexing = await library.semantic.isEnabled
+        #expect(!indexing)
         try FileManager.default.removeItem(at: paths.root)
     }
 }

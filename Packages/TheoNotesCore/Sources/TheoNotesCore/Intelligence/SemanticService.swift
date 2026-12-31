@@ -24,6 +24,7 @@ public actor SemanticService {
     private var index: SemanticIndex?
     private var observer: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
+    private var isShutDown = false
     /// Bumped by every sync that finishes; tests and the lists use it to know the index changed.
     public private(set) var syncCount = 0
 
@@ -42,7 +43,7 @@ public actor SemanticService {
 
     public func setEnabled(_ enabled: Bool) {
         if enabled {
-            guard index == nil else { return }
+            guard index == nil, !isShutDown else { return }
             guard let opened = try? SemanticIndex(url: url) else { return }
             index = opened
             scheduleSync(immediately: true)
@@ -55,10 +56,20 @@ public actor SemanticService {
 
     /// Stops background work (the library closes, or the feature is off). The index file stays.
     public func stop() {
-        observer?.cancel(); observer = nil
+        // The cancelled tasks are kept: they may still run, and `shutdown()` waits for them.
+        observer?.cancel()
         changeToken?.cancel(); changeToken = nil
-        syncTask?.cancel(); syncTask = nil
+        syncTask?.cancel()
         index?.dropCache(); index = nil
+    }
+
+    /// Stops for good and returns when no background work is left, so the library's files can be
+    /// removed. A `setEnabled(true)` that arrives later, from a task started earlier, does nothing.
+    public func shutdown() async {
+        isShutDown = true
+        stop()
+        await observer?.value
+        await syncTask?.value
     }
 
     /// Waits for the sync that is running or scheduled (tests).
@@ -88,10 +99,12 @@ public actor SemanticService {
 
     private func scheduleSync(immediately: Bool) {
         guard let index else { return }
-        syncTask?.cancel()
+        let previous = syncTask
+        previous?.cancel()
         let library = library, embedder = embedder
         let wait = immediately ? Duration.zero : quiet
         syncTask = Task(priority: .utility) { [weak self] in
+            await previous?.value  // one sync at a time, so waiting for the last one waits for all
             do {
                 try await Task.sleep(for: wait)
                 try await index.sync(with: library, embedder: embedder)

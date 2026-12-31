@@ -197,8 +197,11 @@ final class MobileCloudSyncController {
     /// Under the line: the state in a sentence, or during a first sync what that step has to add (maybe nothing).
     var detailLine: String? {
         if let firstSyncStep { return MobileCloudSyncStrings.firstSyncDetail(firstSyncStep) }
-        return statusText
+        return isUpToDateExceptWaiting ? nil : statusText
     }
+    /// Notes that wait in iCloud because one of their files could not be fetched.
+    private(set) var waitingNotes: [CloudWaitingNote] = []
+    private var isUpToDateExceptWaiting: Bool { if case .upToDate = state { !waitingNotes.isEmpty } else { false } }
     var isBusy: Bool { isWorking || firstSyncStep != nil }
     private(set) var lastSync: Date?
     private(set) var recoveryState: CloudRecoveryState = .none
@@ -645,6 +648,7 @@ final class MobileCloudSyncController {
         guard let coordinator, !isWorking else { return }
         suspendedForBackground = false
         await work(progress: nil) {
+            await coordinator.tryWaitingFilesNow()
             self.apply(try await coordinator.syncNow())
             await self.afterRun(coordinator)
         }
@@ -750,7 +754,7 @@ final class MobileCloudSyncController {
     // MARK: derived
 
     var statusText: String { MobileCloudSyncStrings.status(for: state) }
-    var headline: String { MobileCloudSyncStrings.headline(for: state) }
+    var headline: String { isUpToDateExceptWaiting ? MobileCloudSyncStrings.upToDateExcept(waitingNotes.count) : MobileCloudSyncStrings.headline(for: state) }
 
     var needsRecoveryWords: Bool { if case .needsRecoveryKey = state { true } else { false } }
     /// G0 A6: waiting for the iCloud Keychain item that may never arrive. The recovery words are the way in while this device waits
@@ -816,7 +820,10 @@ final class MobileCloudSyncController {
         remoteNotificationHandler = parts.handleRemoteNotification
         self.coordinator = coordinator
         listener = Task { [weak self] in
-            for await next in coordinator.state { self?.apply(next) }
+            for await next in coordinator.state {
+                self?.apply(next)
+                self?.waitingNotes = await coordinator.waitingNotes
+            }
         }
         stepListener = Task { [weak self] in
             for await next in coordinator.firstSyncSteps { self?.firstSyncStep = next }

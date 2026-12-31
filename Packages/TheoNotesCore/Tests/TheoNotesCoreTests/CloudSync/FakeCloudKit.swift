@@ -194,6 +194,9 @@ actor FakeCloudKitAccount {
     /// A record deleted behind the app's back (CloudKit Console); other devices see its name in `deletedNames`.
     func removeRecord(_ name: String) { deleteRecords([name]) }
 
+    /// A record that was gone is there again, as it was (`record(named:)` read before the removal).
+    func putBack(_ record: CloudRecord) { append(record) }
+
     func deleteRecords(_ names: [String]) {
         for name in names where history[name] != nil {
             history[name] = nil
