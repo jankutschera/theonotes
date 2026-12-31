@@ -187,7 +187,7 @@ import Testing
         #expect(!real.exists(real.legacy))
         let tool = try AppPaths.resolve(
             arguments: ["theonotes"], environment: [:], production: real.production,
-            underTest: Self.notUnderTest, realApplicationSupport: real.support)
+            underTest: Self.notUnderTest, realApplicationSupport: real.support, debugBuild: false)
         #expect(AppPaths.isSameDirectory(tool.root, real.current))
     }
     #endif
@@ -246,7 +246,7 @@ import Testing
         }
         let tool = try AppPaths.resolve(
             arguments: ["theonotes", "notes", "add", "--testing-library", "-XCTest", "--test-bundle-path"],
-            environment: env, production: real.production, underTest: detector, realApplicationSupport: real.support)
+            environment: env, production: real.production, underTest: detector, realApplicationSupport: real.support, debugBuild: false)
         #expect(AppPaths.isSameDirectory(tool.root, real.legacy))
     }
     #endif

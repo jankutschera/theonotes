@@ -18,7 +18,7 @@ Which library opens without `--data-dir` depends on the build's identity, which 
 
 - A **Debug** app ("Theo Notes Dev") opens its own library folder `Theo Notes Dev`, never the real one.
 - A **Production or Release** build started by hand (by double click, `open`, or its executable) **opens the real library** `Theo Notes`, and may sync it. Nothing refuses it: the guards below cover only a test run and a dev build. Never start one for a check; use a Debug build with a temporary folder.
-- The **`theonotes` command line** and the MCP server have no bundle id, so they count as production: without `--data-dir` or `THEONOTES_DATA_DIR` they open the real library, whichever app they were built from. Only a test run refuses it (`AutomationLibrary.swift` calls `AppPaths.resolve`). Always pass the data directory.
+- The **`theonotes` command line** and the MCP server have no bundle id, so they count as production. A **Release** build opens the real library without `--data-dir` or `THEONOTES_DATA_DIR`, wherever it lies. A **Debug** build refuses it unless `THEONOTES_ALLOW_REAL_LIBRARY=1` is set (`AppPaths.resolve`, since 2026-12-31); builds made before that still open it. Always pass the data directory.
 - Pointing `--data-dir` at the real library is refused for every identity (`isTheRealLibrary`).
 
 ### Starting a signed build for a check

@@ -104,6 +104,9 @@ public struct AppPaths: Sendable {
         /// A dev-identity build was asked for the production library, by default or by an
         /// override: the folder `Theo Notes`, the old `Baerchen` folder, anything inside or holding them.
         case devBuildMayNotUseProductionLibrary(String)
+        /// A Debug build of a tool (command line, MCP server) was asked for the real library by
+        /// default, without being told to.
+        case debugBuildMayNotUseRealLibrary(String)
 
         public var description: String {
             switch self {
@@ -117,6 +120,8 @@ public struct AppPaths: Sendable {
                 "A test run asked for the real library “\(path)” and was refused. Tests must use a temporary library folder."
             case .devBuildMayNotUseProductionLibrary(let path):
                 "This is a development build; it never opens the library of the installed app, so “\(path)” was refused. Use a copy and --data-dir."
+            case .debugBuildMayNotUseRealLibrary(let path):
+                "This is a debug build of Theo Notes, so it did not open the real library “\(path)”. Use --data-dir with a copy, or set \(AppPaths.allowRealLibraryEnvironmentKey)=1 to open the real one."
             }
         }
     }
@@ -126,6 +131,16 @@ public struct AppPaths: Sendable {
     public static let dataDirEnvironmentKey = LegacyNames.dataDirEnvironment
     /// The variable of the renamed product; wins over `BAERCHEN_DATA_DIR` when both are set.
     public static let theonotesDataDirEnvironmentKey = "THEONOTES_DATA_DIR"
+    /// `1` lets a Debug build of a tool open the real library.
+    public static let allowRealLibraryEnvironmentKey = "THEONOTES_ALLOW_REAL_LIBRARY"
+
+    public static var isDebugBuild: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
 
     /// The library folder the app opens: the launch argument `--data-dir <path>` (or
     /// `--data-dir=<path>`), else the environment variable `THEONOTES_DATA_DIR`, else
@@ -140,11 +155,13 @@ public struct AppPaths: Sendable {
         production: AppPaths = .production,
         identity: AppIdentity = .current,
         underTest: TestRunDetector = AppPaths.processRunsUnderTest,
-        realApplicationSupport: URL = AppPaths.userApplicationSupport
+        realApplicationSupport: URL = AppPaths.userApplicationSupport,
+        debugBuild: Bool = AppPaths.isDebugBuild
     ) throws -> AppPaths {
         try resolveLaunch(
             arguments: arguments, environment: environment, production: production, movesLegacyLibrary: false,
-            identity: identity, underTest: underTest, realApplicationSupport: realApplicationSupport).paths
+            identity: identity, underTest: underTest, realApplicationSupport: realApplicationSupport,
+            refusesRealLibrary: debugBuild && environment[allowRealLibraryEnvironmentKey] != "1").paths
     }
 
     /// Whether this process runs under a test. Injectable so tests can simulate both cases.
@@ -253,7 +270,8 @@ public struct AppPaths: Sendable {
         renameLibrary: LibraryRename = AppPaths.exclusiveRename,
         identity: AppIdentity = .current,
         underTest: TestRunDetector = AppPaths.processRunsUnderTest,
-        realApplicationSupport: URL = AppPaths.userApplicationSupport
+        realApplicationSupport: URL = AppPaths.userApplicationSupport,
+        refusesRealLibrary: Bool = false
     ) throws -> LibraryLaunch {
         var override: (value: String, source: String)?
         var rest = arguments.dropFirst()[...]
@@ -282,6 +300,11 @@ public struct AppPaths: Sendable {
             // Before anything can move, create or hand out the real library.
             try refuseRealLibraryInATestRun(
                 production: production, underTest: underTest, realApplicationSupport: realApplicationSupport)
+            if refusesRealLibrary,
+                productionLibraryRoots(in: realApplicationSupport).contains(where: { isSameDirectory(production.root, $0) }) {
+                libraryMoveLogger.fault("refusing: a debug build asked for the real library")
+                throw DataDirectoryError.debugBuildMayNotUseRealLibrary(production.root.path)
+            }
             // Only a fresh install (neither folder at the first check) may get a new library.
             let legacy = legacyProduction(for: production)
             // The dev library has no old folder to move, but holds for it all the same.
