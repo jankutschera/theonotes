@@ -91,18 +91,19 @@ public actor CloudKitBlobTransfer: CloudBlobUploading, SyncBlobTransport {
     /// - fence: every transfer runs through `fence.run` so an account change cancels and drains it.
     ///   - keyReadiness: called before any `BlobPart` is saved; it throws while key creation is incomplete (Task 8,
     ///     `CloudKeyCreation.requireComplete`). Downloads do not need it.
+    ///   - unfetched: the files that failed before, kept by the owner across transfers; nil asks for every file every time.
     ///   - freeBytes: free space on the volume of the library, for the pre-flight (default: the system's answer).
     public init(database: AppDatabase, paths: AppPaths, gateway: any CloudKitGateway, store: CloudSyncStore,
                 fence: CloudGenerationFence, keyReadiness: @escaping @Sendable () throws -> Void,
                 partBytes: Int = 33_554_432, timing: CloudBlobTiming = CloudBlobTiming(), crash: CrashPoint = .never,
                 clock: @escaping @Sendable () -> Date = { Date() }, freeBytes: (@Sendable () -> Int64)? = nil,
-                diagnostics: CloudBlobDiagnostics = CloudBlobDiagnostics()) {
+                diagnostics: CloudBlobDiagnostics = CloudBlobDiagnostics(), unfetched: CloudUnfetchedFiles? = nil) {
         let cache = CloudBlobCache(paths: paths)
         let unit = CloudRecordCodec.partUnitBytes
         let partBytes = max(unit, partBytes / unit * unit)
         worker = Worker(database: database, paths: paths, gateway: gateway, store: store, fence: fence, keyReadiness: keyReadiness,
                         partBytes: partBytes, timing: timing, crash: crash, clock: clock, freeBytes: freeBytes ?? { cache.freeBytes() },
-                        cache: cache, parts: CloudBlobPartStore(database: database), diagnostics: diagnostics)
+                        cache: cache, parts: CloudBlobPartStore(database: database), diagnostics: diagnostics, unfetched: unfetched)
     }
 
     public nonisolated var diagnostics: CloudBlobDiagnostics { worker.diagnostics }
@@ -222,6 +223,7 @@ extension CloudKitBlobTransfer {
         let cache: CloudBlobCache
         let parts: CloudBlobPartStore
         let diagnostics: CloudBlobDiagnostics
+        let unfetched: CloudUnfetchedFiles?
 
         static let metadataKeys = ["v", "hash", "part", "parts", "partBytes", "totalBytes", "partSha256"]
 
@@ -415,9 +417,14 @@ extension CloudKitBlobTransfer {
             if let size = try cachedRowSize(of: hash), size <= 0 || size > Int64(SyncWire.maximumBlobBytes) { throw CloudBlobError.sizeOutOfRange(size) }
             // A local copy that verifies (our own source, or an earlier pin) needs no cloud call.
             if let local = cache.existing(hash: hash, database: database) { return local }
+            if let failure = unfetched?.paused(hash) { throw failure }
             do {
                 for attempt in 0..<2 {
-                    do { return try await download(hash: hash, generation: generation, cancel: cancel) }
+                    do {
+                        let url = try await download(hash: hash, generation: generation, cancel: cancel)
+                        unfetched?.arrived(hash)
+                        return url
+                    }
                     catch CloudBlobError.partDidNotVerify {
                         // Drop what we hold of it (assembly, part state) and ask the cloud again, once.
                         removeAssemblies(hash: hash)
@@ -430,6 +437,7 @@ extension CloudKitBlobTransfer {
                 throw crash                  // a crash runs no cleanup; the assembly stays for the next launch (age policy: a day)
             } catch {
                 removeAssemblies(hash: hash)    // an error or a cancel leaves nothing behind
+                unfetched?.failed(hash, error)
                 throw error
             }
         }
