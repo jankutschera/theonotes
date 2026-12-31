@@ -56,9 +56,10 @@ public actor SemanticService {
 
     /// Stops background work (the library closes, or the feature is off). The index file stays.
     public func stop() {
-        observer?.cancel(); observer = nil
+        // The cancelled tasks are kept: they may still run, and `shutdown()` waits for them.
+        observer?.cancel()
         changeToken?.cancel(); changeToken = nil
-        syncTask?.cancel(); syncTask = nil
+        syncTask?.cancel()
         index?.dropCache(); index = nil
     }
 
@@ -66,9 +67,9 @@ public actor SemanticService {
     /// removed. A `setEnabled(true)` that arrives later, from a task started earlier, does nothing.
     public func shutdown() async {
         isShutDown = true
-        let running = [observer, syncTask]
         stop()
-        for task in running { await task?.value }
+        await observer?.value
+        await syncTask?.value
     }
 
     /// Waits for the sync that is running or scheduled (tests).

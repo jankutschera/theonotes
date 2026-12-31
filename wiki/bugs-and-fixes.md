@@ -7,7 +7,7 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Symptom:** an iPhone unit test failed to delete its temporary library; `SemanticIndex.sqlite`, `-wal` and `-shm` were left behind.
 - **Cause:** `MobileLibrary` starts the index in an unawaited task when it opens and stopped it in another when it closed, so `closeAfterStopping()` returned while index work could still start or run. The app closes a library that way for a switch to a recovery copy (`TheoNotesIOSApp.swift`).
 - **Fix:** `closeAfterStopping()` awaits `SemanticService.shutdown()`, which waits for the running sync and refuses a later `setEnabled(true)`; syncs now run one after another (`SemanticService.swift`, `MobileLibrary.swift`). The Mac app stops the index only when it quits and was not changed.
-- **Test:** `SemanticIndexTests.aShutDownServiceStaysOffAndKeepsItsIndexFile`, `MobileExplicitWindowRequestTests`.
+- **Test:** `SemanticIndexTests.aShutDownServiceStaysOffAndKeepsItsIndexFile`, `shutdownWaitsForASyncThatAnEarlierStopCancelled` (`stop()` keeps its cancelled tasks so that a later `shutdown()` still waits for them), `MobileExplicitWindowRequestTests`.
 
 ## A debug command line could open the real library (2026-12-31)
 
