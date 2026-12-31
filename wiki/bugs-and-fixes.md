@@ -2,6 +2,19 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## A debug command line could open the real library (2026-12-31)
+
+- **Symptom:** a Claude Desktop extension that ran the command line of a Debug build served the real library. The command line has no bundle id, so it counted as production.
+- **Fix:** `AppPaths.resolve` (command line and MCP server only) refuses the real library in a Debug build unless `THEONOTES_ALLOW_REAL_LIBRARY=1` is set. A build made before the fix still opens it: rebuild it or switch the extension off. Test: `AppPathsDebugBuildTests`.
+- It could read and write, but not migrate: `AppDatabase.openExisting` never changes the schema.
+
+## An installed app stayed old although an update ran (2026-12-31)
+
+- **Symptom:** the installed app was 1.4.0 although 1.4.2 had run, and its command line answered "The library was written by a newer version of Theo Notes".
+- **Cause:** a leftover 1.3.0 Release build in a `build/release` folder was started. Sparkle updates the copy that is running, so it replaced that copy with 1.4.2, which migrated the shared library. The installed app was never touched.
+- **Not fixed.** Release builds left on a Mac share the bundle id, the library and the update feed of the installed app. Delete them after a release, or start them only as [testing.md](testing.md) describes.
+- **What an older app does with a newer library:** the Mac app has no check. `DatabaseMigrator.migrate` ignores migrations it does not know, so it opens the library and writes to it. Only the command line and the MCP server refuse (`Database.swift`).
+
 ## The first iCloud sync of a new device said "Saving a backup first" all the way through (2026-12-31)
 
 - **Symptom:** on a freshly installed iPad the page showed "Saving a backup first" for more than ten minutes while notes were already arriving.
