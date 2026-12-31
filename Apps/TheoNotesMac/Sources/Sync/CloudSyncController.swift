@@ -118,8 +118,17 @@ final class CloudSyncController {
     /// The person's switch (persisted in the library; true from the moment they flip it until they stop or delete).
     private(set) var isOn = false
     private(set) var isWorking = false
-    /// The step the first enable is at ("Saving a backup first"); nil when nothing runs.
+    /// The step of a move to iCloud or of an account change; the first sync reports its own (`firstSyncStep`).
     private(set) var progress: String?
+    /// What the first sync is doing right now; nil when none runs. It also runs without a tap (after a relaunch).
+    private(set) var firstSyncStep: CloudFirstSyncStep?
+    var progressLine: String? { firstSyncStep.map(CloudSyncStrings.firstSync) ?? progress }
+    /// Under the line: the state in a sentence, or during a first sync what that step has to add (maybe nothing).
+    var detailLine: String? {
+        if let firstSyncStep { return CloudSyncStrings.firstSyncDetail(firstSyncStep) }
+        return statusText
+    }
+    var isBusy: Bool { isWorking || firstSyncStep != nil }
     private(set) var lastSync: Date?
     private(set) var recoveryState: CloudRecoveryState = .none
     private(set) var boundToPrivateServer = false
@@ -180,6 +189,7 @@ final class CloudSyncController {
     @ObservationIgnored private var coordinator: CloudSyncCoordinator?
     @ObservationIgnored private var scheduler: CloudSyncScheduler?
     @ObservationIgnored private var listener: Task<Void, Never>?
+    @ObservationIgnored private var stepListener: Task<Void, Never>?
     @ObservationIgnored private var started = false
     /// True while `stopSyncing` runs, so a second tap does not start a second stop.
     @ObservationIgnored private var stoppingNow = false
@@ -251,6 +261,7 @@ final class CloudSyncController {
         if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver); self.terminationObserver = nil }
         stopScheduling()
         listener?.cancel(); listener = nil
+        stepListener?.cancel(); stepListener = nil
         if let coordinator { await coordinator.disable() }
         coordinator = nil
     }
@@ -277,7 +288,7 @@ final class CloudSyncController {
 
     func turnOn() async {
         guard isAvailable, !isWorking else { return }
-        await work(progress: CloudSyncStrings.savingBackupFirst) {
+        await work(progress: nil) {
             try await self.enable(recovery: nil, notePassword: nil)
         }
     }
@@ -470,7 +481,7 @@ final class CloudSyncController {
             try await leavePrivateServer(withoutMissingFiles)
             self.refreshFacts()
             guard !self.boundToPrivateServer else { throw CloudSyncStringError(CloudSyncStrings.genericProblem) }
-            self.progress = CloudSyncStrings.savingBackupFirst
+            self.progress = nil
             try await self.enable(recovery: nil, notePassword: nil)
         }
     }
@@ -519,6 +530,7 @@ final class CloudSyncController {
             let coordinator = self.ensureCoordinator()
             try await coordinator.detachForNewAccount()
             self.recoveryState = .none
+            self.progress = nil
             try await self.enable(recovery: nil, notePassword: nil)
         }
     }
@@ -590,6 +602,9 @@ final class CloudSyncController {
         self.coordinator = coordinator
         listener = Task { [weak self] in
             for await next in coordinator.state { self?.apply(next) }
+        }
+        stepListener = Task { [weak self] in
+            for await next in coordinator.firstSyncSteps { self?.firstSyncStep = next }
         }
         return coordinator
     }

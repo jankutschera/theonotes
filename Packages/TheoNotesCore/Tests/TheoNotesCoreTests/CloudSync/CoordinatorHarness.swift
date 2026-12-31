@@ -141,6 +141,7 @@ final class CoordDevice: CloudSyncLibrary, @unchecked Sendable {
 
     func makeBackup() async throws -> String {
         lock.withLock { _backups += 1 }
+        await hooks.pass("backup")
         if realBackups {
             let backup = LibraryBackup(database: database, paths: paths)
             _ = try backup.createRolling()
