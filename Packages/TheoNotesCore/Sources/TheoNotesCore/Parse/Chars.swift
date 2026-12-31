@@ -7,7 +7,11 @@ enum Chars {
         if c.isASCII {
             return c == " " || c == "\t" || c == "\n" || c == "\r" || c == "\u{0B}" || c == "\u{0C}"
         }
-        return c.properties.isWhitespace
+        // Unicode `White_Space` outside ASCII, spelled out: the property lookup is a table search.
+        switch c.value {
+        case 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: return true
+        default: return false
+        }
     }
 
     static func isBlank(_ c: Unicode.Scalar) -> Bool { c == " " || c == "\t" }
@@ -47,25 +51,32 @@ enum Chars {
         }
     }
 
+    /// Appending scalars to a `String` one at a time is slow: scanners collect UTF-8 and decode once.
+    static func append(_ c: Unicode.Scalar, to utf8: inout [UInt8]) {
+        if c.isASCII { utf8.append(UInt8(truncatingIfNeeded: c.value)) } else { UTF8.encode(c) { utf8.append($0) } }
+    }
+
     static func string(_ s: ArraySlice<Unicode.Scalar>) -> String {
-        var view = String.UnicodeScalarView()
-        view.append(contentsOf: s)
-        return String(view)
+        var utf8: [UInt8] = []
+        utf8.reserveCapacity(s.count)
+        for c in s { append(c, to: &utf8) }
+        return String(decoding: utf8, as: UTF8.self)
     }
 
     /// Collapses whitespace runs to one space and trims.
     static func collapse(_ s: String) -> String {
-        var out = String.UnicodeScalarView()
+        var out: [UInt8] = []
+        out.reserveCapacity(s.utf8.count)
         var pendingSpace = false
         for c in s.unicodeScalars {
             if isSpace(c) {
                 pendingSpace = !out.isEmpty
                 continue
             }
-            if pendingSpace { out.append(" "); pendingSpace = false }
-            out.append(c)
+            if pendingSpace { out.append(0x20); pendingSpace = false }
+            append(c, to: &out)
         }
-        return String(out)
+        return String(decoding: out, as: UTF8.self)
     }
 
     static func find(_ pattern: [Unicode.Scalar], in s: [Unicode.Scalar], from start: Int) -> Int? {
