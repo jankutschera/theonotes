@@ -77,4 +77,34 @@ import Testing
         #expect(CloudSyncStrings.firstSync(.waitingForItems(notes: 37)) == "Still waiting for some items from iCloud")
         #expect(CloudSyncStrings.firstSync(.sending) == "Sending your notes to iCloud")
     }
+
+    @Test func aNoteWhoseFileCannotBeFetchedIsNamedAndLeavesThePageOnceItIsHere() async throws {
+        let cloud = FakeCloudKitAccount(), keychain = InMemoryCloudKeychain()
+        let first = try CloudMacDevice(cloud: cloud, keychain: keychain), second = try CloudMacDevice(cloud: cloud, keychain: keychain)
+        defer { first.cleanup(); second.cleanup() }
+        try first.note("# Plain\n")
+        let scan = try first.note("# Receipts\n![](Scan.png)\n")
+        _ = try AttachmentStore(paths: first.environment.paths, database: first.environment.database).add(data: Data(repeating: 7, count: 100_000), filename: "Scan.png", to: scan.id)
+        try await first.turnOnAndSkip()
+        await first.controller.syncNow()
+        let name = try #require(await cloud.recordNames.first { $0.hasPrefix("b.") })
+        let part = try #require(await cloud.record(named: name))
+        await cloud.removeRecord(name)
+
+        await second.controller.turnOn()
+        #expect(second.controller.waitingNotes.isEmpty && second.controller.progressLine == CloudSyncStrings.waitingForItems)
+        // Sync now asks for the file every time it is pressed: the third failure in a row lets the rest of the sync go on.
+        for _ in 0..<2 { await second.controller.syncNow() }
+        #expect(await second.eventually { second.controller.waitingNotes.map(\.title) == ["Receipts"] })
+        #expect(second.controller.headline == "Up to date, except for 1 note")
+        #expect(second.controller.detailLine == nil, "not \"Everything is up to date\"")
+
+        await cloud.putBack(part)
+        await second.controller.syncNow()
+        #expect(await second.eventually { second.controller.waitingNotes.isEmpty })
+        #expect(second.controller.headline == "Up to date" && second.controller.detailLine != nil)
+        #expect(second.text(of: scan.id) != nil)
+        await first.controller.shutdown()
+        await second.controller.shutdown()
+    }
 }

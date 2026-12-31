@@ -79,6 +79,20 @@ struct CloudSyncSettingsView: View {
                     }
                 }
                 switchSection
+                if controller.isOn, !controller.waitingNotes.isEmpty {
+                    let count = controller.waitingNotes.count
+                    Section {
+                        moveMessage(CloudSyncStrings.waitingNotesTitle(count), symbol: "exclamationmark.icloud", tint: .orange) {
+                            Text(CloudSyncStrings.waitingNotesDetail(count))
+                            ForEach(controller.waitingNotes.prefix(5), id: \.id) { note in
+                                Text(note.title).lineLimit(1).truncationMode(.tail).foregroundStyle(.primary).padding(.leading, 12)
+                            }
+                            if count > 5 { Text(CloudSyncStrings.missingFilesMore(count - 5)).padding(.leading, 12) }
+                            Text(CloudSyncStrings.waitingNotesSafe(count))
+                        }
+                        .accessibilityIdentifier("cloud-sync-waiting-notes")
+                    }
+                }
                 if controller.filesNotInICloud > 0 {
                     Section {
                         moveMessage(CloudSyncStrings.notInICloudTitle, symbol: "icloud.slash", tint: .orange) {

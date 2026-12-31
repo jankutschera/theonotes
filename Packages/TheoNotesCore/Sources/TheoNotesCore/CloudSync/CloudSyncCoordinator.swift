@@ -104,6 +104,10 @@ public actor CloudSyncCoordinator {
     /// Cycles that ran to the end (one per `syncNow`, the first-run cycles included); a test and diagnostics counter.
     public private(set) var completedCycles = 0
     private var unopenableLockedNotes = 0
+    /// Notes that stay in iCloud for now because one of their files could not be fetched, after a few attempts. Set before the state of
+    /// the cycle is published; the file is tried again with growing pauses.
+    public private(set) var waitingNotes: [CloudWaitingNote] = []
+    private let unfetched: CloudUnfetchedFiles
     /// Gateway events the coordinator has taken in (a diagnostics counter; a test waits on it).
     public private(set) var handledEvents = 0
     /// When the last failure wants to be retried (the scheduler of the app reads it).
@@ -179,6 +183,7 @@ public actor CloudSyncCoordinator {
         fence = CloudGenerationFence(store: store, drainTimeout: drainTimeout, cancelOperations: cancelOperations)
         join = CloudKeyJoin(seeds: seeds, probe: seeds, bundles: CloudKeyBundleStore(gateway: gateway, results: store, currentGeneration: { try store.generation() }), state: store, now: clock)
         errorPolicy = CloudErrorPolicy(now: clock)
+        unfetched = CloudUnfetchedFiles(clock: clock)
         (state, continuation) = AsyncStream.makeStream()
         (firstSyncSteps, stepContinuation) = AsyncStream.makeStream()
     }
@@ -257,6 +262,7 @@ public actor CloudSyncCoordinator {
         pendingRecovery = nil
         firstSyncBackup = nil
         lostSetupRace = false
+        waitingNotes = []
         session = nil
         resumeAfterJournalRecovery = false
         owner?.release(); owner = nil
@@ -355,6 +361,9 @@ public actor CloudSyncCoordinator {
             })
         } catch { return publish(try stateFor(error)) }
     }
+
+    /// The person pressed Sync now: the next cycle also asks for the files whose pause still runs.
+    public func tryWaitingFilesNow() { unfetched.endPauses() }
 
     /// The person has read the notice about a lost setup race.
     public func dismissLostSetupRace() { lostSetupRace = false }
@@ -627,13 +636,14 @@ public actor CloudSyncCoordinator {
                 if let blocked = try await journalRecoveryGate(notePassword: notePassword) { return blocked }
                 report = try await session.run(uploads: false, access: access, notePassword: notePassword)
                 completedCycles += 1
-                if try CloudFirstRun.canEnable(store: store) || report.applied == 0 { break }
+                if try noteWaiting(session).allowsUploads || report.applied == 0 { break }
             }
             counting.cancel()
             showReceivedNotes(waiting: false)
             try await step("firstRun.afterDownload")
-            guard try CloudFirstRun.canEnable(store: store) else {
-                retry = .after(5)           // the first sync goes on by itself when what it waits for is there
+            guard try noteWaiting(session).allowsUploads else {
+                // The first sync goes on by itself when what it waits for is there.
+                retry = .after(min(300, unfetched.nextPause ?? 5))
                 if report.waitingForDependency > 0 { showReceivedNotes(waiting: true) }
                 return try report.waitingForUnlock > 0 && library.hasNotePassword ? .needsNotePassword : .syncing
             }
@@ -665,6 +675,13 @@ public actor CloudSyncCoordinator {
         pendingRecovery = nil
         firstSyncBackup = nil
         return state
+    }
+
+    private func noteWaiting(_ session: CloudSyncSession) throws -> CloudWaiting {
+        let reader = CloudRemoteReader(sealer: CloudPayloadSealer(accountID: session.keys.accountID, vaultKey: session.keys.vaultKey))
+        let waiting = try CloudFirstRun.waiting(store: store, reader: reader, pinner: session.pinner, givenUp: unfetched.givenUp)
+        if !cyclesRetired { waitingNotes = waiting.notes }
+        return waiting
     }
 
     private func setFirstSyncStep(_ next: CloudFirstSyncStep?) {
@@ -763,13 +780,15 @@ public actor CloudSyncCoordinator {
         let report = try await session.run(uploads: uploads, access: access, notePassword: notePassword)
         completedCycles += 1
         errorPolicy.succeeded()
+        _ = try noteWaiting(session)
         if uploads, upgradesStarters, !report.moreWork, !report.quotaHeld { await upgradeStartersAfterSync() }
         // No room in iCloud: say so, and ask for no cycle of our own (a foreground or the slow timer looks again).
         if report.quotaHeld {
             retry = .onForegroundOrEvery(CloudErrorPolicy.quotaRetryInterval)
             return .quotaFull
         }
-        retry = report.moreWork ? .after(0) : .none
+        // The app's own timer (5 minutes) covers the longer pauses.
+        retry = report.moreWork ? .after(0) : unfetched.nextPause.map { .after(min(300, $0)) } ?? .none
         if report.moreWork { requestCycle() }
         if report.waitingForUnlock > 0, notePassword == nil, try library.hasNotePassword { return .needsNotePassword }
         return try steadyState()
@@ -987,7 +1006,7 @@ public actor CloudSyncCoordinator {
         let transfer = CloudKitBlobTransfer(
             database: library.database, paths: library.paths, gateway: gateway, store: store, fence: fence, keyReadiness: ready,
             partBytes: blobSettings.partBytes, timing: blobSettings.timing, crash: crash, clock: clock, freeBytes: blobSettings.freeBytes,
-            diagnostics: blobSettings.diagnostics)
+            diagnostics: blobSettings.diagnostics, unfetched: unfetched)
         let intake = CloudFeedSink(store: store, pinner: pinner, crash: crash, onKeyBundle: { _ in changed.raise() }, onUnreadableKeyBundle: { changed.raise() })
         let publisher = CloudPublisher(database: library.database, paths: library.paths, store: store, gateway: gateway,
                                        accountID: keys.accountID, vaultKey: keys.vaultKey, blobs: transfer, intake: intake,

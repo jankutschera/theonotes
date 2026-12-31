@@ -41,6 +41,21 @@ enum CloudSyncStrings {
         case .savingBackup, .sending: nil
         }
     }
+    /// Notes whose file iCloud could not hand over after a few attempts. The note may be missing here or be here in an older version.
+    static func waitingNotesTitle(_ count: Int) -> String {
+        count == 1 ? "1 Note Is Waiting for a File" : "\(count) Notes Are Waiting for a File"
+    }
+    static func waitingNotesDetail(_ count: Int) -> String {
+        count == 1 ? "A file in this note could not be fetched from iCloud, so its latest version is not on this device yet:"
+            : "A file in each of these notes could not be fetched from iCloud, so their latest versions are not on this device yet:"
+    }
+    static func waitingNotesSafe(_ count: Int) -> String {
+        (count == 1 ? "The note stays in iCloud." : "The notes stay in iCloud.") + " Theo Notes keeps trying to get the file."
+    }
+    /// Replaces "Up to date" while such notes wait.
+    static func upToDateExcept(_ count: Int) -> String {
+        count == 1 ? "Up to date, except for 1 note" : "Up to date, except for \(count) notes"
+    }
     static let workingLabel = "Working on iCloud sync"
     static let lastSyncLabel = "Last sync"
 
@@ -314,6 +329,7 @@ enum CloudSyncStrings {
             accountChangedMessage, keepOffline, keepOfflineDetail, syncWithNewAccount, syncWithNewAccountDetail, accountChangedContinue,
             genericProblem, accountNotCurrent, uploadAgainNeedsKey, iCloudNotAvailable, ownedElsewhere, backupFailed, cannotDeleteCopy, removeKeyMessage(recoverySaved: true), removeKeyMessage(recoverySaved: false),
             sheetCheckPrompt(position: 1),
+            waitingNotesTitle(1), waitingNotesTitle(2), waitingNotesDetail(1), waitingNotesDetail(2), waitingNotesSafe(1), waitingNotesSafe(2), upToDateExcept(1), upToDateExcept(2),
             moveDetail, moveButton, moveTitle, moveMessage, moveConfirm, moveProgress, moveNoticeTitle, moveOtherDevicesNotice, moveSyncOffTitle, moveSyncOff, moveSyncBlockedTitle, moveSyncBlocked, moveNoticeDismiss, moveNotConnected, movePaused, moveOffline,
             moveFirstSyncUnfinished, moveBusy, moveUnsent(1), moveUnsent(3), moveUnreceived(1), moveUnreceived(2), moveUnavailable(notes: ["A"], moreNotes: 0), moveUnavailable(notes: ["A", "B"], moreNotes: 3), moveUnavailable(notes: ["A"], moreNotes: 0, canMoveWithout: true), moveUnavailable(notes: ["A", "B", "C", "D", "E"], moreNotes: 1, canMoveWithout: true), notInICloudTitle, notInICloud(1), notInICloud(2), moveWithoutFilesButton, moveWithoutFilesMessage,
         ]

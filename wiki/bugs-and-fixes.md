@@ -9,6 +9,21 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Fix:** `closeAfterStopping()` awaits `SemanticService.shutdown()`, which waits for the running sync and refuses a later `setEnabled(true)`; syncs now run one after another (`SemanticService.swift`, `MobileLibrary.swift`). The Mac app stops the index only when it quits and was not changed.
 - **Test:** `SemanticIndexTests.aShutDownServiceStaysOffAndKeepsItsIndexFile`, `shutdownWaitsForASyncThatAnEarlierStopCancelled` (`stop()` keeps its cancelled tasks so that a later `shutdown()` still waits for them), `MobileExplicitWindowRequestTests`.
 
+## One file iCloud could not hand over kept a new device out of the sync (2026-12-31)
+
+- **Symptom:** the first sync stayed on "Still waiting for some items from iCloud". All other notes arrived, but nothing written on that device reached the others, and it asked again every 5 seconds without end.
+- **Cause:** the gate of the first sync (then `CloudFirstRun.canEnable`) opened only when every fetched version was applied. A note waits for its files (`CloudApplier.downloads`), so one missing or damaged part kept uploads off.
+- **Why the gate exists:** a device that sends before it has merged what iCloud holds can send a second copy. A waiting note itself is safe without the gate: `CloudSyncStore.hasPendingRemote` keeps edits and deletions of that note, its attachments and its import references from being sent. Devices with sync already on have always met a missing file this way. What only the gate protects, each found with a failing test or a deliberately broken rule:
+  - *Starter notes:* `dropUnpublishedStarters` looked for a note already applied. With every note in iCloud waiting, twelve starter notes were sent. It now also counts waiting notes.
+  - *The same note imported on both devices:* `reconcileImport` joins the two only while uploads are off. If the waiting note was imported here too, the gate stays closed until the file is there (the page names the note).
+  - *Local files:* `enableUploads` marks every row as to be sent, and a marked file counts as edited when a newer version is applied ("Attachment conflict" note). Notes and files with a waiting version are not marked.
+- **Rule** (`CloudWaitingFiles.swift`): after three answers from iCloud without the file, uploads go on if only such notes and what belongs to them wait. An answer is: a part is not there, the file is damaged after a second download, or this device has no room. Network, account and server failures never count.
+- **Retries:** 5 s, doubled each time, at most an hour (`CloudUnfetchedFiles`, in memory, so a relaunch asks at once). Sync now asks at once. This also covers devices whose sync has long been on; a damaged file was downloaded twice in every cycle before.
+- **On the page:** a card names the notes, and the status says "Up to date, except for 1 note" instead of "Everything is up to date." (`CloudSyncCoordinator.waitingNotes`).
+- **Tests:** `CloudFirstSyncMissingFileTests` (missing for good, late, damaged, offline, full account, no room, several files, starters, imports, locked note, relaunch, older copy on the device compared with a run where the file was never away, fields sent are the version 1 fields); `CloudFirstSyncProgressTests` and `MobileCloudFirstSyncProgressTests` for the page.
+- **Limits:** the page does not say when the cause is a full device. Fake iCloud only; which error the real service gives for a lost file was not observed (`assetNotAvailable` and `assetFileNotFound` are counted as answers).
+
+
 ## A debug command line could open the real library (2026-12-31)
 
 - **Symptom:** a Claude Desktop extension that ran the command line of a Debug build served the real library. The command line has no bundle id, so it counted as production.
@@ -67,7 +82,7 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Symptom:** turning on iCloud sync says "Enter your note password to start syncing" and the screen offered no way on.
 - **Cause:** `CloudSyncCoordinator.firstRun` asks for the password while the library has a password envelope. The way out already existed (delete the locked notes, empty Trash, reset the password) but the screen did not point to it.
 - **Check:** `CloudForgottenPasswordTests` (fake iCloud, two temporary libraries): after that reset a device turns sync on without a password prompt and no plain note of either device is lost. This held when the other device holds its own locked note, when it deleted its locked note for good first, and when the device was bound before. The other device's locked note stays locked there, or lands in its Trash (still locked) when the resetting device had deleted it. The device takes over the other device's password, so the password has to be reset there too if it is lost.
-- **Second cause (found with a replay):** a device that had synced before, whose locked note was edited elsewhere since, then deleted that note and its password: it has no password envelope, so the edited locked note waited for unlock forever (`CloudApplier+Notes.swift`). A waiting item keeps `CloudFirstRun.canEnable` false, so uploads stayed off and every other note stayed unsynced, and `CloudSyncCoordinator` reported "note password needed" with nothing to enter. Now such an item no longer blocks the first sync while the library has no password and the state is not reported as a password prompt; the locked note stays waiting in iCloud, unchanged and unopened. Test: `CloudForgottenPasswordTests`.
+- **Second cause (found with a replay):** a device that had synced before, whose locked note was edited elsewhere since, then deleted that note and its password: it has no password envelope, so the edited locked note waited for unlock forever (`CloudApplier+Notes.swift`). A waiting item keeps `CloudFirstRun.canEnable` (now `CloudFirstRun.waiting`) false, so uploads stayed off and every other note stayed unsynced, and `CloudSyncCoordinator` reported "note password needed" with nothing to enter. Now such an item no longer blocks the first sync while the library has no password and the state is not reported as a password prompt; the locked note stays waiting in iCloud, unchanged and unopened. Test: `CloudForgottenPasswordTests`.
 - **Fix:** the "Note password needed" section on Mac and iPhone/iPad gets "Forgot your password?" with two sentences and a link to the existing reset screen (`CloudSyncSettingsView.swift`, `MobileCloudSyncSettings.swift`, strings in `CloudSyncStrings.swift`, `MobileCloudSyncStrings.swift`). No change to encryption or to what is deleted.
 
 ## Checking a large blob held it all in memory (PR 63)
@@ -168,8 +183,6 @@ A second reviewer found two serious faults in the first version. Both read "coul
   - `CloudInterruptionTests.anAccountChangeDuringTheFirstRunUploadsNothing…` failed in the v1.4.1 run only (`launch()` returned `.notRunning`, line 169, after `endAsIfTheProcessDied`); not the same kind of cause, not changed here.
 
 ## Open issues
-
-- **A first sync never finishes when one attachment part cannot be fetched** (found 2026-12-31 with the fake cloud): the note waits, `CloudFirstRun.canEnable` stays false, uploads stay off and the coordinator retries every 5 s without end. The page says "Still waiting for some items from iCloud". Every other note has arrived, but nothing from this device is sent.
 
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
 - A signed build started with `--data-dir` would remove the installed app's pending reminders, because both share one notification store (read in `MacNotificationScheduler.sweepAndReadBack`, not tried). How to start one safely: [testing.md](testing.md).
