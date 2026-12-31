@@ -41,10 +41,10 @@ struct MobileCloudSyncSettings: View {
                             } message: {
                                 Text(MobileCloudSyncStrings.moveMessage)
                             }
-                        if controller.isWorking {
+                        if controller.isBusy {
                             HStack(spacing: 8) {
                                 ProgressView().accessibilityLabel(MobileCloudSyncStrings.workingLabel)
-                                Text(controller.progress ?? MobileCloudSyncStrings.workingLabel).foregroundStyle(.secondary)
+                                Text(controller.progressLine ?? MobileCloudSyncStrings.workingLabel).foregroundStyle(.secondary)
                             }
                         }
                     } else {
@@ -186,13 +186,13 @@ struct MobileCloudSyncSettings: View {
     private var statusRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Label(controller.progress ?? controller.headline, systemImage: MobileCloudSyncController.symbol(for: controller.state, working: controller.isWorking))
+                Label(controller.progressLine ?? controller.headline, systemImage: MobileCloudSyncController.symbol(for: controller.state, working: controller.isBusy))
                     .foregroundStyle(MobileCloudSyncController.tint(for: controller.state))
                     .accessibilityIdentifier("cloud-sync-headline")
-                if controller.isWorking { ProgressView().accessibilityLabel(MobileCloudSyncStrings.workingLabel) }
+                if controller.isBusy { ProgressView().accessibilityLabel(MobileCloudSyncStrings.workingLabel) }
             }
-            if controller.isOn || controller.accountChanged {
-                Text(controller.statusText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if controller.isOn || controller.accountChanged, let detail = controller.detailLine {
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cloud-sync-status")
             }
         }

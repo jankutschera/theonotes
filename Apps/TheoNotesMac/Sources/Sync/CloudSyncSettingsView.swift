@@ -33,9 +33,9 @@ struct CloudSyncSettingsView: View {
                             Button(CloudSyncStrings.moveButton) { confirmingMove = true }
                                 .disabled(controller.isWorking)
                                 .accessibilityIdentifier("cloud-sync-move")
-                            if controller.isWorking { ProgressView().controlSize(.small).accessibilityLabel(CloudSyncStrings.workingLabel) }
+                            if controller.isBusy { ProgressView().controlSize(.small).accessibilityLabel(CloudSyncStrings.workingLabel) }
                         }
-                        if let progress = controller.progress { Text(progress).foregroundStyle(.secondary) }
+                        if let progress = controller.progressLine { Text(progress).foregroundStyle(.secondary) }
                     } else {
                         Text(CloudSyncStrings.privateServerDetail).foregroundStyle(.secondary)
                     }
@@ -172,13 +172,13 @@ struct CloudSyncSettingsView: View {
     private var statusRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Label(controller.progress ?? controller.headline, systemImage: CloudSyncController.symbol(for: controller.state, working: controller.isWorking))
+                Label(controller.progressLine ?? controller.headline, systemImage: CloudSyncController.symbol(for: controller.state, working: controller.isBusy))
                     .foregroundStyle(CloudSyncController.tint(for: controller.state))
                     .accessibilityIdentifier("cloud-sync-headline")
-                if controller.isWorking { ProgressView().controlSize(.small).accessibilityLabel(CloudSyncStrings.workingLabel) }
+                if controller.isBusy { ProgressView().controlSize(.small).accessibilityLabel(CloudSyncStrings.workingLabel) }
             }
-            if controller.isOn || controller.accountChanged {
-                Text(controller.statusText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if controller.isOn || controller.accountChanged, let detail = controller.detailLine {
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cloud-sync-status")
             }
         }
