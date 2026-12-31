@@ -595,9 +595,7 @@ struct MainWindow: View {
         .modifier(ImportPresentation(importer: state.importer))
         .modifier(ExportPresentation(exporter: state.exporter))
         .modifier(BackupPresentation(backup: state.backup))
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if state.model.environment.database.isFromNewerVersion { NewerVersionNotice(updates: updates) }
-        }
+        .newerVersionNotice(state.model.environment.database.isFromNewerVersion, updates: updates)
         // Outermost: the palette of the resolved theme for every pane, popover and sheet below.
         .shellPalette(from: state.model.environment.appearance)
     }

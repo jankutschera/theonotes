@@ -42,3 +42,20 @@ struct NewerVersionNotice: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+extension View {
+    /// Stacked above the content, not laid over it: a top safe area inset does not move the columns
+    /// of a split view, so the line covered the sidebar and the search field. `shown` is fixed for
+    /// a launch, so the content keeps its identity.
+    @ViewBuilder
+    func newerVersionNotice(_ shown: Bool, updates: UpdatesController?) -> some View {
+        if shown {
+            VStack(spacing: 0) {
+                NewerVersionNotice(updates: updates)
+                self
+            }
+        } else {
+            self
+        }
+    }
+}
