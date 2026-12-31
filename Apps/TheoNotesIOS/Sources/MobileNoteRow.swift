@@ -14,8 +14,12 @@ struct MobileNoteRow: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var thumbnail: UIImage?
 
-    // The default secondary style measures 4:1 on white and less on selected rows.
-    private var metadata: Color { .primary.opacity(contrast == .increased ? 1 : 0.65) }
+    // The default secondary style measures 4:1 on white.
+    static func metadataColor(selectionFill: ThemeColor?, increasedContrast: Bool) -> Color {
+        .primary.opacity(increasedContrast ? 1 : 0.65)
+    }
+
+    private var metadata: Color { Self.metadataColor(selectionFill: nil, increasedContrast: contrast == .increased) }
 
     private func highlighted(_ text: String) -> AttributedString {
         var value = AttributedString(text)
