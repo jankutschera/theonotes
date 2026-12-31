@@ -26,18 +26,6 @@ public enum CloudFirstRun {
         Set(GettingStartedNotes.ids.filter { (try? paths.hasPendingJournal(noteId: $0)) ?? true })
     }
 
-    /// The CloudKit counterpart of `SyncQueue.canEnableAfterInitialDownload`: every fetched version was applied, none waits for
-    /// a password, none waits for an attachment that has not arrived. An entity fenced by an unreadable record cannot be
-    /// applied by definition and does not hold the library back (that item says so in its own state).
-    public static func canEnable(store: CloudSyncStore) throws -> Bool {
-        try store.database.pool.read { db in
-            try Bool.fetchOne(db, sql: """
-                SELECT NOT EXISTS(SELECT 1 FROM ck_remote r WHERE (r.waitingFor IS NOT 'unlock' OR EXISTS(SELECT 1 FROM crypto_envelope)) AND NOT EXISTS(
-                    SELECT 1 FROM ck_quarantine q WHERE q.entityType=r.entityType AND q.entityId=r.entityId AND q.ignoredByUser=0))
-                """) ?? false
-        }
-    }
-
     /// True while a note's password is needed before the first sync (the library has protected notes): the
     /// Cloudflare flow asks for it before anything is bound or uploaded.
     public static func requiresNotePassword(library: any CloudSyncLibrary, enabled: Bool) throws -> Bool {
@@ -67,7 +55,7 @@ extension CloudSyncStore {
         try database.pool.read { try Bool.fetchOne($0, sql: "SELECT enabled FROM sync_control WHERE id=1") == true }
     }
 
-    /// Switches uploads on for this library and marks every semantic row dirty at `enableGeneration`, in one transaction. A row
+    /// Switches uploads on for this library and marks every semantic row (see `nothingWaits`) dirty at `enableGeneration`, in one transaction. A row
     /// that is already dirty (a person's edit or an apply since the library was bound) keeps its own, higher generation.
     /// Repeating it is a no-op once enabled. Returns how many markers it created.
     /// `keeping`: starter ids the first-bind guard must leave alone (an edit journal with text not yet committed).
@@ -83,7 +71,7 @@ extension CloudSyncStore {
             try db.execute(sql: "UPDATE sync_control SET enabled=1 WHERE id=1")
             var created = 0
             for (table, type, key, condition) in [
-                ("note", "note", "id", "1"), ("attachment", "attachment", "id", "1"),
+                ("note", "note", "id", Self.nothingWaits("note")), ("attachment", "attachment", "id", Self.nothingWaits("attachment")),
                 ("tag", "tagPreference", "id", "1"),
                 ("setting", "setting", "key", "key IN ('hideMarkdown','showNoteCounts','autoSortTodos','showHeadingLevels','autocomplete','startNoteTemplate','tagPosition','noteSort')"),
                 ("external_ref", "externalRef", "json_array(source,externalId)", "1"),
@@ -100,6 +88,12 @@ extension CloudSyncStore {
         }
     }
 
+    /// A note or file whose newer version still waits for a file is not marked: it cannot be sent anyway, and a marker would make the
+    /// untouched local file look edited when that version is applied (an "Attachment conflict" note).
+    private static func nothingWaits(_ table: String) -> String {
+        "NOT EXISTS(SELECT 1 FROM ck_remote r WHERE r.entityType='\(table)' AND r.entityId=\(table).id AND r.waitingFor='dependency')"
+    }
+
     /// The first-bind guard. A library that made its own Getting Started notes (a fresh iPhone) must not publish twelve of
     /// them into a cloud library that has notes but never had them. Runs inside `enableUploads`, after the download-first cycles, and
     /// removes a starter note only when ALL of these hold:
@@ -109,7 +103,7 @@ extension CloudSyncStore {
     ///  - its content is exactly that of a shipped version (never edited, moved, locked or tagged by the person), AND
     ///  - no privacy transition or staged attachment is open for it, AND
     ///  - no upload is pending for it from a write after binding (`sync_dirty` generation 1 or higher; seeding never makes one), AND
-    ///  - the cloud holds at least one note record (a first device, with an empty cloud, publishes its starters), AND
+    ///  - the cloud holds at least one note record, applied here or still waiting (a first device, with an empty cloud, publishes its starters), AND
     ///  - the device is fresh: EVERY local note the cloud does not know is such an untouched starter. One unpublished note of the
     ///    person's own (a long-standing library joining sync, a note written before switching sync on, an edited or trashed starter)
     /// and the guard removes nothing; the starters upload as they always did.
@@ -119,7 +113,8 @@ extension CloudSyncStore {
     /// so `recordDeletedStarters` never takes them for notes the person deleted.
     @discardableResult
     static func dropUnpublishedStarters(in db: Database, keeping: Set<String> = []) throws -> [String] {
-        guard try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM ck_record WHERE entityType='note')") == true else { return [] }
+        guard try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM ck_record WHERE entityType='note') OR EXISTS(SELECT 1 FROM ck_remote WHERE entityType='note')") == true
+        else { return [] }
         var drop: [String] = []
         for id in GettingStartedNotes.ids where !keeping.contains(id) {
             let known = try ["ck_record", "ck_remote", "ck_inflight", "ck_missing", "ck_quarantine"].contains {
