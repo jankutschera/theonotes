@@ -170,6 +170,15 @@ struct TopicEmbedder: SemanticEmbedder {
         #expect(off.isEmpty)
     }
 
+    @Test func aShutDownServiceStaysOffAndKeepsItsIndexFile() async throws {
+        let service = SemanticService(library: db, paths: tmp.paths, embedder: embedder, quietPeriod: .milliseconds(50))
+        await service.setEnabled(true)
+        await service.shutdown()
+        await service.setEnabled(true)
+        #expect(await !service.isEnabled)
+        #expect(FileManager.default.fileExists(atPath: tmp.paths.semanticIndex.path))
+    }
+
     @Test func noRelatedNotesWhenTheSearchHasNoExactMatch() async throws {
         let cat = try store.create(text: "# Cat\nbody")
         let other = try store.create(text: "# Cat two\nbody")

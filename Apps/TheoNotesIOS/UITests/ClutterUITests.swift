@@ -277,7 +277,10 @@ import XCTest
         XCTAssertTrue(tags.exists)
         XCTAssertFalse(app.switches["Keep Tags During Export"].exists)
         XCTAssertFalse(app.switches["Use Relative Wiki Links"].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "and to Copy As")).firstMatch.exists, "IOS11-EXPORT-R2: the footer names Copy As")
+        // The footer sits below its switch and can still be under the edge of the sheet (13-inch iPad).
+        let footer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "and to Copy As")).firstMatch
+        for _ in 0..<5 where !(footer.exists && footer.isHittable) { app.swipeUp() }
+        XCTAssertTrue(footer.exists, "IOS11-EXPORT-R2: the footer names Copy As")
         shot("Settings General", app)
     }
 }
