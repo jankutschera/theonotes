@@ -16,7 +16,7 @@ struct TheoNotesApp: App {
     var body: some Scene {
         // Main windows (File ▸ New Window): each has its own scope, selection and history.
         WindowGroup("Theo Notes", id: AppModel.mainWindowID) {
-            MainWindowHost(app: appDelegate.app, startupError: appDelegate.startupError)
+            MainWindowHost(app: appDelegate.app, startupError: appDelegate.startupError, updates: appDelegate.updates)
         }
         // Opened files and URLs are the delegate's business. Without an empty match set on every scene
         // SwiftUI opens a window per event (and the default Window scene, About, for the first one).

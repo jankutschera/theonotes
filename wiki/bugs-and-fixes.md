@@ -34,8 +34,9 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 
 - **Symptom:** the installed app was 1.4.0 although 1.4.2 had run, and its command line answered "The library was written by a newer version of Theo Notes".
 - **Cause:** a leftover 1.3.0 Release build in a `build/release` folder was started. Sparkle updates the copy that is running, so it replaced that copy with 1.4.2, which migrated the shared library. The installed app was never touched.
-- **Not fixed.** Release builds left on a Mac share the bundle id, the library and the update feed of the installed app. Delete them after a release, or start them only as [testing.md](testing.md) describes.
-- **What an older app does with a newer library:** the Mac app has no check. `DatabaseMigrator.migrate` ignores migrations it does not know, so it opens the library and writes to it. Only the command line and the MCP server refuse (`Database.swift`).
+- **Fix:** `release-mac.sh` leaves no copy that opens ([releasing.md](releasing.md), "No copy stays behind"). Other Release builds (`scripts/build.sh --release`) still do. Test: `test_release_scripts.sh`.
+- **What an older app does with a newer library:** `DatabaseMigrator.migrate` ignores migrations it does not know, so the Mac app opens the library and writes to it. It now says so in one line at the top of the main window, with a button to check for updates (`AppDatabase.isFromNewerVersion`, `NewerVersionNotice`; only builds with this code, so not 1.4.3 or older). The command line and the MCP server refuse. Tests: `NewerLibraryTests`, `NewerVersionNoticeTests`.
+- **iPhone and iPad have no line.** Each device keeps one library in the app's own container, and the App Store never installs an older version over a newer one. Only a TestFlight tester can go back to an earlier build ("Previous Builds"), and would meet the case if the data stays (not tried).
 
 ## The first iCloud sync of a new device said "Saving a backup first" all the way through (2026-12-31)
 

@@ -12,6 +12,9 @@
 #   scripts/release-mac.sh --dry-run    no account needed and nothing is sent to Apple: archives the Release
 #                                       configuration with the current development signing, packs an unsigned
 #                                       DMG, runs the static checks and prints the commands a real run would run.
+# No run leaves a copy of the app that opens: every "Theo Notes.app" under --out and in the archive is renamed to
+# "Theo Notes.app.disabled" when the script ends (the disk image holds the app; the symbols stay in the archive's dSYMs).
+#
 #   --out DIR       where everything goes (default build/release; git-ignored)
 #   --archive PATH  use this existing .xcarchive instead of running xcodegen and xcodebuild archive
 #
@@ -90,6 +93,17 @@ fi
 if [ "$dry" -eq 1 ] && { [ -z "${MCPB_SIGN_CERT:-}" ] || [ -z "${MCPB_SIGN_KEY:-}" ]; }; then
   say "note: MCPB_SIGN_CERT/MCPB_SIGN_KEY unset: the Claude extension is self-signed in this dry run (a real run refuses)"
 fi
+# A leftover copy has the installed app's bundle id, library and update feed: started by accident, it updates
+# itself instead of the installed app. So no run, a failed one included, leaves one that opens.
+disable_copies() {
+  { find "$out" "$archive" -type d -name 'Theo Notes.app' -prune 2>/dev/null || true; } | while IFS= read -r copy; do
+    [ -d "$copy" ] || continue  # listed twice: the archive lies inside --out
+    rm -rf "$copy.disabled"
+    mv "$copy" "$copy.disabled"
+  done
+}
+draft=""
+trap 'rm -f "$draft"; disable_copies' EXIT
 mkdir -p "$work"
 say "team $team, mode $([ "$dry" -eq 1 ] && echo dry-run || echo real), output $work"
 
@@ -105,6 +119,8 @@ if [ -z "$archive_in" ]; then
     -archivePath "$archive" -derivedDataPath "$out/DerivedData")
 fi
 archived_app="$archive/Products/Applications/Theo Notes.app"
+# An archive from an earlier run is disabled; export needs the app under its real name.
+[ -d "$archived_app" ] || [ ! -d "$archived_app.disabled" ] || mv "$archived_app.disabled" "$archived_app"
 [ -d "$archived_app" ] || die "the archive has no Products/Applications/Theo Notes.app (is the app target's output the only one with SKIP_INSTALL off?)"
 
 # Before the long steps: the release has notes and the signing tools are there.
@@ -238,7 +254,7 @@ if [ "$dry" -eq 1 ]; then
   python3 -I "$appcast" write --app "$app" --dmg "$dmg" --out "$work/appcast-DRYRUN.xml" \
     --signature "sparkle:edSignature=\"$placeholder\" length=\"$(stat -f %z "$dmg")\""
   say "dry run finished. Nothing was sent to Apple, nothing was installed or launched."
-  echo "app: $app"
+  echo "app: $app.disabled (renamed so that nothing starts it)"
   echo "dmg: $dmg (unsigned, not for distribution)"
   [ "$verify_rc" -eq 0 ] || { echo "dry run FAILED: verify-bundle reported a failure that is not a Developer ID check" >&2; exit 1; }
 else
@@ -252,7 +268,6 @@ else
   "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$dmg" "$ed_signature"
   # sign_update embeds the signature only in a file ending in .xml. It gets its real name once it verifies.
   draft="$work/appcast-unsigned.xml"
-  trap 'rm -f "$draft"' EXIT
   python3 -I "$appcast" write --app "$app" --dmg "$dmg" --signature "$signature" --out "$draft"
   "$sparkle_bin/sign_update" --account "$sparkle_account" "$draft"
   "$sparkle_bin/sign_update" --account "$sparkle_account" --verify "$draft"
@@ -261,5 +276,6 @@ else
   echo "dmg:     $dmg"
   echo "appcast: $work/appcast.xml (upload the DMG first, then this file, unchanged, to download.theonotes.app)"
   echo "latest.json: after that, set version $version, build $(plist_value "$app/Contents/Info.plist" CFBundleVersion), url https://theonotes.app/download and notes in the website repository and deploy it. Releases up to 1.2.0 learn of a new version only from that file."
+  echo "launch check: start the app from the disk image, never a copy under $out (wiki/releasing.md)"
   shasum -a 256 "$dmg"
 fi

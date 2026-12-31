@@ -38,6 +38,7 @@ while [ \$# -gt 0 ]; do
     -exportArchive) mode=export ;;
     -archivePath) archive="\$2"; shift ;;
     -exportPath) export_path="\$2"; shift ;;
+    -derivedDataPath) derived="\$2"; shift ;;
     -exportOptionsPlist) cp "\$2" "$work/export-options.plist"; shift ;;
   esac
   shift
@@ -46,6 +47,9 @@ if [ "\$mode" = archive ]; then
   mkdir -p "\$archive/Products/Applications"
   $(declare -f make_app)
   make_app "\$archive/Products/Applications/Theo Notes.app" "\${FAKE_BUNDLE_ID:-com.truebrewbirdie.theonotes}" NO
+  mkdir -p "\$archive/dSYMs/Theo Notes.app.dSYM"
+  # xcodebuild leaves a built copy in its derived data too.
+  make_app "\$derived/Build/Intermediates.noindex/BuildProductsPath/Release/Theo Notes.app" com.truebrewbirdie.theonotes NO
 fi
 if [ "\$mode" = export ]; then
   mkdir -p "\$export_path"
@@ -307,6 +311,33 @@ ok "an earlier run's feed does not survive a failed run"
 SPCTL_RC=3 release
 [ "$rc" -ne 0 ] || fail "a Gatekeeper rejection must fail a real run"
 ok "a Gatekeeper rejection fails a real run"
+
+# ---- release-mac.sh: no startable copy stays behind -----------------------------------------------------------------
+# A leftover copy shares bundle id, library and update feed with the installed app, and updates itself when started.
+startable() { find "$work/out-dir" -type d -name 'Theo Notes.app'; }
+kept="$work/out-dir/release/Theo-Notes.xcarchive"
+for mode in "real" "dry"; do
+  rm -rf "$work/out-dir"
+  if [ "$mode" = dry ]; then release --dry-run; kept="$work/out-dir/dry-run/Theo-Notes.xcarchive"; else release; fi
+  [ "$rc" -eq 0 ] || fail "$mode run should succeed, got $rc"
+  [ -z "$(startable)" ] || fail "$mode run left a startable copy: $(startable)"
+  [ -d "$kept/Products/Applications/Theo Notes.app.disabled" ] || fail "$mode run should keep the archived app, disabled"
+  [ -d "$kept/dSYMs/Theo Notes.app.dSYM" ] || fail "$mode run must keep the symbols"
+done
+ok "a real run and a dry run leave no startable copy and keep the symbols"
+
+release --dry-run
+[ "$rc" -eq 0 ] && [ -z "$(startable)" ] || fail "a second run over disabled copies should succeed, got $rc"
+[ ! -e "$kept/Products/Applications/Theo Notes.app.disabled/Theo Notes.app.disabled" ] || fail "copies must not nest"
+run "$root/scripts/release-mac.sh" --dry-run --out "$work/out-dir" --archive "$kept"
+[ "$rc" -eq 0 ] && [ -z "$(startable)" ] || fail "--archive should work with a disabled archive, got $rc"
+ok "a later run works over disabled copies, also with --archive"
+
+rm -rf "$work/out-dir"
+NOTARY_STATUS=Invalid release
+[ "$rc" -eq 1 ] || fail "rejected notarization should still exit 1, got $rc"
+[ -z "$(startable)" ] || fail "a failed run left a startable copy: $(startable)"
+ok "a failed run leaves no startable copy either"
 
 # ---- make-dmg.sh -----------------------------------------------------------------------------------------------------
 make_app "$work/prod/Theo Notes.app" com.truebrewbirdie.theonotes NO
