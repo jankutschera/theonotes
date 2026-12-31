@@ -12,10 +12,32 @@ struct MobileNoteRow: View {
     var searchTerms: [String] = []
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
+    /// `.increased` while the row sits on the selection fill.
+    @Environment(\.backgroundProminence) private var prominence
     @State private var thumbnail: UIImage?
 
-    // The default secondary style measures 4:1 on white and less on selected rows.
-    private var metadata: Color { .primary.opacity(contrast == .increased ? 1 : 0.65) }
+    // The default secondary style measures 4:1 on white.
+    static func metadataColor(selectionFill: ThemeColor?, increasedContrast: Bool) -> Color {
+        guard let selectionFill else { return .primary.opacity(increasedContrast ? 1 : 0.65) }
+        return selectedTextColor(on: selectionFill)
+    }
+
+    /// White or black, whichever reads better on the accent: the dark themes' accents are light.
+    static func selectedTextColor(on fill: ThemeColor) -> Color {
+        let resolved = Color.Resolved(colorSpace: .sRGB, red: Float(fill.red), green: Float(fill.green), blue: Float(fill.blue))
+        let luminance = 0.2126 * resolved.linearRed + 0.7152 * resolved.linearGreen + 0.0722 * resolved.linearBlue
+        // The luminance at which black and white contrast equally.
+        return luminance > 0.179 ? .black : .white
+    }
+
+    /// The list paints a selected row with the accent (the split view's tint); nil on any other row.
+    private var selectionFill: ThemeColor? {
+        guard prominence == .increased else { return nil }
+        return preferences.theme(dark: colorScheme == .dark, increasedContrast: contrast == .increased).color(.accent)
+    }
+    private var selectedText: AnyShapeStyle? { selectionFill.map { AnyShapeStyle(Self.selectedTextColor(on: $0)) } }
+    private var metadata: Color { Self.metadataColor(selectionFill: selectionFill, increasedContrast: contrast == .increased) }
 
     private func highlighted(_ text: String) -> AttributedString {
         var value = AttributedString(text)
@@ -23,8 +45,10 @@ struct MobileNoteRow: View {
         for range in SearchOffsets.sourceRanges(for: searchTerms, in: text) {
             guard let native = Range(NSRange(location: range.lowerBound, length: range.count), in: text),
                   let attributed = Range(native, in: value) else { continue }
-            value[attributed].backgroundColor = .yellow.opacity(0.35)
-            value[attributed].foregroundColor = .primary
+            // A tinted highlight over the selection fill carries neither black nor white everywhere.
+            let selected = selectionFill != nil
+            value[attributed].backgroundColor = .yellow.opacity(selected ? 1 : 0.35)
+            value[attributed].foregroundColor = selected ? .black : .primary
         }
         return value
     }
@@ -45,7 +69,7 @@ struct MobileNoteRow: View {
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if note.isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Pinned") }
+                    if note.isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(selectedText ?? AnyShapeStyle(.tint)).accessibilityLabel("Pinned") }
                     if note.captureSource != nil { Image(systemName: "tray.and.arrow.down").font(.caption).accessibilityLabel("Captured") }
                     if let type = note.noteType {
                         Image(systemName: type == .idea ? "lightbulb" : type == .log ? "clock" : "bookmark")
@@ -64,6 +88,8 @@ struct MobileNoteRow: View {
                 }
                 if dynamicTypeSize > .xLarge { date }
             }
+            // Title and icons; preview and date set `metadata` themselves.
+            .foregroundStyle(selectedText ?? AnyShapeStyle(.foreground))
             if preferences.showThumbnails, !note.isLocked, let thumbnail {
                 Image(uiImage: thumbnail).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
             }

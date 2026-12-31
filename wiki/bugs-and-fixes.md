@@ -10,6 +10,14 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Fix:** ASCII and a spelled-out `White_Space` list before the property tables, strings collected as UTF-8 and decoded once, lines split and counted by bytes unless there is a CR or non-ASCII text.
 - **Measured** (20,000 notes, instructions retired): statistics 336 to 145 billion, search body 181 to 98, `metadata` 57 to 55, the whole harness 396 to 189 (36.6 s to 17.1 s user time).
 - **Tests:** `NoteParserOutputPinTests` pins the output of `metadata`, `searchBody` and `NoteStatistics` for 4,000 seeded notes, checks `Chars.isSpace` against Unicode for every scalar, and has a perf test. Output over the 20,000 notes was identical before and after.
+||||||| 47f9c817
+
+## The selected note row on iPad was hard to read (2026-12-31)
+
+- **Symptom:** on iPad the selected row of the note list had a white title on the teal selection, a near-black preview and date, and a pin mark that could not be seen.
+- **Cause:** `MobileNoteRow` draws preview and date in a fixed `Color.primary.opacity(0.65)` (PR 58, `051160e2`), which does not turn light on a selected row as the default text style does, and draws the pin in the tint, which is the selection fill itself. In the default light theme the preview measured about 2.5:1.
+- **Fix:** on a selected row (`backgroundProminence == .increased`) title, preview, date and icons use white or black, whichever contrasts more with the theme accent (`MobileNoteRow.selectedTextColor`): the accents of the dark themes are light, so white is wrong there. Search matches get an opaque yellow with black text. Unselected rows are unchanged. The Mac list already uses the system's selection colours (`NoteRow.swift`).
+- **Check:** `MobileNoteRowContrastTests` requires at least 4.5:1 for preview and date on the accent of every theme.
 
 ## Quick Open sometimes did not put the cursor in its field (2026-12-30)
 
