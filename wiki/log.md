@@ -59,5 +59,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-30 | changed | releasing.md | version 1.4.3 (16) for the Mac, iPhone and iPad | release-notes/1.4.3.md, project.yml
 - 2026-12-31 | changed | releasing.md, testing.md, bugs-and-fixes.md | the expected dry-run failure, a new disk image that was not reachable at once, and why a signed build needs a sandbox profile for a launch check (it would delete the installed app's pending reminders) | `MacNotificationScheduler.swift`, `scripts/release-mac.sh`, PR 91
 - 2026-12-31 | added | bugs-and-fixes.md | why note statistics parsed slowly, what the import path really costs, and the measured fix | `NoteStatistics.swift`, `Chars.swift`, `InlineStripper.swift`, `NoteParserOutputPinTests.swift`
-||||||| 47f9c817
 - 2026-12-31 | changed | bugs-and-fixes.md | the selected note row on iPad was hard to read: cause, fix and test | `MobileNoteRow.swift`, `MobileNoteRowContrastTests`

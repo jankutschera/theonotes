@@ -10,7 +10,6 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Fix:** ASCII and a spelled-out `White_Space` list before the property tables, strings collected as UTF-8 and decoded once, lines split and counted by bytes unless there is a CR or non-ASCII text.
 - **Measured** (20,000 notes, instructions retired): statistics 336 to 145 billion, search body 181 to 98, `metadata` 57 to 55, the whole harness 396 to 189 (36.6 s to 17.1 s user time).
 - **Tests:** `NoteParserOutputPinTests` pins the output of `metadata`, `searchBody` and `NoteStatistics` for 4,000 seeded notes, checks `Chars.isSpace` against Unicode for every scalar, and has a perf test. Output over the 20,000 notes was identical before and after.
-||||||| 47f9c817
 
 ## The selected note row on iPad was hard to read (2026-12-31)
 
