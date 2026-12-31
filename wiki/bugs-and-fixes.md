@@ -2,6 +2,13 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## The related-notes index could still start after its library closed (2026-12-31)
+
+- **Symptom:** an iPhone unit test failed to delete its temporary library; `SemanticIndex.sqlite`, `-wal` and `-shm` were left behind.
+- **Cause:** `MobileLibrary` starts the index in an unawaited task when it opens and stopped it in another when it closed, so `closeAfterStopping()` returned while index work could still start or run. The app closes a library that way for a switch to a recovery copy (`TheoNotesIOSApp.swift`).
+- **Fix:** `closeAfterStopping()` awaits `SemanticService.shutdown()`, which waits for the running sync and refuses a later `setEnabled(true)`; syncs now run one after another (`SemanticService.swift`, `MobileLibrary.swift`). The Mac app stops the index only when it quits and was not changed.
+- **Test:** `SemanticIndexTests.aShutDownServiceStaysOffAndKeepsItsIndexFile`, `shutdownWaitsForASyncThatAnEarlierStopCancelled` (`stop()` keeps its cancelled tasks so that a later `shutdown()` still waits for them), `MobileExplicitWindowRequestTests`.
+
 ## One file iCloud could not hand over kept a new device out of the sync (2026-12-31)
 
 - **Symptom:** the first sync stayed on "Still waiting for some items from iCloud". All other notes arrived, but nothing written on that device reached the others, and it asked again every 5 seconds without end.
@@ -15,6 +22,7 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **On the page:** a card names the notes, and the status says "Up to date, except for 1 note" instead of "Everything is up to date." (`CloudSyncCoordinator.waitingNotes`).
 - **Tests:** `CloudFirstSyncMissingFileTests` (missing for good, late, damaged, offline, full account, no room, several files, starters, imports, locked note, relaunch, older copy on the device compared with a run where the file was never away, fields sent are the version 1 fields); `CloudFirstSyncProgressTests` and `MobileCloudFirstSyncProgressTests` for the page.
 - **Limits:** the page does not say when the cause is a full device. Fake iCloud only; which error the real service gives for a lost file was not observed (`assetNotAvailable` and `assetFileNotFound` are counted as answers).
+
 
 ## A debug command line could open the real library (2026-12-31)
 
