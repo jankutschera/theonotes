@@ -2,6 +2,13 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## The selected note row on iPad was hard to read (2026-12-31)
+
+- **Symptom:** on iPad the selected row of the note list had a white title on the teal selection, a near-black preview and date, and a pin mark that could not be seen.
+- **Cause:** `MobileNoteRow` draws preview and date in a fixed `Color.primary.opacity(0.65)` (PR 58, `051160e2`), which does not turn light on a selected row as the default text style does, and draws the pin in the tint, which is the selection fill itself. In the default light theme the preview measured about 2.5:1.
+- **Fix:** on a selected row (`backgroundProminence == .increased`) title, preview, date and icons use white or black, whichever contrasts more with the theme accent (`MobileNoteRow.selectedTextColor`): the accents of the dark themes are light, so white is wrong there. Search matches get an opaque yellow with black text. Unselected rows are unchanged. The Mac list already uses the system's selection colours (`NoteRow.swift`).
+- **Check:** `MobileNoteRowContrastTests` requires at least 4.5:1 for preview and date on the accent of every theme.
+
 ## Quick Open sometimes did not put the cursor in its field (2026-12-30)
 
 - **Symptom:** `QuickOpenPanelTests.theFieldTakesFocus` timed out (10 s) twice in full local runs and once on the GitHub runner, and passed alone. Not load alone: the panel was visible, key and the app active, and the text field existed, yet the panel itself was the first responder, so typed letters had nowhere to go.
