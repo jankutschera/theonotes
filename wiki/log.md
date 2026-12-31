@@ -67,3 +67,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-31 | changed | bugs-and-fixes.md, testing.md | a debug command line refuses the real library; why an installed app can stay old while a stray build updates itself | `AppPaths.swift`, `Database.swift`, `AppPathsDebugBuildTests`
 - 2026-12-31 | changed | testing.md, bugs-and-fixes.md | both iPhone and iPad test failures fixed: the related-notes index is shut down when a library closes, and the Settings test scrolls to the footer | `SemanticService.swift`, `MobileLibrary.swift`, `ClutterUITests.swift`
 - 2026-12-31 | changed | releasing.md, bugs-and-fixes.md | a release run leaves no app copy that opens; the Mac app says when a newer version saved the library | `release-mac.sh`, `Database.swift`, `NewerVersionNotice.swift`
+- 2027-01-01 | changed | releasing.md | version 1.4.4 (18) for the Mac, iPhone and iPad | release-notes/1.4.4.md, project.yml
