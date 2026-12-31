@@ -30,7 +30,6 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Tests:** `CloudFirstSyncStepTests`, `CloudFirstSyncProgressTests` (Mac), `MobileCloudFirstSyncProgressTests` (iPhone and iPad).
 - **Timings (fake cloud, debug build, busy machine, no network):** 2,000 notes took 62 s on 1.4.1 and 16 s after PR 87; backup 0.1 s in both.
 - **What a new device shows meanwhile:** its twelve starter notes plus what has arrived. The starters are removed when the download has finished (`CloudSyncStore.dropUnpublishedStarters`). Stopping half way keeps what arrived, and the next launch goes on without a second backup.
-||||||| parent of 5f365ef7 (fix(ios): stop the related index with its library)
 
 ## Note statistics parsed slowly (2026-12-31)
 
