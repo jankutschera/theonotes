@@ -102,7 +102,7 @@ struct MobileCloudSyncSettings: View {
                         moveMessage(MobileCloudSyncStrings.waitingNotesTitle(count), symbol: "exclamationmark.icloud", tint: .orange) {
                             Text(MobileCloudSyncStrings.waitingNotesDetail(count))
                             ForEach(controller.waitingNotes.prefix(5), id: \.id) { note in
-                                Text(note.title).lineLimit(1).truncationMode(.tail).padding(.leading, 12)
+                                Text(note.title).lineLimit(1).truncationMode(.tail).foregroundStyle(.primary).padding(.leading, 12)
                             }
                             if count > 5 { Text(MobileCloudSyncStrings.missingFilesMore(count - 5)).padding(.leading, 12) }
                             Text(MobileCloudSyncStrings.waitingNotesSafe(count))
