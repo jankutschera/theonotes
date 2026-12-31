@@ -2,6 +2,15 @@
 
 Check here before debugging: the cause may be known. Each entry gives symptom, cause, fix and test. Newest first (by commit date). How to run the tests: [testing.md](testing.md).
 
+## The first iCloud sync of a new device said "Saving a backup first" all the way through (2026-12-31)
+
+- **Symptom:** on a freshly installed iPad the page showed "Saving a backup first" for more than ten minutes while notes were already arriving.
+- **Cause:** the apps' `turnOn()` set one progress text around the whole `CloudSyncCoordinator.enable()`, which covers the backup, the keys, the download and the first upload. The backup itself takes a fraction of a second. The long part was the download, which in 1.4.1 grew with the square of the library size (next entry).
+- **Fix:** the coordinator says which step runs (`CloudSyncCoordinator.firstSyncStep` and `firstSyncSteps`): backup, getting notes (with the number arrived so far), waiting for items, sending. Both controllers show that line, also when the sync resumes after a relaunch.
+- **Tests:** `CloudFirstSyncStepTests`, `CloudFirstSyncProgressTests` (Mac), `MobileCloudFirstSyncProgressTests` (iPhone and iPad).
+- **Timings (fake cloud, debug build, busy machine, no network):** 2,000 notes took 62 s on 1.4.1 and 16 s after PR 87; backup 0.1 s in both.
+- **What a new device shows meanwhile:** its twelve starter notes plus what has arrived. The starters are removed when the download has finished (`CloudSyncStore.dropUnpublishedStarters`). Stopping half way keeps what arrived, and the next launch goes on without a second backup.
+
 ## Note statistics parsed slowly (2026-12-31)
 
 - **Symptom:** a small harness over the app's parser took 37 s for 20,000 synthetic notes (222 MB), against about 2.5 s for native scanners that do less.
@@ -139,6 +148,8 @@ A second reviewer found two serious faults in the first version. Both read "coul
   - `CloudInterruptionTests.anAccountChangeDuringTheFirstRunUploadsNothing…` failed in the v1.4.1 run only (`launch()` returned `.notRunning`, line 169, after `endAsIfTheProcessDied`); not the same kind of cause, not changed here.
 
 ## Open issues
+
+- **A first sync never finishes when one attachment part cannot be fetched** (found 2026-12-31 with the fake cloud): the note waits, `CloudFirstRun.canEnable` stays false, uploads stay off and the coordinator retries every 5 s without end. The page says "Still waiting for some items from iCloud". Every other note has arrived, but nothing from this device is sent.
 
 - `scripts/oss/scan.py` reports the `.git` pointer file when run inside a git worktree. Scan a `git archive` copy instead.
 - A signed build started with `--data-dir` would remove the installed app's pending reminders, because both share one notification store (read in `MacNotificationScheduler.sweepAndReadBack`, not tried). How to start one safely: [testing.md](testing.md).

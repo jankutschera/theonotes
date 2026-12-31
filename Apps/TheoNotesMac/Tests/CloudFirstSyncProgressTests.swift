@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 True Brew Birdie Ltd. and Theo Notes contributors
+
+import Foundation
+import Testing
+@testable import TheoNotesCore
+@testable import TheoNotes
+
+/// The iCloud page during the first sync of a second device: the line says what is running, not "Saving a backup" for all of it.
+@MainActor @Suite(.serialized) struct CloudFirstSyncProgressTests {
+    /// Runs `beforeCall` ahead of every fetch and send.
+    private final class Watched: CloudKitGateway, @unchecked Sendable {
+        let inner: FakeCloudKitDevice
+        let beforeCall: @Sendable (String) async -> Void
+        init(_ inner: FakeCloudKitDevice, _ beforeCall: @escaping @Sendable (String) async -> Void) { self.inner = inner; self.beforeCall = beforeCall }
+        var events: AsyncStream<CloudGatewayEvent> { inner.events }
+        func prepare() async throws -> CloudAccountState { try await inner.prepare() }
+        func accountState() async -> CloudAccountState { await inner.accountState() }
+        func submit(_ saves: [CloudSave]) async throws { await beforeCall("submit"); try await inner.submit(saves) }
+        func fetchChanges(into sink: any CloudChangeSink) async throws { await beforeCall("fetch"); try await inner.fetchChanges(into: sink) }
+        func fetch(_ names: [String], keys: [String]?) async throws -> [String: CloudRecord] { try await inner.fetch(names, keys: keys) }
+        func delete(_ names: [String]) async throws { try await inner.delete(names) }
+        func deleteZone() async throws { try await inner.deleteZone() }
+        func deleteZone(expecting userHash: String) async throws { try await inner.deleteZone(expecting: userHash) }
+    }
+
+    private final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seen: [String: [String]] = [:]
+        func add(_ call: String, _ line: String) { lock.withLock { seen[call, default: []].append(line) } }
+        func at(_ call: String) -> [String] { lock.withLock { seen[call] ?? [] } }
+    }
+
+    private final class Box: @unchecked Sendable { weak var controller: CloudSyncController? }
+
+    @Test func theLineSaysGettingWhileNotesArriveAndSendingWhileTheyLeave() async throws {
+        let cloud = FakeCloudKitAccount(), keychain = InMemoryCloudKeychain()
+        let first = try CloudMacDevice(cloud: cloud, keychain: keychain)
+        defer { first.cleanup() }
+        try first.note("# From the other device\n")
+        try await first.turnOnAndSkip()
+
+        let box = Box(), lines = Lines()
+        let second = try CloudMacDevice(cloud: cloud, keychain: keychain, wrap: { fake in
+            CloudSyncGatewayParts(gateway: Watched(fake) { call in
+                // the step reaches the page through a stream: give it a moment
+                for _ in 0..<100 {
+                    let line = await MainActor.run { box.controller?.progressLine }
+                    if let line, line != CloudSyncStrings.savingBackupFirst { break }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                lines.add(call, await MainActor.run { box.controller?.progressLine } ?? "")
+            })
+        })
+        defer { second.cleanup() }
+        box.controller = second.controller
+        try second.note("# Written here\n")
+
+        await second.controller.turnOn()
+
+        #expect(lines.at("fetch").first?.hasPrefix(CloudSyncStrings.gettingNotes) == true, "\(lines.at("fetch"))")
+        #expect(lines.at("submit").first == CloudSyncStrings.sendingNotes, "\(lines.at("submit"))")
+        #expect(await second.eventually { second.controller.progressLine == nil && !second.controller.isBusy })
+        await first.controller.shutdown()
+        await second.controller.shutdown()
+    }
+
+    @Test func theCountIsPlainAndLeftOutWhileNothingArrived() {
+        #expect(CloudSyncStrings.firstSync(.savingBackup) == "Saving a backup first")
+        #expect(CloudSyncStrings.firstSync(.receiving(notes: 0)) == "Getting your notes from iCloud")
+        #expect(CloudSyncStrings.firstSync(.receiving(notes: 37)) == "Getting your notes from iCloud")
+        #expect(CloudSyncStrings.firstSyncDetail(.receiving(notes: 0)) == nil)
+        #expect(CloudSyncStrings.firstSyncDetail(.receiving(notes: 1)) == "1 note so far")
+        #expect(CloudSyncStrings.firstSyncDetail(.receiving(notes: 37)) == "37 notes so far")
+        #expect(CloudSyncStrings.firstSyncDetail(.waitingForItems(notes: 37)) == "37 notes so far. Theo Notes keeps trying.")
+        #expect(CloudSyncStrings.firstSyncDetail(.savingBackup) == nil)
+        #expect(CloudSyncStrings.firstSync(.waitingForItems(notes: 37)) == "Still waiting for some items from iCloud")
+        #expect(CloudSyncStrings.firstSync(.sending) == "Sending your notes to iCloud")
+    }
+}

@@ -20,6 +20,28 @@ enum MobileCloudSyncStrings {
         """
     static let switchHelpOn = "Your notes stay on this device, and a copy is kept in step through your own iCloud."
     static let savingBackupFirst = "Saving a backup first"
+    static let gettingNotes = "Getting your notes from iCloud"
+    static let sendingNotes = "Sending your notes to iCloud"
+    static let waitingForItems = "Still waiting for some items from iCloud"
+    /// The line of a running first sync: only what is running now.
+    static func firstSync(_ step: CloudFirstSyncStep) -> String {
+        switch step {
+        case .savingBackup: savingBackupFirst
+        case .receiving: gettingNotes
+        case .waitingForItems: waitingForItems
+        case .sending: sendingNotes
+        }
+    }
+
+    /// The line under it: how many notes have arrived (never a percentage), and that a wait goes on by itself.
+    static func firstSyncDetail(_ step: CloudFirstSyncStep) -> String? {
+        let soFar = { (notes: Int) in notes == 1 ? "1 note so far" : "\(notes) notes so far" }
+        return switch step {
+        case .receiving(let notes): notes == 0 ? nil : soFar(notes)
+        case .waitingForItems(let notes): (notes == 0 ? "" : "\(soFar(notes)). ") + "Theo Notes keeps trying."
+        case .savingBackup, .sending: nil
+        }
+    }
     static let workingLabel = "Working on iCloud sync"
     static let lastSyncLabel = "Last sync"
 
@@ -289,7 +311,7 @@ enum MobileCloudSyncStrings {
     /// Every constant above, for the tests that scan the wording.
     static var all: [String] {
         let fixed = [
-            pageTitle, switchLabel, switchHelpOff, switchHelpOn, savingBackupFirst, workingLabel, lastSyncLabel, privateServerLibrary,
+            pageTitle, switchLabel, switchHelpOff, switchHelpOn, savingBackupFirst, gettingNotes, sendingNotes, waitingForItems, workingLabel, lastSyncLabel, privateServerLibrary,
             privateServerDetail, libraryNeverSyncs, notInThisBuild, keychainWaitTitle, keychainWaitDetail, stopSyncing, stopSyncingDetail,
             deleteCopy, deleteCopyTitle, deleteCopyButton, deleteCopyMessage, deleteCopyDone, advanced, removeKey, removeKeyTitle,
             removeKeyButton, removeKeyDone, lostSetupRaceDismiss, sheetWordAccessibility(position: 1, word: "word"),

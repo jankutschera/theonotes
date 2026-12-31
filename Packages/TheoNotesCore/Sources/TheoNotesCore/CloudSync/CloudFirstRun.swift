@@ -58,6 +58,11 @@ extension CloudSyncStore {
     /// The dirty generation of a row that only the enable step has written (see the header of this file).
     public static let enableGeneration: Int64 = 0
 
+    /// Notes this library holds that iCloud holds too: during a first sync, what has arrived so far.
+    public func receivedNoteCount() throws -> Int {
+        try database.pool.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM ck_record r JOIN note n ON n.id=r.entityId WHERE r.entityType='note'") ?? 0 }
+    }
+
     public func isUploadEnabled() throws -> Bool {
         try database.pool.read { try Bool.fetchOne($0, sql: "SELECT enabled FROM sync_control WHERE id=1") == true }
     }

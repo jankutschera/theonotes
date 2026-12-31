@@ -83,11 +83,24 @@ public struct CloudBlobSettings: Sendable {
 /// The keychain a coordinator uses: the seed store and the availability probe (`KeychainCloudKeySeedStore`, `InMemoryCloudKeySeedStore`).
 public typealias CloudKeychain = CloudKeySeedStore & CloudKeychainProbe
 
+/// The step a first sync is really at. `notes` counts the notes that have arrived from iCloud so far.
+public enum CloudFirstSyncStep: Sendable, Equatable {
+    case savingBackup
+    case receiving(notes: Int)
+    case waitingForItems(notes: Int)
+    case sending
+}
+
 public actor CloudSyncCoordinator {
     /// The states the person sees, in order. One consumer. `currentState` answers "what now" without the stream.
     public nonisolated let state: AsyncStream<CloudSyncState>
     private let continuation: AsyncStream<CloudSyncState>.Continuation
     public private(set) var currentState: CloudSyncState = .off
+    /// What a first sync is doing right now; nil when none runs. It stays on `receiving`/`waitingForItems` while the download waits
+    /// for something and goes on by itself. One consumer of the stream.
+    public private(set) var firstSyncStep: CloudFirstSyncStep?
+    public nonisolated let firstSyncSteps: AsyncStream<CloudFirstSyncStep?>
+    private let stepContinuation: AsyncStream<CloudFirstSyncStep?>.Continuation
     /// Cycles that ran to the end (one per `syncNow`, the first-run cycles included); a test and diagnostics counter.
     public private(set) var completedCycles = 0
     private var unopenableLockedNotes = 0
@@ -167,6 +180,7 @@ public actor CloudSyncCoordinator {
         join = CloudKeyJoin(seeds: seeds, probe: seeds, bundles: CloudKeyBundleStore(gateway: gateway, results: store, currentGeneration: { try store.generation() }), state: store, now: clock)
         errorPolicy = CloudErrorPolicy(now: clock)
         (state, continuation) = AsyncStream.makeStream()
+        (firstSyncSteps, stepContinuation) = AsyncStream.makeStream()
     }
 
     // MARK: switching on and off
@@ -577,6 +591,8 @@ public actor CloudSyncCoordinator {
         if !wasEnabled, try store.backend() != .cloudkit {
             if firstSyncBackup == nil {
                 try await library.flushForSync()
+                setFirstSyncStep(.savingBackup)
+                defer { setFirstSyncStep(nil) }
                 let backup = try await library.makeBackup()
                 guard !backup.isEmpty else { throw CloudCoordinatorError.backupNotVerified }
                 firstSyncBackup = backup
@@ -605,15 +621,20 @@ public actor CloudSyncCoordinator {
             try store.recordDeletedStarters()
             // Download first, uploads off: what the cloud already has is merged before this library publishes anything.
             var report = CloudCycleReport()
+            let counting = countReceivedNotes()
+            defer { counting.cancel() }
             for _ in 0..<3 {
                 if let blocked = try await journalRecoveryGate(notePassword: notePassword) { return blocked }
                 report = try await session.run(uploads: false, access: access, notePassword: notePassword)
                 completedCycles += 1
                 if try CloudFirstRun.canEnable(store: store) || report.applied == 0 { break }
             }
+            counting.cancel()
+            showReceivedNotes(waiting: false)
             try await step("firstRun.afterDownload")
             guard try CloudFirstRun.canEnable(store: store) else {
                 retry = .after(5)           // the first sync goes on by itself when what it waits for is there
+                if report.waitingForDependency > 0 { showReceivedNotes(waiting: true) }
                 return try report.waitingForUnlock > 0 && library.hasNotePassword ? .needsNotePassword : .syncing
             }
             // Through the editors' commit coordination, as an apply: open editors are drained first, and an editor whose note the
@@ -632,6 +653,7 @@ public actor CloudSyncCoordinator {
                 retry = .after(5)
                 return .syncing
             }
+            setFirstSyncStep(.sending)
             try await step("firstRun.afterEnable")
         }
         try cleanUpEnableMarkers(keys)
@@ -643,6 +665,32 @@ public actor CloudSyncCoordinator {
         pendingRecovery = nil
         firstSyncBackup = nil
         return state
+    }
+
+    private func setFirstSyncStep(_ next: CloudFirstSyncStep?) {
+        // Like `publish`: a cycle that `disable()` or `suspend()` retired shows nothing any more.
+        if next != nil, cyclesRetired { return }
+        guard next != firstSyncStep else { return }
+        firstSyncStep = next
+        stepContinuation.yield(next)
+    }
+
+    /// Once "waiting" was said it stays said: the retries every few seconds must not flip the line back and forth.
+    private func showReceivedNotes(waiting: Bool) {
+        let notes = (try? store.receivedNoteCount()) ?? 0
+        if case .waitingForItems = firstSyncStep { setFirstSyncStep(.waitingForItems(notes: notes)); return }
+        setFirstSyncStep(waiting ? .waitingForItems(notes: notes) : .receiving(notes: notes))
+    }
+
+    /// Keeps the number on screen moving while one long download runs.
+    private func countReceivedNotes() -> Task<Void, Never> {
+        showReceivedNotes(waiting: false)
+        return Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { showReceivedNotes(waiting: false) }
+            }
+        }
     }
 
     /// The markers the enable step made, for content the cloud already holds, go (see `CloudSyncStore.cleanUpEnableMarkers`).
@@ -1018,6 +1066,7 @@ public actor CloudSyncCoordinator {
     @discardableResult
     private func publish(_ next: CloudSyncState, force: Bool = false) -> CloudSyncState {
         if cyclesRetired, !force { return currentState }
+        if next != .syncing { setFirstSyncStep(nil) }
         currentState = next
         continuation.yield(next)
         return next
