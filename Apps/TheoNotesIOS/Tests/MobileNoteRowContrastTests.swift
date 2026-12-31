@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 import TheoNotesCore
 import UIKit
-@testable import TheoNotesIOS
+@testable import BaerchenIOS
 
 /// A selected note row sits on a fill of the theme's accent (the split view's tint).
 @MainActor struct MobileNoteRowContrastTests {
