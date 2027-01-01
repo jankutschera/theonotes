@@ -68,3 +68,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2026-12-31 | changed | testing.md, bugs-and-fixes.md | both iPhone and iPad test failures fixed: the related-notes index is shut down when a library closes, and the Settings test scrolls to the footer | `SemanticService.swift`, `MobileLibrary.swift`, `ClutterUITests.swift`
 - 2026-12-31 | changed | releasing.md, bugs-and-fixes.md | a release run leaves no app copy that opens; the Mac app says when a newer version saved the library | `release-mac.sh`, `Database.swift`, `NewerVersionNotice.swift`
 - 2027-01-01 | changed | releasing.md | version 1.4.4 (18) for the Mac, iPhone and iPad | release-notes/1.4.4.md, project.yml
+- 2027-01-01 | changed | releasing.md | the launch check brings the app to the front by process id; first real run of the script that leaves no startable copy: none left, symbols kept | `scripts/release-mac.sh`, PR 101
