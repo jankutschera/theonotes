@@ -24,7 +24,8 @@ Run it from the disk image, never from a copy in a build folder. A read-only ima
 
 1. `hdiutil attach -nobrowse -readonly -mountpoint <temporary folder>/dmg <image>.dmg`
 2. Start `<temporary folder>/dmg/Theo Notes.app/Contents/MacOS/Theo Notes --data-dir <temporary folder>/library` under the sandbox profile of [testing.md](testing.md), "Starting a signed build for a check".
-3. Quit it and `hdiutil detach <temporary folder>/dmg`.
+3. Bring that process to the front (`NSRunningApplication(processIdentifier:)`, `activate`, then a "reopen" Apple event to the same process). Started from a background shell it may run without opening its main window: 1.4.4 and the published 1.4.3 both did on 2027-01-01, and the window came at once after the activation. Address it by process id, never by name or bundle id: those start the installed app.
+4. Quit it and `hdiutil detach <temporary folder>/dmg`.
 
 ## iPhone, iPad and Watch
 
