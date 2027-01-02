@@ -35,7 +35,8 @@ Two pnpm projects have their own lockfile: `web/editor` (bundled into the apps) 
 - One override stays: `tmp` in `tools/mcpb/pnpm-workspace.yaml` (the reason is in the file).
 - What reaches what (2027-01): `dompurify` and `es-toolkit` come only with Mermaid (`web/editor/src/editor/features/mermaid-render.ts`). `glob` and `minimatch` come with `@mathjax/src` through `mj-context-menu` and `rimraf` and are not in the bundle (`Apps/TheoNotesMac/Resources/Acknowledgements.json` lists what is). The build only calls `mcpb pack`; it signs with `openssl`, not with `node-forge` (`scripts/build-mcpb.py`).
 - `zod` 3 in `tools/mcpb` has an advisory with no fix in the range `@anthropic-ai/mcpb` 2.1.2 allows. It only validates this repository's own manifest.
-- After a change: rebuild the editor (`scripts/build-editor.sh`), run `python3 -I scripts/gen-acknowledgements.py`, `python3 -I scripts/tests/test_mcpb.py` and `scripts/test-all.sh`.
+- After a change: run `python3 -I scripts/gen-acknowledgements.py`, `python3 -I scripts/tests/test_mcpb.py` and `scripts/test-all.sh` (it builds the editor).
+- Do not run `scripts/build-editor.sh` without a target folder to compare builds. It writes into the app's git-ignored resources folder, a project generated after that packs the old files next to the real editor, and the licence check fails with hundreds of unaccounted files. Pass a temporary folder; if it happened, delete the `Editor` folder under `Apps/TheoNotesMac/Resources` and the built app.
 
 ## Documents that are not in this repository
 
