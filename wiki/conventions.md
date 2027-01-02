@@ -26,6 +26,17 @@ Present count: **31 tools** (`MCPToolCatalog.tools.count == 31` in `MCPCatalogTe
 
 A wiki page that must mention one of these rules describes it without spelling the forbidden word.
 
+## Dependency updates (editor and Claude extension)
+
+Two pnpm projects have their own lockfile: `web/editor` (bundled into the apps) and `tools/mcpb` (packs the Claude extension at build time; nothing from it ships).
+
+- Dependabot alerts lag behind the registry's advisories. Run `pnpm audit` in both folders too, and read the release notes of the fixed version.
+- Take the smallest version without a known hole, in the parent's range where one exists. pnpm has no command that pins a transitive version: add it under `overrides` in `pnpm-workspace.yaml`, install, remove the override, delete the `overrides:` block from the lockfile by hand, install again, then check that every parent range is still met. Removing the override without that step moves the package to the newest version.
+- One override stays: `tmp` in `tools/mcpb/pnpm-workspace.yaml` (the reason is in the file).
+- What reaches what (2027-01): `dompurify` and `es-toolkit` come only with Mermaid (`web/editor/src/editor/features/mermaid-render.ts`). `glob` and `minimatch` come with `@mathjax/src` through `mj-context-menu` and `rimraf` and are not in the bundle (`Apps/TheoNotesMac/Resources/Acknowledgements.json` lists what is). The build only calls `mcpb pack`; it signs with `openssl`, not with `node-forge` (`scripts/build-mcpb.py`).
+- `zod` 3 in `tools/mcpb` has an advisory with no fix in the range `@anthropic-ai/mcpb` 2.1.2 allows. It only validates this repository's own manifest.
+- After a change: rebuild the editor (`scripts/build-editor.sh`), run `python3 -I scripts/gen-acknowledgements.py`, `python3 -I scripts/tests/test_mcpb.py` and `scripts/test-all.sh`.
+
 ## Documents that are not in this repository
 
 Code comments, scripts and some docs point to a written release procedure (a `release` folder under `docs/`) and a project decision log (a `decisions.md` file in the docs folder). Neither is published; do not search for them. What this repository shows of their content is in [releasing.md](releasing.md) and [decisions.md](decisions.md). Likewise `stage2-rename.py` and its test are private ([bugs-and-fixes.md](bugs-and-fixes.md)).

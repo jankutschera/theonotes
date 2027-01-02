@@ -70,3 +70,4 @@ One line per change, newest last: `- date | added, changed or tidied | page | wh
 - 2027-01-01 | changed | releasing.md | version 1.4.4 (18) for the Mac, iPhone and iPad | release-notes/1.4.4.md, project.yml
 - 2027-01-01 | changed | releasing.md | the launch check brings the app to the front by process id; first real run of the script that leaves no startable copy: none left, symbols kept | `scripts/release-mac.sh`, PR 101
 - 2027-01-02 | changed | bugs-and-fixes.md, testing.md | two unstable tests explained: a stopped coordinator acted on a queued account event; the lock tests did not wait for their own lock | `CloudSyncCoordinator.swift`, `CloudGenerationFence.swift`, `CleanupLockSpawnTests.swift`
+- 2027-01-02 | added | conventions.md | how dependencies are updated and what reaches each flagged package | `web/editor/pnpm-lock.yaml`, `tools/mcpb/pnpm-lock.yaml`, `scripts/build-mcpb.py`

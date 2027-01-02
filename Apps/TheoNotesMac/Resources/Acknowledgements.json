@@ -1026,7 +1026,7 @@
   },
   {
    "name": "dompurify",
-   "version": "3.4.17",
+   "version": "3.5.0",
    "kind": "npm",
    "licence": "Apache-2.0",
    "licenceExpression": "(MPL-2.0 OR Apache-2.0)",
@@ -1048,7 +1048,7 @@
   },
   {
    "name": "es-toolkit",
-   "version": "1.52.0",
+   "version": "1.53.1",
    "kind": "npm",
    "licence": "MIT",
    "copyright": "Copyright (c) 2024 Viva Republica, Inc.",
@@ -1335,7 +1335,7 @@
   },
   {
    "name": "vite",
-   "version": "8.3.5",
+   "version": "8.3.7",
    "kind": "npm",
    "licence": "MIT",
    "copyright": "Copyright (c) 2019-present, VoidZero Inc. and Vite contributors",
