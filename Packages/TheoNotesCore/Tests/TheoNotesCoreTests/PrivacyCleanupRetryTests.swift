@@ -135,7 +135,8 @@ struct PrivacyCleanupRetryTests {
         let access = try library.access()
         try access.lock(noteId: note.id)
         _ = try access.addAttachment(data: Data("retained".utf8), filename: "retained.txt", to: note.id)
-        let lock = try #require(try BatchLock.acquire(library.paths.root.appendingPathComponent(".privacy-cleanup.lock").path))
+        let lock = try #require(try BatchLock.acquire(library.paths.root.appendingPathComponent(".privacy-cleanup.lock").path,
+                                                      attempts: NotePrivacy.cleanupLockAttempts))
         defer { lock.release() }
         #expect(throws: NotePrivacyError.cleanupPending) { try access.removeLock(noteId: note.id) }
         #expect(try library.pendingCount() == 1)

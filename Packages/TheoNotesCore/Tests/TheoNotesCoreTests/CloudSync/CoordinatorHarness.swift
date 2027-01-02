@@ -90,6 +90,8 @@ final class CoordDevice: CloudSyncLibrary, @unchecked Sendable {
     let journalAccess = LockedBox<LockedNoteAccess?>(nil)
     let journalRetirement = LockedBox<MissingJournalRecovery.Retirement?>(nil)
     let journalRecoveries = LockedBox(0)
+    /// Runs inside `journalRecoveryState()`, which an account event asks first: a test holds the event's handling there.
+    let journalHold = LockedBox<(@Sendable () async -> Void)?>(nil)
     var noteStore: NoteStore { NoteStore(db: database, notifier: nil, paths: paths) }
     var backups: Int { lock.withLock { _backups } }
     var passwordChecks: Int { lock.withLock { _passwordChecks } }
@@ -113,6 +115,7 @@ final class CoordDevice: CloudSyncLibrary, @unchecked Sendable {
     // MARK: CloudSyncLibrary
 
     func journalRecoveryState() async -> CloudJournalRecoveryState {
+        await journalHold.value?()
         if realJournalRecovery.value {
             guard let report = try? await MainActor.run(body: {
                 try JournalRecoveryCoordinator.recover(store: noteStore, access: journalAccess.value, liveSessionIDs: [], dirtyLiveSessionIDs: [], allowSealedMoveAside: offerSealedMoveAside.value)

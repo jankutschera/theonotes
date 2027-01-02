@@ -866,12 +866,15 @@ public actor CloudSyncCoordinator {
 
     private func handle(_ event: CloudGatewayEvent) async {
         handledEvents += 1
-        guard !stopping, !suspended else { return }
+        // An event already queued when the listener was cancelled (switched off) is still delivered: a stopped listener acts on none.
+        guard !stopping, !suspended, !Task.isCancelled else { return }
         switch event {
         case .remoteChange:
             requestCycle()
         case .accountChanged:
-            if await library.journalRecoveryState() != .ready { requestCycle(); return }
+            let journal = await library.journalRecoveryState()
+            if Task.isCancelled { return }
+            if journal != .ready { requestCycle(); return }
             do {
                 if let blocked = try await reconcileAccount(preparing: false) { publish(blocked) } else { requestCycle() }
             } catch { publish((try? stateFor(error)) ?? .paused) }

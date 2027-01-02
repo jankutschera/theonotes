@@ -9,6 +9,15 @@ Check here before debugging: the cause may be known. Each entry gives symptom, c
 - **Fix:** `closeAfterStopping()` awaits `SemanticService.shutdown()`, which waits for the running sync and refuses a later `setEnabled(true)`; syncs now run one after another (`SemanticService.swift`, `MobileLibrary.swift`). The Mac app stops the index only when it quits and was not changed.
 - **Test:** `SemanticIndexTests.aShutDownServiceStaysOffAndKeepsItsIndexFile`, `shutdownWaitsForASyncThatAnEarlierStopCancelled` (`stop()` keeps its cancelled tasks so that a later `shutdown()` still waits for them), `MobileExplicitWindowRequestTests`.
 
+## A stopped iCloud coordinator still acted on an account event (2027-01-02)
+
+- **Symptom:** `CloudInterruptionTests.anAccountChangeDuringTheFirstRun…` failed now and then in CI (releases 1.4.1 and 1.4.4, PR 99): after the simulated app restart `launch()` answered `.paused` or `.waitingForICloud` instead of `upToDate`.
+- **Cause:** a cancelled event listener still receives an event that was already queued, and `CloudSyncCoordinator.handle` did not look at cancellation. In the test the "killed" coordinator handled the queued "the first account is back" event, lifted the fence with its own fence object and moved the generation under the new coordinator (`staleAccountGeneration`, or the new lift gave up). In the app a killed process handles nothing. The smaller product case: an event in flight while sync was switched off could reopen the fence afterwards (nothing was sent: uploads are off).
+- **Fix:** `handle` does nothing once its task is cancelled, also after its first wait; `CloudGenerationFence.lift` throws when its caller was cancelled.
+- **Tests:** `anAccountEventStillBeingHandledWhenTheCoordinatorStopsChangesNothing` and `anAccountEventQueuedWhenTheCoordinatorStopsIsDropped` (3 of their 4 cases red before). With a temporary delay of 0, 25 or 40 ms in the handler the old test failed 21 of 60 runs before and 0 of 60 after; without the delay it passed 40 of 40 before.
+- **Other account:** nothing was sent to it in the failing runs. The fence lifts only when the account signed in is the one the library is bound to, checked again in the same database transaction (`liftAndRehome`).
+- **Seen in the broken setup only:** with two live coordinators, sends could stay marked `sending` and the state said up to date with notes unsent until the next launch (`interruptSending` runs only then). The owner lock allows one coordinator per library.
+
 ## One file iCloud could not hand over kept a new device out of the sync (2026-12-31)
 
 - **Symptom:** the first sync stayed on "Still waiting for some items from iCloud". All other notes arrived, but nothing written on that device reached the others, and it asked again every 5 seconds without end.
@@ -175,13 +184,14 @@ A second reviewer found two serious faults in the first version. Both read "coul
 
 ## Tests that failed only on CI
 
+- **Cleanup lock tests (PR 100, 2027-01-02):** the test itself took `.privacy-cleanup.lock` with one non-waiting attempt right after releasing it. A child spawned by another suite holds a copy of the descriptor until it execs. Test setups now wait like the product does. With two threads spawning children, 500 runs of both tests recorded 177 issues before and 0 after.
 - **Blocked thread pool (c2f904a0, PR 2):** a test waited on a semaphore inside `Task.detached` and starved the shared pool on a small runner. Use a plain `Thread` for work that blocks.
 - **Text recognition (55575b75):** Vision fails on GitHub's macOS virtual machines, so those tests are skipped where a probe image cannot be read.
 
 - **AI access tests, release runs v1.4.1 and v1.4.2 (2026-12-30):** two failed in "Swift tests" and passed on the author's Mac.
   - `AIAccessSubscriptionTests.everyStateHasItsLine`: the line shows a date in the local calendar day, the fixture instant (9 April, 21:20 UTC) fell on another day in UTC (runner) than in the Mac's zone. Fixture moved to 10:30 UTC (the same day from UTC-10 to UTC+13); passes with `TZ=UTC`, `Pacific/Auckland`, `America/Los_Angeles`. The product is right: a person sees the day in their own zone, and the instant is the same.
   - `AIAccessSaveWatcher` (`AIAccessScheduler.swift`) dropped its first value as "the library as it is now". That value is read on a background queue; a lock, trash or delete made before that read is part of it, so the change was never reported (found with a file-backed `DatabasePool` and a busy queue: old code never reported it, in 30 s). Now the library is read when the watcher is created and only a first value equal to that state is dropped (`aLockMadeBeforeTheWatchersFirstReadIsStillASave`). The fixed 300 ms "has started" sleep in the lock/trash/delete test is gone. The in-memory test library is a `DatabaseQueue`, which never shows this, only a pool does.
-  - `CloudInterruptionTests.anAccountChangeDuringTheFirstRunUploadsNothing…` failed in the v1.4.1 run only (`launch()` returned `.notRunning`, line 169, after `endAsIfTheProcessDied`); not the same kind of cause, not changed here.
+  - `CloudInterruptionTests.anAccountChangeDuringTheFirstRunUploadsNothing…` failed in the v1.4.1 run at line 169: a different cause, found on 2027-01-02 (next entry but one).
 
 ## Open issues
 

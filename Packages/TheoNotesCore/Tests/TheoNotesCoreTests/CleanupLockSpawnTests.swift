@@ -22,7 +22,8 @@ import Testing
         let note = try library.store.create(text: "# Brief\nbody")
         let access = try library.access(); defer { access.revoke() }
         try access.lock(noteId: note.id)
-        let held = try #require(try BatchLock.acquire(Self.lockPath(library)))
+        // Taken like Remove Lock takes it: a child of another suite may still hold a copy of the lock `access.lock` just released.
+        let held = try #require(try BatchLock.acquire(Self.lockPath(library), attempts: NotePrivacy.cleanupLockAttempts))
         // Released shortly after Remove Lock starts waiting for it.
         Thread.detachNewThread {
             Thread.sleep(forTimeInterval: 0.1)
@@ -45,7 +46,8 @@ import Testing
 
         let lockFD = open(Self.lockPath(library), O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
         try #require(lockFD >= 0)
-        try #require(flock(lockFD, LOCK_EX | LOCK_NB) == 0)
+        // Blocking, for the same reason as above.
+        try #require(flock(lockFD, LOCK_EX) == 0)
         var pipeFDs: [Int32] = [0, 0]
         try #require(pipe(&pipeFDs) == 0)
         let (stdinRead, stdinWrite) = (pipeFDs[0], pipeFDs[1])
