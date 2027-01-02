@@ -196,6 +196,8 @@ public actor CloudGenerationFence {
     @discardableResult
     public func lift(using gateway: any CloudKitGateway) async throws -> CloudAccountState {
         guard !changing else { return .temporarilyUnavailable }
+        // A caller that was cancelled meanwhile (an account event still being handled after the switch-off) must not reopen the fence.
+        try Task.checkCancellation()
         let started = changeCount
         let durablyFenced = try store.isAccountFenced()
         if gated || durablyFenced {

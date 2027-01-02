@@ -143,6 +143,53 @@ import Testing
         }
     }
 
+    /// An account event can still be on its way when the coordinator stops (switched off, or the simulated end of the process). A
+    /// stopped coordinator must not act on it: it would lift the fence and move the generation under whoever syncs next.
+    @Test(arguments: [false, true])
+    func anAccountEventStillBeingHandledWhenTheCoordinatorStopsChangesNothing(processDies: Bool) async throws {
+        let world = try CoordWorld.make(1); defer { world.cleanup() }
+        let a = world.devices[0]
+        let coordinator = a.makeCoordinator()
+        try await a.enable(using: coordinator)
+        await a.fake.switchAccount(to: FakeCloudKitAccount(user: "someone-else"))
+        #expect(try await eventually { try a.store.isAccountFenced() })
+        let held = Latch(), release = Latch()
+        a.journalHold.update { $0 = { await held.release(); await release.wait() } }
+        await a.fake.signIn(user: world.cloud)
+        await held.wait()
+        a.journalHold.update { $0 = nil }
+        try await stop(coordinator, processDies: processDies)
+        let generation = try a.store.generation()
+        await release.release()
+        let moved = try await eventually(timeout: 0.5) { try a.store.generation() != generation }
+        let fenced = try a.store.isAccountFenced()
+        #expect(!moved && fenced)
+    }
+
+    /// The same for an event that was only queued: the handler is busy with an earlier one when the coordinator stops.
+    @Test(arguments: [false, true])
+    func anAccountEventQueuedWhenTheCoordinatorStopsIsDropped(processDies: Bool) async throws {
+        let world = try CoordWorld.make(1); defer { world.cleanup() }
+        let a = world.devices[0]
+        let coordinator = a.makeCoordinator()
+        try await a.enable(using: coordinator)
+        let held = Latch(), release = Latch()
+        a.journalHold.update { $0 = { await held.release(); await release.wait() } }
+        await a.fake.signIn(user: world.cloud)          // being handled
+        await held.wait()
+        a.journalHold.update { $0 = nil }
+        await a.fake.switchAccount(to: FakeCloudKitAccount(user: "someone-else"))          // queued behind it
+        try await stop(coordinator, processDies: processDies)
+        let generation = try a.store.generation()
+        await release.release()
+        let moved = try await eventually(timeout: 0.5) { try a.store.generation() != generation }
+        #expect(!moved)
+    }
+
+    private func stop(_ coordinator: CloudSyncCoordinator, processDies: Bool) async throws {
+        if processDies { await coordinator.endAsIfTheProcessDied() } else { await coordinator.disable() }
+    }
+
     // MARK: the account changes
 
     @Test func anAccountChangeDuringTheFirstRunUploadsNothingToTheNewAccountAndTheRunFinishesAfterTheReturn() async throws {
