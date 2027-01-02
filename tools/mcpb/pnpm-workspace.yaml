@@ -1,0 +1,4 @@
+# tmp: @anthropic-ai/mcpb 2.1.2 (the newest) reaches it through @inquirer/prompts 6 > external-editor 3,
+# which pins tmp ^0.0.33; no fixed release is in that range.
+overrides:
+  tmp: 0.2.7
